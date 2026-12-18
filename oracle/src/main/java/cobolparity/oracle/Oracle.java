@@ -59,10 +59,31 @@ public final class Oracle {
         }
     }
 
+    /**
+     * Compiles and runs many programs in one call, several at a time. Each one is treated as
+     * {@link #compileAndRun} treats it. On Windows this is much faster, because a call has to start
+     * wsl.exe.
+     *
+     * @param sources printable ASCII, each with a line feed at its end
+     * @return one result for each program, in the same order
+     */
+    public List<BatchResult> compileAndRunAll(List<byte[]> sources) {
+        if (sources.isEmpty()) {
+            return List.of();
+        }
+        String compile = "timeout " + COMPILE_SECONDS + " " + String.join(" ", COMPILE);
+        String run = "timeout " + RUN_SECONDS + " ./prog";
+        CommandResult result = runClean(List.of(), List.of("sh"), Batch.script(sources, compile, run));
+        if (result.exitCode() != 0) {
+            throw new OracleException("a batch of " + sources.size() + " programs gave " + result.describeFailure());
+        }
+        return Batch.results(result.stdout(), sources.size(), TIMED_OUT);
+    }
+
     private CommandResult runIn(WorkDirectory directory, String seconds, List<String> command) {
         List<String> limited = new ArrayList<>(List.of("timeout", seconds));
         limited.addAll(command);
-        CommandResult result = runClean(List.of("-C", directory.path()), limited);
+        CommandResult result = runClean(List.of("-C", directory.path()), limited, NO_INPUT);
         if (result.exitCode() == TIMED_OUT) {
             throw new OracleException(String.join(" ", command) + " did not finish in " + seconds + " seconds");
         }
@@ -81,7 +102,7 @@ public final class Oracle {
     }
 
     private String query(String... command) {
-        CommandResult result = runClean(List.of(), List.of(command));
+        CommandResult result = runClean(List.of(), List.of(command), NO_INPUT);
         if (result.exitCode() != 0) {
             throw new OracleException("GnuCOBOL is not available on " + launcher.target() + ": "
                     + String.join(" ", command) + " gave " + result.describeFailure());
@@ -93,11 +114,11 @@ public final class Oracle {
      * Runs a command with a cleared environment, so neither a locale nor a COB_ setting can change
      * the output, and only what the Ubuntu packages installed is found.
      */
-    private CommandResult runClean(List<String> envOptions, List<String> command) {
+    private CommandResult runClean(List<String> envOptions, List<String> command, byte[] stdin) {
         List<String> full = new ArrayList<>(List.of("env", "-i"));
         full.addAll(envOptions);
         full.addAll(List.of("PATH=/usr/bin:/bin", "LC_ALL=C"));
         full.addAll(command);
-        return launcher.run(full, NO_INPUT);
+        return launcher.run(full, stdin);
     }
 }
