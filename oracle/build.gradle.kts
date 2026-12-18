@@ -2,6 +2,11 @@ plugins {
     id("cobolparity.java-conventions")
 }
 
+dependencies {
+    implementation(project(":frontend"))
+    implementation(project(":engine"))
+}
+
 // Oracle tests mostly wait for a Linux process to start, and each one works in a directory of
 // its own, so several can run at once.
 tasks.test {
