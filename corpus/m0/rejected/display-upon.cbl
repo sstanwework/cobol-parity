@@ -1,0 +1,7 @@
+      * DISPLAY UPON a device is outside the subset.
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. M0-DISPLAY-UPON.
+       PROCEDURE DIVISION.
+           DISPLAY "TO STANDARD OUTPUT".
+           DISPLAY "TO STANDARD ERROR" UPON SYSERR.
+           STOP RUN.

@@ -1,0 +1,205 @@
+package cobolparity.frontend
+
+import cobolparity.ir.{AlphanumericLiteral, Display, Operand, Program, Statement, StopRun}
+import cobolparity.frontend.Token.describe
+
+import scala.collection.mutable.ArrayBuffer
+import scala.jdk.CollectionConverters.*
+
+/**
+ * Recursive-descent parser for the subset:
+ *
+ * {{{
+ * IDENTIFICATION DIVISION.
+ * PROGRAM-ID. program-name.
+ * PROCEDURE DIVISION.
+ * sentence...
+ *
+ * sentence  = statement... .
+ * statement = DISPLAY alphanumeric-literal... [[WITH] NO ADVANCING]
+ *           | STOP RUN
+ * }}}
+ *
+ * Anything else is rejected with an [[UnsupportedFeature]] that names the construct.
+ */
+private[frontend] final class Parser(lexer: Lexer):
+  private var token: Token = lexer.next()
+  private var lookahead: Option[Token] = None
+  /** Line of the most recently consumed token. */
+  private var previousLine = token.line
+
+  def parseProgram(): Program =
+    identificationDivision()
+    val programId = programIdParagraph()
+    procedureDivisionHeader()
+    Program(programId, procedureBody().asJava)
+
+  private def advance(): Unit =
+    previousLine = token.line
+    token = lookahead match
+      case Some(t) =>
+        lookahead = None
+        t
+      case None => lexer.next()
+
+  private def peek(): Token =
+    lookahead.getOrElse:
+      val t = lexer.next()
+      lookahead = Some(t)
+      t
+
+  private def isWord(upper: String): Boolean = token match
+    case w: Token.Word => w.upper == upper
+    case _             => false
+
+  private def expectPeriod(construct: => String): Unit = token match
+    case _: Token.Period => advance()
+    case t               => unsupported(construct, t.line)
+
+  private def identificationDivision(): Unit =
+    token match
+      case w: Token.Word if w.upper == "IDENTIFICATION" => advance()
+      case w: Token.Word if w.upper == "ID"             => unsupported("ID DIVISION (abbreviated header)", w.line)
+      case w: Token.Word if w.upper == "PROGRAM-ID" =>
+        unsupported("PROGRAM-ID without an IDENTIFICATION DIVISION header", w.line)
+      case _: Token.End => unsupported("empty source", token.line)
+      case t            => unsupported(s"${describe(t)} before IDENTIFICATION DIVISION", t.line)
+    if !isWord("DIVISION") then unsupported(s"IDENTIFICATION followed by ${describe(token)}", token.line)
+    advance()
+    expectPeriod("IDENTIFICATION DIVISION header without a period")
+
+  private def programIdParagraph(): String =
+    token match
+      case w: Token.Word if w.upper == "PROGRAM-ID" => advance()
+      case t                                        => unsupported(beforeProgramId(t), t.line)
+    expectPeriod("PROGRAM-ID without a period")
+    val name = token match
+      case w: Token.Word if Vocabulary.reserved(w.upper) =>
+        unsupported(s"reserved word ${w.upper} as program name", w.line)
+      case w: Token.Word =>
+        advance()
+        w.text
+      case l: Token.Literal => unsupported("program name given as a literal", l.line)
+      case t                => unsupported("PROGRAM-ID without a program name", t.line)
+    token match
+      case _: Token.Period => advance()
+      case w: Token.Word   => unsupported(s"PROGRAM-ID clause ${w.upper}", w.line)
+      case t               => unsupported("program name without a period", t.line)
+    name
+
+  private def beforeProgramId(t: Token): String = t match
+    case w: Token.Word if Vocabulary.identificationParagraphs(w.upper) => s"${w.upper} paragraph"
+    case w: Token.Word if w.upper.endsWith("-ID")                      => w.upper
+    case t                                                             => s"${describe(t)} instead of PROGRAM-ID"
+
+  private def procedureDivisionHeader(): Unit =
+    token match
+      case w: Token.Word if w.upper == "PROCEDURE" => advance()
+      case w: Token.Word if Vocabulary.identificationParagraphs(w.upper) =>
+        unsupported(s"${w.upper} paragraph", w.line)
+      case w: Token.Word if Vocabulary.divisions(w.upper) => unsupported(s"${w.upper} DIVISION", w.line)
+      case w: Token.Word if w.upper == "END"              => unsupported("END PROGRAM", w.line)
+      case _: Token.End => unsupported("program without a PROCEDURE DIVISION", token.line)
+      case t            => unsupported(s"${describe(t)} before PROCEDURE DIVISION", t.line)
+    if !isWord("DIVISION") then unsupported(s"PROCEDURE followed by ${describe(token)}", token.line)
+    advance()
+    token match
+      case _: Token.Period => advance()
+      case w: Token.Word   => unsupported(s"PROCEDURE DIVISION ${w.upper}", w.line)
+      case t               => unsupported("PROCEDURE DIVISION header without a period", t.line)
+
+  private def procedureBody(): List[Statement] =
+    val statements = ArrayBuffer[Statement]()
+    // True once a statement has been read in the current sentence.
+    var sentenceOpen = false
+    var done = false
+    while !done do
+      token match
+        case _: Token.End => done = true
+        case p: Token.Period =>
+          if !sentenceOpen then unsupported("empty sentence (period with no statement)", p.line)
+          sentenceOpen = false
+          advance()
+        case w: Token.Word if w.upper == "DISPLAY" =>
+          statements += display()
+          sentenceOpen = true
+        case w: Token.Word if w.upper == "STOP" =>
+          statements += stopRun()
+          sentenceOpen = true
+        case w: Token.Word => unsupported(statementPosition(w, sentenceOpen), w.line)
+        case l: Token.Literal =>
+          unsupported("alphanumeric literal where a statement is expected", l.line)
+    if statements.isEmpty then unsupported("PROCEDURE DIVISION with no statements", token.line)
+    if sentenceOpen then unsupported("last sentence without a closing period", previousLine)
+    statements.toList
+
+  /** Names a word found where a statement should start. */
+  private def statementPosition(w: Token.Word, sentenceOpen: Boolean): String =
+    val u = w.upper
+    if u == "END" then "END PROGRAM"
+    else if u.startsWith("END-") then u
+    else if Vocabulary.verbs(u) then s"$u statement"
+    else if Vocabulary.divisions(u) then s"$u DIVISION after PROCEDURE DIVISION"
+    else if sentenceOpen then s"unknown word ${w.text}"
+    else
+      peek() match
+        case _: Token.Period                     => s"paragraph ${w.text}"
+        case n: Token.Word if n.upper == "SECTION" => s"section ${w.text}"
+        case _                                   => s"unknown word ${w.text}"
+
+  private def display(): Display =
+    val line = token.line
+    advance()
+    val operands = ArrayBuffer[Operand]()
+    var more = true
+    while more do
+      token match
+        case l: Token.Literal =>
+          operands += AlphanumericLiteral(l.value)
+          advance()
+        case _ => more = false
+    if operands.isEmpty then unsupported(displayOperand(token), token.line)
+    var advancing = true
+    if isWord("WITH") then
+      advance()
+      if !isWord("NO") then unsupported(s"DISPLAY ... WITH ${describe(token)}", token.line)
+    if isWord("NO") then
+      advance()
+      if !isWord("ADVANCING") then unsupported(s"DISPLAY ... NO ${describe(token)}", token.line)
+      advance()
+      advancing = false
+    rejectDisplayClause()
+    Display(operands.asJava, advancing, line)
+
+  /** Names what stands where DISPLAY's first operand should be. */
+  private def displayOperand(t: Token): String = t match
+    case w: Token.Word if w.upper == "ALL" => "ALL literal in DISPLAY"
+    case w: Token.Word if Vocabulary.figurativeConstants(w.upper) =>
+      s"figurative constant ${w.upper} in DISPLAY"
+    case w: Token.Word if Vocabulary.verbs(w.upper) => "DISPLAY without operands"
+    case w: Token.Word                              => s"DISPLAY of identifier ${w.text}"
+    case _                                          => "DISPLAY without operands"
+
+  /** After DISPLAY's operands, only a new statement or a period may follow. */
+  private def rejectDisplayClause(): Unit = token match
+    case w: Token.Word if Vocabulary.displayClauses.contains(w.upper) =>
+      unsupported(Vocabulary.displayClauses(w.upper), w.line)
+    case w: Token.Word if w.upper == "ALL" => unsupported("ALL literal in DISPLAY", w.line)
+    case w: Token.Word if Vocabulary.figurativeConstants(w.upper) =>
+      unsupported(s"figurative constant ${w.upper} in DISPLAY", w.line)
+    case w: Token.Word if !Vocabulary.verbs(w.upper) && !w.upper.startsWith("END") =>
+      unsupported(s"DISPLAY of identifier ${w.text}", w.line)
+    case _ => ()
+
+  private def stopRun(): StopRun =
+    val line = token.line
+    advance()
+    token match
+      case w: Token.Word if w.upper == "RUN" => advance()
+      case l: Token.Literal                  => unsupported("STOP with a literal", l.line)
+      case t                                 => unsupported("STOP without RUN", t.line)
+    token match
+      case w: Token.Word if Set("WITH", "RETURNING", "GIVING")(w.upper) =>
+        unsupported(s"STOP RUN ${w.upper}", w.line)
+      case _ => ()
+    StopRun(line)

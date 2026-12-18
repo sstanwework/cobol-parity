@@ -1,0 +1,271 @@
+package cobolparity.frontend
+
+import cobolparity.frontend.Src.*
+import org.junit.jupiter.api.Assertions.{assertEquals, assertThrows}
+import org.junit.jupiter.api.Test
+
+import java.nio.charset.StandardCharsets.ISO_8859_1
+
+/** Every construct outside the subset is rejected, naming the construct and its line. */
+class RejectionTest:
+
+  private def assertRejected(source: Array[Byte], construct: String, line: Int): Unit =
+    val e = assertThrows(
+      classOf[UnsupportedFeatureException],
+      () => { Frontend.compile(source); () },
+    )
+    assertEquals(UnsupportedFeature(construct, line), e.diagnostic)
+
+  private def withDivision(division: String): Array[Byte] =
+    Src(
+      code("IDENTIFICATION DIVISION."),
+      code("PROGRAM-ID. M0-TEST."),
+      code(division),
+      code("PROCEDURE DIVISION."),
+      code("    STOP RUN."),
+    )
+
+  @Test def diagnosticMessage(): Unit =
+    assertEquals("line 3: unsupported: DATA DIVISION", UnsupportedFeature("DATA DIVISION", 3).message)
+
+  // Divisions and paragraphs
+
+  @Test def dataDivision(): Unit = assertRejected(withDivision("DATA DIVISION."), "DATA DIVISION", 3)
+
+  @Test def environmentDivision(): Unit =
+    assertRejected(withDivision("ENVIRONMENT DIVISION."), "ENVIRONMENT DIVISION", 3)
+
+  @Test def authorParagraph(): Unit =
+    assertRejected(withDivision("AUTHOR. AN UNBALANCED ' QUOTE."), "AUTHOR paragraph", 3)
+
+  @Test def abbreviatedIdentificationHeader(): Unit =
+    assertRejected(Src(code("ID DIVISION.")), "ID DIVISION (abbreviated header)", 1)
+
+  @Test def missingIdentificationHeader(): Unit =
+    assertRejected(
+      Src(code("PROGRAM-ID. M0-TEST."), code("PROCEDURE DIVISION.")),
+      "PROGRAM-ID without an IDENTIFICATION DIVISION header",
+      1,
+    )
+
+  @Test def emptySource(): Unit = assertRejected(Src(), "empty source", 1)
+
+  @Test def onlyCommentsIsEmptySource(): Unit =
+    assertRejected(Src(ind('*', " nothing here"), ""), "empty source", 2)
+
+  @Test def programNameAsLiteral(): Unit =
+    assertRejected(
+      Src(code("IDENTIFICATION DIVISION."), code("PROGRAM-ID. \"M0-TEST\".")),
+      "program name given as a literal",
+      2,
+    )
+
+  @Test def programIdClause(): Unit =
+    assertRejected(
+      Src(code("IDENTIFICATION DIVISION."), code("PROGRAM-ID. M0-TEST IS INITIAL.")),
+      "PROGRAM-ID clause IS",
+      2,
+    )
+
+  @Test def reservedWordAsProgramName(): Unit =
+    assertRejected(
+      Src(code("IDENTIFICATION DIVISION."), code("PROGRAM-ID. DISPLAY.")),
+      "reserved word DISPLAY as program name",
+      2,
+    )
+
+  @Test def procedureDivisionUsing(): Unit =
+    assertRejected(
+      Src(code("IDENTIFICATION DIVISION."), code("PROGRAM-ID. M0-TEST."), code("PROCEDURE DIVISION USING X.")),
+      "PROCEDURE DIVISION USING",
+      3,
+    )
+
+  @Test def emptyProcedureDivision(): Unit =
+    assertRejected(Src(header()*), "PROCEDURE DIVISION with no statements", 3)
+
+  @Test def endProgram(): Unit =
+    assertRejected(program(code("    STOP RUN."), code("END PROGRAM M0-TEST.")), "END PROGRAM", 5)
+
+  // Statements and procedure names
+
+  @Test def moveStatement(): Unit = assertRejected(program(code("    MOVE 1 TO X.")), "MOVE statement", 4)
+
+  @Test def copyStatement(): Unit = assertRejected(program(code("    COPY BOOK.")), "COPY statement", 4)
+
+  @Test def paragraph(): Unit =
+    assertRejected(program(code("MAIN-PARA."), code("    STOP RUN.")), "paragraph MAIN-PARA", 4)
+
+  @Test def section(): Unit =
+    assertRejected(program(code("MAIN SECTION."), code("    STOP RUN.")), "section MAIN", 4)
+
+  @Test def stopWithoutRun(): Unit = assertRejected(program(code("    STOP.")), "STOP without RUN", 4)
+
+  @Test def stopWithLiteral(): Unit =
+    assertRejected(program(code("    STOP \"PAUSE\".")), "STOP with a literal", 4)
+
+  @Test def stopRunReturning(): Unit =
+    assertRejected(program(code("    STOP RUN RETURNING 4.")), "STOP RUN RETURNING", 4)
+
+  @Test def literalWhereStatementIsExpected(): Unit =
+    assertRejected(
+      program(code("    DISPLAY \"A\" NO ADVANCING \"B\".")),
+      "alphanumeric literal where a statement is expected",
+      4,
+    )
+
+  @Test def lastSentenceWithoutPeriod(): Unit =
+    assertRejected(program(code("    DISPLAY \"A\""), code("    STOP RUN")), "last sentence without a closing period", 5)
+
+  @Test def emptySentence(): Unit =
+    assertRejected(program(code("    STOP RUN. .")), "empty sentence (period with no statement)", 4)
+
+  // DISPLAY forms outside the subset
+
+  @Test def displayWithoutOperands(): Unit = assertRejected(program(code("    DISPLAY.")), "DISPLAY without operands", 4)
+
+  @Test def numericLiteral(): Unit = assertRejected(program(code("    DISPLAY 42.")), "numeric literal", 4)
+
+  @Test def signedNumericLiteral(): Unit = assertRejected(program(code("    DISPLAY -1.")), "numeric literal", 4)
+
+  @Test def decimalNumericLiteral(): Unit = assertRejected(program(code("    DISPLAY 1.5.")), "numeric literal", 4)
+
+  @Test def figurativeConstant(): Unit =
+    assertRejected(program(code("    DISPLAY SPACE.")), "figurative constant SPACE in DISPLAY", 4)
+
+  @Test def figurativeConstantAfterLiteral(): Unit =
+    assertRejected(program(code("    DISPLAY \"A\" ZEROS.")), "figurative constant ZEROS in DISPLAY", 4)
+
+  @Test def allLiteral(): Unit = assertRejected(program(code("    DISPLAY ALL \"X\".")), "ALL literal in DISPLAY", 4)
+
+  @Test def identifierOperand(): Unit =
+    assertRejected(program(code("    DISPLAY WS-NAME.")), "DISPLAY of identifier WS-NAME", 4)
+
+  @Test def identifierAfterLiteral(): Unit =
+    assertRejected(program(code("    DISPLAY \"A\" WS-NAME.")), "DISPLAY of identifier WS-NAME", 4)
+
+  @Test def displayUpon(): Unit =
+    assertRejected(program(code("    DISPLAY \"A\" UPON SYSERR.")), "DISPLAY UPON", 4)
+
+  @Test def endDisplay(): Unit = assertRejected(program(code("    DISPLAY \"A\" END-DISPLAY.")), "END-DISPLAY", 4)
+
+  @Test def displayOnException(): Unit =
+    assertRejected(program(code("    DISPLAY \"A\" ON EXCEPTION STOP RUN.")), "DISPLAY ON EXCEPTION", 4)
+
+  @Test def withOtherThanNoAdvancing(): Unit =
+    assertRejected(program(code("    DISPLAY \"A\" WITH BLANK SCREEN.")), "DISPLAY ... WITH BLANK", 4)
+
+  @Test def noWithoutAdvancing(): Unit =
+    assertRejected(program(code("    DISPLAY \"A\" NO"), code("    STOP RUN.")), "DISPLAY ... NO STOP", 5)
+
+  // Literals
+
+  @Test def hexadecimalLiteral(): Unit =
+    assertRejected(program(code("    DISPLAY X\"41\".")), "hexadecimal literal (X\"...\")", 4)
+
+  @Test def nationalLiteral(): Unit =
+    assertRejected(program(code("    DISPLAY N'A'.")), "national literal (N\"...\")", 4)
+
+  @Test def zeroLengthLiteral(): Unit =
+    assertRejected(program(code("    DISPLAY \"\".")), "zero-length alphanumeric literal", 4)
+
+  @Test def unterminatedLiteral(): Unit =
+    assertRejected(program(code("    DISPLAY \"ABC.")), "unterminated alphanumeric literal", 4)
+
+  @Test def literalFollowedByLiteralWithoutSpace(): Unit =
+    assertRejected(
+      program(code("    DISPLAY \"A\"'B'.")),
+      "alphanumeric literal not followed by a space or period",
+      4,
+    )
+
+  // Continuation lines
+
+  @Test def continuationFromLineShorterThan72(): Unit =
+    assertRejected(
+      program(code("    DISPLAY \"AB"), ind('-', "    \"CD\".")),
+      "alphanumeric literal continued from a line that ends before column 72",
+      4,
+    )
+
+  @Test def continuationInAreaA(): Unit =
+    assertRejected(
+      program(toColumn72("    DISPLAY \"AB"), ind('-', "\"CD\".")),
+      "literal continuation starting in area A (columns 8-11)",
+      5,
+    )
+
+  @Test def continuationWithOtherDelimiter(): Unit =
+    assertRejected(
+      program(toColumn72("    DISPLAY \"AB"), ind('-', "    'CD'.")),
+      "continuation line not starting with \"",
+      5,
+    )
+
+  @Test def blankContinuationLine(): Unit =
+    assertRejected(
+      program(toColumn72("    DISPLAY \"AB"), ind('-', "")),
+      "continuation line with no continued literal",
+      5,
+    )
+
+  @Test def commentInsideContinuedLiteral(): Unit =
+    assertRejected(
+      program(toColumn72("    DISPLAY \"AB"), ind('*', " comment"), ind('-', "    \"CD\".")),
+      "unterminated alphanumeric literal",
+      4,
+    )
+
+  @Test def continuationOfSomethingOtherThanALiteral(): Unit =
+    assertRejected(
+      program(code("    DISPLAY \"A\""), ind('-', "    \"B\".")),
+      "continuation line that does not continue an alphanumeric literal",
+      5,
+    )
+
+  // Indicators and characters
+
+  @Test def debuggingLine(): Unit =
+    assertRejected(program(ind('D', "    DISPLAY \"DEBUG\".")), "debugging line (D in column 7)", 4)
+
+  @Test def lowercaseDebuggingLine(): Unit =
+    assertRejected(program(ind('d', "    DISPLAY \"DEBUG\".")), "debugging line (D in column 7)", 4)
+
+  @Test def otherIndicator(): Unit =
+    assertRejected(program(ind('$', "SET SOURCEFORMAT")), "indicator '$' in column 7", 4)
+
+  @Test def tabCharacter(): Unit = assertRejected(program(code("\tDISPLAY \"A\".")), "tab character", 4)
+
+  @Test def carriageReturn(): Unit =
+    val crlf = "       IDENTIFICATION DIVISION.\r\n".getBytes(ISO_8859_1)
+    assertRejected(crlf, "carriage return (CRLF line ending)", 1)
+
+  @Test def nonAsciiByte(): Unit =
+    assertRejected(program(code("    DISPLAY \"\u00c3\".")), "non-ASCII byte 0xC3", 4)
+
+  @Test def controlCharacter(): Unit =
+    assertRejected(program(code("    DISPLAY \"\u0001\".")), "control character 0x01", 4)
+
+  @Test def inlineComment(): Unit =
+    assertRejected(program(code("    STOP RUN. *> done")), "inline comment (*>)", 4)
+
+  @Test def compilerDirective(): Unit =
+    assertRejected(program(code(">>SOURCE FORMAT FREE")), "compiler directive (>>)", 4)
+
+  @Test def separatorComma(): Unit =
+    assertRejected(program(code("    DISPLAY \"A\", \"B\".")), "separator comma", 4)
+
+  @Test def periodNotFollowedBySpace(): Unit =
+    assertRejected(program(code("    DISPLAY \"A\".STOP RUN.")), "period not followed by a space", 4)
+
+  // Order
+
+  @Test def firstConstructInSourceOrderIsReported(): Unit =
+    val src = Src(
+      code("IDENTIFICATION DIVISION."),
+      code("PROGRAM-ID. M0-TEST."),
+      code("DATA DIVISION."),
+      code("PROCEDURE DIVISION."),
+      code("\tDISPLAY \"A\"."),
+    )
+    assertRejected(src, "DATA DIVISION", 3)

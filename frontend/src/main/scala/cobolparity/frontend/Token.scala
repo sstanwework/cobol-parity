@@ -1,0 +1,28 @@
+package cobolparity.frontend
+
+import java.util.Locale
+
+/** A token of the subset. `line` is the 1-based physical line where the token starts. */
+private[frontend] sealed trait Token:
+  def line: Int
+
+private[frontend] object Token:
+  /** A COBOL word, spelled as in the source. Keywords compare on `upper`. */
+  final case class Word(text: String, line: Int) extends Token:
+    val upper: String = text.toUpperCase(Locale.ROOT)
+
+  /** An alphanumeric literal's content: delimiters removed, doubled delimiters reduced. */
+  final case class Literal(value: String, line: Int) extends Token
+
+  /** A separator period. */
+  final case class Period(line: Int) extends Token
+
+  /** End of source. */
+  final case class End(line: Int) extends Token
+
+  /** How a token is named in a diagnostic. */
+  def describe(token: Token): String = token match
+    case w: Word    => w.upper
+    case _: Literal => "alphanumeric literal"
+    case _: Period  => "period"
+    case _: End     => "end of source"
