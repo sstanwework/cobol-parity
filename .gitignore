@@ -1,0 +1,13 @@
+# Gradle
+.gradle/
+build/
+
+# Kotlin compiler session data (build-logic)
+.kotlin/
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.bsp/
+.metals/
