@@ -1,0 +1,12 @@
+plugins {
+    id("cobolparity.java-conventions")
+}
+
+// Oracle tests mostly wait for a Linux process to start, and each one works in a directory of
+// its own, so several can run at once.
+tasks.test {
+    systemProperty("junit.jupiter.execution.parallel.enabled", "true")
+    systemProperty("junit.jupiter.execution.parallel.mode.default", "concurrent")
+    systemProperty("junit.jupiter.execution.parallel.config.strategy", "fixed")
+    systemProperty("junit.jupiter.execution.parallel.config.fixed.parallelism", "4")
+}

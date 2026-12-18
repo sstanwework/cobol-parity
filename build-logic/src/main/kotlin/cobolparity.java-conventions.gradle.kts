@@ -33,6 +33,10 @@ tasks.withType<Test>().configureEach {
             excludeTags("oracle")
         }
     }
+    if (!skipOracle) {
+        // Never reuse an old result: it says nothing about the GnuCOBOL installed now.
+        doNotTrackState("Gradle cannot see changes to the GnuCOBOL installation")
+    }
     // Tests read COBOL programs from corpus/; a change there must re-run them.
     inputs.files(fileTree(corpusDir))
         .withPathSensitivity(PathSensitivity.RELATIVE)
