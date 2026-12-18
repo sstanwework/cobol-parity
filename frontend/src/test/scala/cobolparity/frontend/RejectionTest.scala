@@ -1,6 +1,8 @@
 package cobolparity.frontend
 
+import cobolparity.frontend.Ir.display
 import cobolparity.frontend.Src.*
+import cobolparity.ir.Statement
 import org.junit.jupiter.api.Assertions.{assertEquals, assertThrows}
 import org.junit.jupiter.api.Test
 
@@ -15,6 +17,10 @@ class RejectionTest:
       () => { Frontend.compile(source); () },
     )
     assertEquals(UnsupportedFeature(construct, line), e.diagnostic)
+
+  /** For a construct that was rejected until a probe showed what GnuCOBOL makes of it. */
+  private def assertAccepted(source: Array[Byte], statements: Statement*): Unit =
+    assertEquals(Ir.statements(statements*), Frontend.compile(source).statements)
 
   private def withDivision(division: String): Array[Byte] =
     Src(
@@ -181,11 +187,11 @@ class RejectionTest:
 
   // Continuation lines
 
+  // GnuCOBOL fills the short line with spaces: corpus/m0/accepted/continued-short-line.cbl.
   @Test def continuationFromLineShorterThan72(): Unit =
-    assertRejected(
+    assertAccepted(
       program(code("    DISPLAY \"AB"), ind('-', "    \"CD\".")),
-      "alphanumeric literal continued from a line that ends before column 72",
-      4,
+      display(4, true, "AB" + " " * 50 + "CD"),
     )
 
   @Test def continuationInAreaA(): Unit =

@@ -11,7 +11,8 @@ import java.nio.charset.StandardCharsets.ISO_8859_1
  * Layout of a physical line, in 1-based columns:
  *   - 1-6: sequence area, ignored
  *   - 7: indicator. Space is a code line, `*` or `/` a comment line, `-` a continuation line
- *   - 8-72: program text. Area A is 8-11, area B is 12-72
+ *   - 8-72: program text. Area A is 8-11, area B is 12-72. A line that ends before column 72
+ *     counts as filled up with spaces, so a literal left open on it holds those spaces
  *   - 73 on: ignored
  *
  * Lines end at LF. Source bytes map one-to-one onto chars (ISO-8859-1), so a literal's
@@ -105,8 +106,6 @@ private[frontend] final class Lexer(source: Array[Byte]):
     val nextIndex = lineIndex + 1
     if nextIndex >= lines.length || kindOf(nextIndex) != Kind.Continuation then
       unsupported("unterminated alphanumeric literal", startLine)
-    if lines(lineIndex).length < 72 then
-      unsupported("alphanumeric literal continued from a line that ends before column 72", lineIndex + 1)
     lineIndex = nextIndex
     text = programText(lines(lineIndex))
     val line = lineIndex + 1
@@ -156,9 +155,12 @@ private[frontend] object Lexer:
       val parts = s.split("\n", -1).toIndexedSeq
       if s.endsWith("\n") then parts.dropRight(1) else parts
 
-  /** Columns 8-72 of a physical line. */
+  /** Number of columns in the program text, 8-72. */
+  private val ProgramTextLength = 65
+
+  /** Columns 8-72 of a physical line, filled up with spaces when the line is shorter. */
   private def programText(raw: String): String =
-    if raw.length <= 7 then "" else raw.substring(7, raw.length.min(72))
+    raw.slice(7, 7 + ProgramTextLength).padTo(ProgramTextLength, ' ')
 
   /** Source is printable ASCII. Anything else is rejected wherever it appears. */
   private def checkCharacters(raw: String, line: Int): Unit =

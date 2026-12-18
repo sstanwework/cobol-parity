@@ -31,5 +31,9 @@ The reference is GnuCOBOL 3.1.2 with the flags in
 
 - Trailing spaces up to column 72 are part of a literal that continues on the next line. Spaces
   from column 73 on are not. (`continuation`, `continued-trailing-spaces`)
+- A continued line that ends before column 72 counts as filled up with spaces to column 72.
+  `DISPLAY "AB` continued by `"CD"` displays `AB`, 50 spaces, then `CD`, although the file holds no
+  trailing spaces. An editor that strips trailing spaces does not change the program.
+  (`continued-short-line`)
 - Text from column 73 is ignored, also when it would close a literal. `cobc` warns when a line is
   longer than 512 bytes and still reads columns 8-72 correctly. (`past-column-72`, `long-lines`)
