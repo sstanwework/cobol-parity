@@ -11,13 +11,21 @@ object Corpus:
     require(p != null, "system property cobolparity.corpus is not set; run the tests through Gradle")
     Path.of(p)
 
-  /** The .cbl files directly under corpus/`sub`, sorted by file name. */
-  def programs(sub: String): Seq[Path] =
-    Using.resource(Files.list(dir.resolve(sub))) { files =>
-      files.iterator.asScala
-        .filter(_.getFileName.toString.endsWith(".cbl"))
-        .toSeq
-        .sortBy(_.getFileName.toString)
-    }
+  /** The .cbl files directly under corpus/(milestone)/`kind` for every milestone, sorted by name. */
+  def programs(kind: String): Seq[Path] =
+    entries(dir)
+      .map(_.resolve(kind))
+      .filter(Files.isDirectory(_))
+      .flatMap(entries)
+      .filter(_.getFileName.toString.endsWith(".cbl"))
+      .sortBy(name)
 
-  def name(path: Path): String = path.getFileName.toString
+  /** A program's path below corpus/, such as `m0/accepted/hello.cbl`. */
+  def name(path: Path): String = dir.relativize(path).toString.replace('\\', '/')
+
+  /** Every .cbl file anywhere under corpus/. */
+  def everything: Seq[Path] =
+    Using.resource(Files.walk(dir))(_.iterator.asScala.filter(_.toString.endsWith(".cbl")).toSeq).sortBy(name)
+
+  private def entries(directory: Path): Seq[Path] =
+    Using.resource(Files.list(directory))(_.iterator.asScala.toSeq)

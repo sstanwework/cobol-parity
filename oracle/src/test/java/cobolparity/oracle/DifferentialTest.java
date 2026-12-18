@@ -13,31 +13,39 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.TestFactory;
 
 /**
- * Every program under corpus/m0/accepted produces the same standard output and exit code on
+ * Every program under corpus/&lt;milestone&gt;/accepted produces the same standard output and exit code on
  * GnuCOBOL and on cobol-parity, byte for byte.
  */
 @Tag("oracle")
 class DifferentialTest {
-    private static final String ACCEPTED = "m0/accepted";
     private static final Path CORPUS = Path.of(System.getProperty("cobolparity.corpus"));
 
     @TestFactory
     List<DynamicTest> acceptedCorpusMatchesGnuCobol() throws IOException {
-        List<Path> programs;
-        try (Stream<Path> files = Files.list(CORPUS.resolve(ACCEPTED))) {
-            programs = files.filter(file -> file.toString().endsWith(".cbl")).sorted().toList();
-        }
+        List<Path> programs = acceptedPrograms();
         if (programs.isEmpty()) {
-            fail("no programs in corpus/" + ACCEPTED);
+            fail("no accepted programs in " + CORPUS);
         }
         Oracle oracle = Oracle.open();
         return programs.stream()
-                .map(file -> dynamicTest(file.getFileName().toString(), () -> requireIdentical(oracle, file)))
+                .map(file -> dynamicTest(name(file), () -> requireIdentical(oracle, file)))
                 .toList();
     }
 
+    /** The .cbl files directly under corpus/&lt;milestone&gt;/accepted for every milestone, sorted. */
+    private static List<Path> acceptedPrograms() throws IOException {
+        try (Stream<Path> files = Files.find(CORPUS, 3, (file, attributes) -> attributes.isRegularFile())) {
+            return files.filter(file -> name(file).matches("[^/]+/accepted/[^/]+\\.cbl")).sorted().toList();
+        }
+    }
+
+    /** A program's path below corpus/, such as {@code m0/accepted/hello.cbl}. */
+    private static String name(Path file) {
+        return CORPUS.relativize(file).toString().replace('\\', '/');
+    }
+
     private static void requireIdentical(Oracle oracle, Path file) throws IOException {
-        String name = file.getFileName().toString();
+        String name = name(file);
         try {
             Comparison comparison = Comparison.of(oracle, Files.readAllBytes(file));
             if (!comparison.identical()) {
@@ -51,6 +59,6 @@ class DifferentialTest {
     /** The command that repeats this comparison, run from the repository root. */
     private static String replay(String name) {
         String gradlew = System.getProperty("os.name").startsWith("Windows") ? ".\\gradlew" : "./gradlew";
-        return "Replay: " + gradlew + " :cli:run --args=\"diff corpus/" + ACCEPTED + "/" + name + "\"";
+        return "Replay: " + gradlew + " :cli:run --args=\"diff corpus/" + name + "\"";
     }
 }

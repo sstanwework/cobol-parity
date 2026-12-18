@@ -58,8 +58,8 @@ reported.
   `corpus/<milestone>/rejected/` must be rejected with the diagnostic their test lists.
   The build passes the corpus location to tests in the system property
   `cobolparity.corpus`.
-- **Oracle tests** need GnuCOBOL and are tagged `oracle`. `DifferentialTest` runs every program
-  under `corpus/m0/accepted/` on both sides and compares standard output and exit code, byte for
+- **Oracle tests** need GnuCOBOL and are tagged `oracle`. `DifferentialTest` runs every accepted
+  corpus program on both sides and compares standard output and exit code, byte for
   byte. On a mismatch it prints a hex dump and the command that repeats the comparison.
   `TransportTest` proves that the launchers change no byte on the way. When GnuCOBOL is missing
   these tests fail; only `-PskipOracle` leaves them out of a run.
