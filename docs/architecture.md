@@ -30,7 +30,7 @@ Gradle multi-module build. A module depends only on modules above it in this tab
 | `oracle`   | Java              | GnuCOBOL harness, program and data generators, byte differ, seed shrinker. | in progress |
 | `jobs`     | Java              | Step chains as DAGs, condition codes, checkpoint/restart, crash injection, Airflow export. | not started |
 | `shadow`   | Java, Spring Boot | Side-by-side reconciliation service and performance lab. | not started |
-| `cli`      | Java              | `run`, `diff`, `replay --seed`. | not started |
+| `cli`      | Java              | `run`, `diff`, `replay --seed`. | `run` and `diff` |
 
 Modules marked "not started" contain only a README until their first feature lands.
 

@@ -40,6 +40,9 @@ On Windows, use `.\gradlew` in place of `./gradlew`.
 - `./gradlew check` runs every test, including the tests tagged `oracle` (needs GnuCOBOL).
   If GnuCOBOL is missing, those tests fail; they never skip.
 - `./gradlew test -PskipOracle` runs the fast tests only and does not need GnuCOBOL.
+- `./gradlew :cli:run --args="run path/to/prog.cbl"` runs one program.
+- `./gradlew :cli:run --args="diff path/to/prog.cbl"` compares one program with GnuCOBOL.
+  Paths are relative to the repository root.
 
 ## Ground rules
 

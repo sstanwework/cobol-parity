@@ -1,0 +1,92 @@
+package cobolparity.cli;
+
+import cobolparity.engine.Interpreter;
+import cobolparity.frontend.Frontend;
+import cobolparity.frontend.UnsupportedFeatureException;
+import cobolparity.ir.Program;
+import cobolparity.oracle.Comparison;
+import cobolparity.oracle.Oracle;
+import cobolparity.oracle.OracleException;
+import cobolparity.oracle.RejectedByOracleException;
+import java.io.BufferedOutputStream;
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
+
+/** Entry point of the command line. */
+public final class Main {
+    private static final String USAGE =
+            """
+            usage: cobol-parity run <file>    run a COBOL program
+                   cobol-parity diff <file>   run it on GnuCOBOL too, and compare byte for byte
+
+            run returns the program's exit code. diff returns 0 if both sides are identical and 1 if
+            they differ. Both return 2 if they could not do their job.
+            """;
+
+    private static final int IDENTICAL = 0;
+    private static final int DIFFERENT = 1;
+    private static final int FAILED = 2;
+
+    private Main() {}
+
+    public static void main(String[] args) {
+        // Not System.out: program output is bytes, and nothing may convert them.
+        OutputStream stdout = new BufferedOutputStream(new FileOutputStream(FileDescriptor.out));
+        System.exit(execute(args, stdout, System.err));
+    }
+
+    /** Carries out one command and returns the exit code. */
+    static int execute(String[] args, OutputStream stdout, PrintStream stderr) {
+        if (args.length != 2 || !(args[0].equals("run") || args[0].equals("diff"))) {
+            stderr.print(USAGE);
+            return FAILED;
+        }
+        String file = args[1];
+        byte[] source;
+        try {
+            source = Files.readAllBytes(Path.of(file));
+        } catch (IOException | InvalidPathException e) {
+            stderr.println("cannot read " + file + ": " + e);
+            return FAILED;
+        }
+        try {
+            return args[0].equals("run") ? run(source, stdout) : diff(source, stdout);
+        } catch (UnsupportedFeatureException e) {
+            stderr.println(file + ": " + e.getMessage());
+        } catch (OracleException e) {
+            stderr.println(e.getMessage());
+        } catch (IOException e) {
+            stderr.println("cannot write standard output: " + e.getMessage());
+        }
+        return FAILED;
+    }
+
+    private static int run(byte[] source, OutputStream stdout) throws IOException {
+        Program program = Frontend.compile(source);
+        return Interpreter.run(program, stdout);
+    }
+
+    private static int diff(byte[] source, OutputStream stdout) throws IOException {
+        String report;
+        int exitCode;
+        try {
+            Comparison comparison = Comparison.of(Oracle.open(), source);
+            report = comparison.report();
+            exitCode = comparison.identical() ? IDENTICAL : DIFFERENT;
+        } catch (RejectedByOracleException e) {
+            // Only we accept the program, which is a difference like any other.
+            report = "different\n" + e.getMessage() + "\n";
+            exitCode = DIFFERENT;
+        }
+        stdout.write(report.getBytes(StandardCharsets.UTF_8));
+        stdout.flush();
+        return exitCode;
+    }
+}
