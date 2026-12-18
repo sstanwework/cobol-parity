@@ -1,0 +1,89 @@
+package cobolparity.oracle.coverage;
+
+import java.util.Locale;
+
+/** The rules in docs/semantics-notes.md, in the order of that document, which explains each one. */
+public enum Rule {
+    OUTPUT_LINE,
+    OUTPUT_NO_ADVANCING,
+    OUTPUT_OPEN_LINE,
+
+    STORED_SIGN,
+    STORED_SIGN_REPAIR,
+    STORED_NEGATIVE_ZERO,
+
+    VALUE_NONE,
+    VALUE_TEXT,
+    VALUE_NUMBER,
+    VALUE_SIGN,
+    VALUE_FIGURATIVE,
+    VALUE_NUMBER_IN_TEXT,
+    VALUE_TEXT_IN_NUMBER,
+    PICTURE_COUNT,
+
+    DISPLAY_TEXT,
+    DISPLAY_UNSIGNED,
+    DISPLAY_SIGNED,
+    DISPLAY_POINT,
+    DISPLAY_NUMBER_LITERAL,
+    DISPLAY_NEGATIVE_ZERO,
+    DISPLAY_BAD_BYTE,
+    DISPLAY_BAD_FRACTION,
+    DISPLAY_BAD_SIGN,
+    DISPLAY_BAD_ZERO,
+
+    MOVE_TEXT_TO_TEXT,
+    MOVE_HIGH_DIGITS_LOST,
+    MOVE_DECIMALS_CUT,
+    MOVE_SIGN_ALONG,
+    MOVE_SIGN_DROPPED,
+    MOVE_NEGATIVE_TO_ZERO,
+    MOVE_NUMBER_TO_TEXT,
+    MOVE_SIGNED_TO_TEXT,
+    MOVE_DIGITS_IN_TEXT,
+    MOVE_SPELLED_NUMBER,
+    MOVE_NO_NUMBER,
+    MOVE_UNTIL_FULL,
+    MOVE_EQUAL_PICTURES,
+    MOVE_BAD_DIGIT,
+    MOVE_BAD_SIGN,
+    MOVE_SIGN_BIT,
+
+    LITERAL_NUMBER,
+    LITERAL_NUMBER_TO_TEXT,
+    LITERAL_TEXT_TO_TEXT,
+    LITERAL_TEXT_TO_WHOLE,
+    LITERAL_TEXT_TO_DECIMAL,
+    LITERAL_OR_ITEM,
+    LITERAL_BLANK,
+    MOVE_FIGURATIVE,
+
+    MOVE_SEVERAL,
+    MOVE_TO_ITSELF,
+    MOVE_CHAIN,
+
+    END_STOP_RUN,
+    END_NO_STOP_RUN,
+    END_AFTER_STOP_RUN,
+
+    SOURCE_TRAILING_SPACES,
+    SOURCE_SHORT_LINE,
+    SOURCE_PAST_72,
+    SOURCE_LONG_LINE,
+    SOURCE_EMPTY_LITERAL,
+    SOURCE_AREA_A,
+    SOURCE_COLUMN_71,
+    SOURCE_LONGEST_LITERAL,
+
+    NAME_FREE_WORD,
+    NAME_LONGEST,
+    NAME_DIGIT_FIRST,
+    NAME_TWO_HYPHENS,
+    NAME_OF_PROGRAM,
+    NAME_CASE;
+
+    /** The id in the document: {@code MOVE_CHAIN} is {@code move-chain}. */
+    public String id() {
+        return name().toLowerCase(Locale.ROOT).replace('_', '-');
+    }
+}

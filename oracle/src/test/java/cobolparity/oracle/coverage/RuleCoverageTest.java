@@ -1,0 +1,157 @@
+package cobolparity.oracle.coverage;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.DynamicTest.dynamicTest;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestFactory;
+
+/** The rules in docs/semantics-notes.md and the code that recognises them belong together. */
+class RuleCoverageTest {
+    private static final Path CORPUS = Path.of(System.getProperty("cobolparity.corpus"));
+    private static final Path NOTES = CORPUS.resolveSibling("docs").resolve("semantics-notes.md");
+
+    private static final Pattern TABLE_ROW = Pattern.compile("\\| `([a-z0-9-]+)` \\|.*\\| (`[^|]*`) \\|[^|]*\\|");
+    private static final Pattern BULLET = Pattern.compile("- \\*\\*`([a-z0-9-]+)`\\*\\* (.*)");
+    private static final Pattern QUOTED = Pattern.compile("`([^`]+)`");
+
+    /** A rule in the document and the corpus programs it names. */
+    private record Documented(String id, List<String> programs) {}
+
+    /** The document, with every bullet on a line of its own. */
+    private static List<String> notes() throws IOException {
+        return Files.readString(NOTES).replaceAll("\n  (?=\\S)", " ").lines().toList();
+    }
+
+    private static List<Documented> documented() throws IOException {
+        List<Documented> rules = new ArrayList<>();
+        for (String line : notes()) {
+            Matcher row = TABLE_ROW.matcher(line);
+            Matcher bullet = BULLET.matcher(line);
+            if (row.matches()) {
+                rules.add(new Documented(row.group(1), quoted(row.group(2))));
+            } else if (bullet.matches()) {
+                // The programs stand in parentheses at the end, if there are any.
+                String text = bullet.group(2);
+                int parenthesis = text.endsWith("`)") ? text.lastIndexOf('(') : text.length();
+                rules.add(new Documented(bullet.group(1), quoted(text.substring(parenthesis))));
+            }
+        }
+        return rules;
+    }
+
+    private static List<String> quoted(String text) {
+        return QUOTED.matcher(text).results().map(result -> result.group(1)).toList();
+    }
+
+    private static Map<String, Path> acceptedPrograms() throws IOException {
+        Map<String, Path> programs = new HashMap<>();
+        try (Stream<Path> files = Files.walk(CORPUS)) {
+            files.filter(file -> file.getParent().endsWith("accepted"))
+                    .forEach(file -> programs.put(file.getFileName().toString().replace(".cbl", ""), file));
+        }
+        return programs;
+    }
+
+    @Test
+    void theDocumentAndTheCodeHaveTheSameRules() throws IOException {
+        assertEquals(
+                Stream.of(Rule.values()).map(Rule::id).toList(), documented().stream().map(Documented::id).toList());
+    }
+
+    /** So that nobody adds a rule without an id. */
+    @Test
+    void everyNoteHasAnIdOrSaysWhyNot() throws IOException {
+        boolean rules = false;
+        for (String line : notes()) {
+            if (line.startsWith("#")) {
+                rules = !line.equals("# Semantics notes") && !line.equals("## Numeric literals, items and moves");
+            } else if (rules && (line.startsWith("- ") || line.startsWith("| "))) {
+                assertTrue(
+                        BULLET.matcher(line).matches() || TABLE_ROW.matcher(line).matches()
+                                || line.startsWith("- **rejected** ") || line.startsWith("- **background** ")
+                                || line.startsWith("| Id | Rule |"),
+                        line);
+            }
+        }
+    }
+
+    /** Otherwise the counts would mean nothing. */
+    @TestFactory
+    List<DynamicTest> eachRuleIsFoundInTheProgramsThatDemonstrateIt() throws IOException {
+        Map<String, Path> programs = acceptedPrograms();
+        List<DynamicTest> tests = new ArrayList<>();
+        for (Documented rule : documented()) {
+            for (String program : rule.programs()) {
+                tests.add(dynamicTest(rule.id() + " in " + program, () -> {
+                    assertTrue(programs.containsKey(program), "there is no corpus program " + program);
+                    byte[] source = Files.readAllBytes(programs.get(program));
+                    List<String> found = RuleCoverage.rulesIn(source).stream().map(Rule::id).toList();
+                    assertTrue(found.contains(rule.id()), () -> "found only " + found);
+                }));
+            }
+        }
+        assertFalse(tests.isEmpty());
+        return tests;
+    }
+
+    private static byte[] program(String item, String statement) {
+        return ("       IDENTIFICATION DIVISION.\n       PROGRAM-ID. RULES.\n       DATA DIVISION.\n"
+                        + "       WORKING-STORAGE SECTION.\n       01 A PIC " + item + ".\n"
+                        + "       PROCEDURE DIVISION.\n           " + statement + ".\n")
+                .getBytes(StandardCharsets.US_ASCII);
+    }
+
+    /** The two rules that no corpus program can show. */
+    @Test
+    void theRulesAboutStoredBytesAreFound() {
+        assertTrue(RuleCoverage.rulesIn(program("S9(3) VALUE \"12A\"", "DISPLAY A")).contains(Rule.STORED_SIGN_REPAIR));
+        assertTrue(RuleCoverage.rulesIn(program("S9(3)", "MOVE -0.0 TO A")).contains(Rule.STORED_NEGATIVE_ZERO));
+    }
+
+    @Test
+    void nothingElseIsFound() {
+        assertEquals(
+                EnumSet.of(Rule.VALUE_NONE, Rule.LITERAL_NUMBER, Rule.STORED_SIGN, Rule.END_NO_STOP_RUN),
+                RuleCoverage.rulesIn(program("S9(5)V99", "MOVE -42.5 TO A")));
+        assertEquals(
+                EnumSet.of(Rule.DISPLAY_UNSIGNED, Rule.OUTPUT_LINE, Rule.END_NO_STOP_RUN),
+                RuleCoverage.rulesIn(program("9(3) VALUE \"123\"", "DISPLAY A")));
+        assertEquals(
+                EnumSet.of(Rule.MOVE_TO_ITSELF, Rule.MOVE_EQUAL_PICTURES, Rule.VALUE_TEXT_IN_NUMBER, Rule.END_NO_STOP_RUN),
+                RuleCoverage.rulesIn(program("9(3) VALUE \"1A\"", "MOVE A TO A")));
+        assertEquals(
+                EnumSet.of(Rule.VALUE_TEXT, Rule.LITERAL_TEXT_TO_TEXT, Rule.END_STOP_RUN),
+                RuleCoverage.rulesIn(program("X(3) VALUE \"AB\"", "MOVE \"ABC\" TO A STOP RUN")));
+    }
+
+    @Test
+    void theReportCountsProgramsAndNamesWhatIsMissing() {
+        int all = Rule.values().length;
+        RuleCoverage coverage = new RuleCoverage();
+        coverage.add(EnumSet.allOf(Rule.class));
+        coverage.add(EnumSet.of(Rule.MOVE_CHAIN));
+        assertEquals(List.of(), coverage.missing());
+        assertTrue(coverage.report().contains("       2  move-chain\n"), coverage.report());
+        assertTrue(coverage.report().endsWith("2 programs, " + all + " of " + all + " rules exercised\n"), coverage.report());
+
+        RuleCoverage incomplete = new RuleCoverage();
+        incomplete.add(EnumSet.complementOf(EnumSet.of(Rule.NAME_CASE)));
+        assertTrue(incomplete.report().endsWith((all - 1) + " of " + all + " rules exercised\nnot exercised: name-case\n"));
+    }
+}

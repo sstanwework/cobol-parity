@@ -6,13 +6,20 @@ from memory. Each note names the corpus program that keeps it checked, where the
 The reference is GnuCOBOL 3.1.2 with the flags in
 [ADR-0002](adr/0002-oracle-native-package-and-wsl.md).
 
+Every rule has an id. `cobol-parity coverage` counts by id how many generated programs exercise a rule.
+Two kinds of notes have none, because no accepted program can show them:
+
+- **rejected** notes are about programs the front end refuses.
+- **background** notes are about GnuCOBOL itself, not about what a program does.
+
 ## Output
 
-- `DISPLAY` writes its operands with nothing between them and ends the line with a single line
-  feed (`0x0A`). Trailing spaces in a literal are written. (`hello`, `several-operands`)
-- `NO ADVANCING` leaves out the line feed and nothing else. (`no-advancing-mixed`)
-- A line left open when the run ends stays open: no line feed is added at exit.
-  (`no-advancing-at-end`)
+- **`output-line`** `DISPLAY` writes its operands with nothing between them and ends the line with a
+  single line feed (`0x0A`). Trailing spaces in a literal are written. (`hello`, `several-operands`)
+- **`output-no-advancing`** `NO ADVANCING` leaves out the line feed and nothing else.
+  (`no-advancing-mixed`)
+- **`output-open-line`** A line left open when the run ends stays open: no line feed is added at
+  exit. (`no-advancing-at-end`)
 
 ## Numeric literals, items and moves
 
@@ -26,163 +33,175 @@ a rule needs a second look:
 
 ### What is stored
 
-An item holds one byte per character or digit. The decimal point takes no byte. The sign of a signed
-item is in its last byte: a negative item has `0x40` added to its last digit, so the digits 0 to 9
-become `p` to `y`. A positive item holds plain digits. (`display-sign-byte`)
+An item holds one byte per character or digit. The decimal point takes no byte.
+
+- **`stored-sign`** The sign of a signed item is in its last byte: a negative item has `0x40` added
+  to its last digit, so the digits 0 to 9 become `p` to `y`. A positive item holds plain digits.
+  (`display-sign-byte`)
 
 Two rules change bytes in a way no program in the subset can show yet, so no corpus program stands
 for them. `StoredBytesTest` in `oracle` compares the bytes with GnuCOBOL instead:
 
-- A signed item whose last byte can be no digit gets a `0` there as soon as its sign is read, by
-  `DISPLAY` or as the sender of a `MOVE` to a different picture. Displaying an item can change it.
-  (surprising, open)
-- `MOVE -0` stores plain zeros when the literal has as many decimal places as the receiver, and a
-  negative zero (`p` in the last byte) when it has not. Both are shown as `+0`. (surprising)
+- **`stored-sign-repair`** A signed item whose last byte can be no digit gets a `0` there as soon as
+  its sign is read, by `DISPLAY` or as the sender of a `MOVE` to a different picture. Displaying an
+  item can change it. (surprising, open)
+- **`stored-negative-zero`** `MOVE -0` stores plain zeros when the literal has as many decimal
+  places as the receiver, and a negative zero (`p` in the last byte) when it has not. Both are shown
+  as `+0`. (surprising)
 
 ### Items and VALUE
 
-| Rule | Corpus program | Note |
-|------|----------------|------|
-| An item without `VALUE` starts as spaces if it is alphanumeric, and as zero if it is numeric. | `items-without-value` | open |
-| Text in an alphanumeric item starts at the left, is filled up with spaces and is cut on the right. | `value-alphanumeric` | |
-| A number in a numeric item is lined up at the decimal point. Digits that do not fit are lost at either end, high-order ones included. `cobc` only warns. | `value-numeric` | open |
-| The sign survives when digits are lost. When all that is left is zeros, the item shows a plus. | `value-signed` | |
-| `SPACE` fills an alphanumeric item with spaces, `ZERO` with the character `0`. | `value-figurative` | |
-| A whole number as the `VALUE` of an alphanumeric item: its digits start at the left, and the sign is dropped. | `value-number-in-alphanumeric-item` | open |
-| Text as the `VALUE` of a numeric item is stored as it stands, from the left, with spaces after it. `PIC 9(5) VALUE "42"` holds `42` and three spaces, not `00042`. | `value-text-in-numeric-item` | surprising, open |
-| A repetition count can have leading zeros, and can follow several symbols: `XX(3)` is four characters. | `picture-forms` | |
+| Id | Rule | Corpus program | Note |
+|----|------|----------------|------|
+| `value-none` | An item without `VALUE` starts as spaces if it is alphanumeric, and as zero if it is numeric. | `items-without-value` | open |
+| `value-text` | Text in an alphanumeric item starts at the left, is filled up with spaces and is cut on the right. | `value-alphanumeric` | |
+| `value-number` | A number in a numeric item is lined up at the decimal point. Digits that do not fit are lost at either end, high-order ones included. `cobc` only warns. | `value-numeric` | open |
+| `value-sign` | The sign survives when digits are lost. When all that is left is zeros, the item shows a plus. | `value-signed` | |
+| `value-figurative` | `SPACE` fills an alphanumeric item with spaces, `ZERO` with the character `0`. | `value-figurative` | |
+| `value-number-in-text` | A whole number as the `VALUE` of an alphanumeric item: its digits start at the left, and the sign is dropped. | `value-number-in-alphanumeric-item` | open |
+| `value-text-in-number` | Text as the `VALUE` of a numeric item is stored as it stands, from the left, with spaces after it. `PIC 9(5) VALUE "42"` holds `42` and three spaces, not `00042`. | `value-text-in-numeric-item` | surprising, open |
+| `picture-count` | A repetition count can have leading zeros, and can follow several symbols: `XX(3)` is four characters. | `picture-forms` | |
 
-One form of `VALUE` has no result to match. When a text is longer than its item and consists of one
-repeated character, `cobc` writes the whole text and so runs over the end of the item. For `PIC X(2)`
-with a `VALUE` of twelve spaces the C code has `memset (b_8, 32, 12)`. The result depends on what the
-C compiler has put behind the item, and that changes with the statements in the program.
-`corpus/m1/rejected/value-overrun.cbl` moves something to the item and ends with exit code 32, because
-a space has landed in `RETURN-CODE`. With only a `DISPLAY` of the item it ends with 0. The front end
-rejects the form. Other texts that are too long are cut, and `MOVE` does not have the problem.
-(surprising)
+**rejected** One form of `VALUE` has no result to match. When a text is longer than its item and
+consists of one repeated character, `cobc` writes the whole text and so runs over the end of the
+item. For `PIC X(2)` with a `VALUE` of twelve spaces the C code has `memset (b_8, 32, 12)`. The
+result depends on what the C compiler has put behind the item, and that changes with the statements
+in the program. `corpus/m1/rejected/value-overrun.cbl` moves something to the item and ends with
+exit code 32, because a space has landed in `RETURN-CODE`. With only a `DISPLAY` of the item it ends
+with 0. The front end rejects the form. Other texts that are too long are cut, and `MOVE` does not
+have the problem. (surprising)
 
 ### DISPLAY
 
-| Rule | Corpus program | Note |
-|------|----------------|------|
-| An alphanumeric item is shown at its full length, with its trailing spaces. | `display-alphanumeric-item` | |
-| An unsigned item is shown with every digit of its picture, leading zeros included. | `display-unsigned-item` | |
-| A signed item always has its sign in front, `+` included. Zero has a plus. | `display-signed-item` | open |
-| The implied decimal point is shown when digits follow it. `PIC V99` shows nothing in front of it, and `PIC 9V` shows no point. | `display-decimal-item` | open |
-| A numeric literal is shown as written: leading and trailing zeros, decimal point and sign all stay. `+5` is shown with its plus. | `display-numeric-literal-forms` | |
-| A negative zero is shown with a plus: `-0` gives `+0`, `-0.00` gives `+0.00`. | `display-negative-zero-literal` | surprising |
-| A byte that is not a digit is shown as it is, but a capital `B` is shown as a space. | `display-bad-digits` | surprising, open |
-| After the decimal point only digits and `+`, `-`, `,`, `/`, `B` are treated that way. Every other byte, a space included, is shown as `0`. | `display-bad-fraction` | surprising, open |
-| When the last byte of a signed item is neither a digit, `p` to `y`, nor a space, it counts as `0`. | `display-bad-sign-byte` | surprising, open |
-| A negative item shows a plus only if every byte is the digit zero. Two spaces and a negative zero show as `-  0`. | `display-bad-zero` | surprising, open |
+| Id | Rule | Corpus program | Note |
+|----|------|----------------|------|
+| `display-text` | An alphanumeric item is shown at its full length, with its trailing spaces. | `display-alphanumeric-item` | |
+| `display-unsigned` | An unsigned item is shown with every digit of its picture, leading zeros included. | `display-unsigned-item` | |
+| `display-signed` | A signed item always has its sign in front, `+` included. Zero has a plus. | `display-signed-item` | open |
+| `display-point` | The implied decimal point is shown when digits follow it. `PIC V99` shows nothing in front of it, and `PIC 9V` shows no point. | `display-decimal-item` | open |
+| `display-number-literal` | A numeric literal is shown as written: leading and trailing zeros, decimal point and sign all stay. `+5` is shown with its plus. | `display-numeric-literal-forms` | |
+| `display-negative-zero` | A negative zero is shown with a plus: `-0` gives `+0`, `-0.00` gives `+0.00`. | `display-negative-zero-literal` | surprising |
+| `display-bad-byte` | A byte that is not a digit is shown as it is, but a capital `B` is shown as a space. | `display-bad-digits` | surprising, open |
+| `display-bad-fraction` | After the decimal point only digits and `+`, `-`, `,`, `/`, `B` are treated that way. Every other byte, a space included, is shown as `0`. | `display-bad-fraction` | surprising, open |
+| `display-bad-sign` | When the last byte of a signed item is neither a digit, `p` to `y`, nor a space, it counts as `0`. | `display-bad-sign-byte` | surprising, open |
+| `display-bad-zero` | A negative item shows a plus only if every byte is the digit zero. Two spaces and a negative zero show as `-  0`. | `display-bad-zero` | surprising, open |
 
 ### MOVE from an item
 
-| Rule | Corpus program | Note |
-|------|----------------|------|
-| Alphanumeric to alphanumeric starts at the left, fills up with spaces and cuts on the right. | `move-alphanumeric-to-alphanumeric` | |
-| Between numeric items the decimal points line up. High-order digits that do not fit are lost without a message. | `move-unsigned-to-numeric` | |
-| Decimal places that do not fit are cut off, not rounded. | `move-decimal-to-numeric` | |
-| Between signed items the sign moves along. It also stays when decimal places are cut off. | `move-signed-to-signed`, `move-signed-decimal-to-signed` | |
-| An unsigned receiver gets the digits of a negative number without the sign. | `move-signed-to-unsigned` | |
-| When only zeros of a negative number fit, the result shows a plus. | `move-negative-cut-to-zero` | |
-| Numeric to alphanumeric moves every digit of the picture, from the left. | `move-unsigned-to-alphanumeric` | |
-| A signed number moves to an alphanumeric item without its sign: `-123` arrives as `123`. | `move-signed-to-alphanumeric` | surprising |
-| Digits in an alphanumeric item move to a numeric one as a whole number. | `move-alphanumeric-to-numeric` | |
-| Text is read as a number: leading spaces, one sign in front, one decimal point, and spaces and commas in between are understood. `" -1.5"` moves as -1.5, and `"1 2"` as 12. | `move-text-that-spells-a-number` | surprising, open |
-| Text with any other character moves as zero, without a sign. | `move-text-that-is-no-number` | open |
-| Reading stops when the receiver is full. `"12A"` moves to `PIC 9(2)` as 12, and to `PIC 9(4)V99` as zero. Characters that stand between lost high-order digits are not looked at either. | `move-text-read-until-full` | surprising, open |
-| Between items with equal pictures the bytes are copied without a look at them, whatever they are. | `move-bad-digits-unsigned`, `move-bad-digits-signed` | open |
-| Between different numeric pictures a space becomes `0`, and any other byte that is not a digit moves unchanged. | `move-bad-digits-unsigned` | surprising, open |
-| A last byte of a signed sender that can be no digit moves as `0`. | `move-bad-digits-signed` | open |
-| Storing a minus sign sets the bit `0x40` in the last byte, also when it is not a digit: `-` becomes `m`, which is then shown as `0` with a plus. | `move-sign-on-bad-digit` | surprising, open |
+| Id | Rule | Corpus program | Note |
+|----|------|----------------|------|
+| `move-text-to-text` | Alphanumeric to alphanumeric starts at the left, fills up with spaces and cuts on the right. | `move-alphanumeric-to-alphanumeric` | |
+| `move-high-digits-lost` | Between numeric items the decimal points line up. High-order digits that do not fit are lost without a message. | `move-unsigned-to-numeric` | |
+| `move-decimals-cut` | Decimal places that do not fit are cut off, not rounded. | `move-decimal-to-numeric` | |
+| `move-sign-along` | Between signed items the sign moves along. It also stays when decimal places are cut off. | `move-signed-to-signed`, `move-signed-decimal-to-signed` | |
+| `move-sign-dropped` | An unsigned receiver gets the digits of a negative number without the sign. | `move-signed-to-unsigned` | |
+| `move-negative-to-zero` | When only zeros of a negative number fit, the result shows a plus. | `move-negative-cut-to-zero` | |
+| `move-number-to-text` | Numeric to alphanumeric moves every digit of the picture, from the left. | `move-unsigned-to-alphanumeric` | |
+| `move-signed-to-text` | A signed number moves to an alphanumeric item without its sign: `-123` arrives as `123`. | `move-signed-to-alphanumeric` | surprising |
+| `move-digits-in-text` | Digits in an alphanumeric item move to a numeric one as a whole number. | `move-alphanumeric-to-numeric` | |
+| `move-spelled-number` | Text is read as a number: leading spaces, one sign in front, one decimal point, and spaces and commas in between are understood. `" -1.5"` moves as -1.5, and `"1 2"` as 12. | `move-text-that-spells-a-number` | surprising, open |
+| `move-no-number` | Text with any other character moves as zero, without a sign. | `move-text-that-is-no-number` | open |
+| `move-until-full` | Reading stops when the receiver is full. `"12A"` moves to `PIC 9(2)` as 12, and to `PIC 9(4)V99` as zero. Characters that stand between lost high-order digits are not looked at either. | `move-text-read-until-full` | surprising, open |
+| `move-equal-pictures` | Between items with equal pictures the bytes are copied without a look at them, whatever they are. | `move-bad-digits-unsigned`, `move-bad-digits-signed` | open |
+| `move-bad-digit` | Between different numeric pictures a space becomes `0`, and any other byte that is not a digit moves unchanged. | `move-bad-digits-unsigned` | surprising, open |
+| `move-bad-sign` | A last byte of a signed sender that can be no digit moves as `0`. | `move-bad-digits-signed` | open |
+| `move-sign-bit` | Storing a minus sign sets the bit `0x40` in the last byte, also when it is not a digit: `-` becomes `m`, which is then shown as `0` with a plus. | `move-sign-on-bad-digit` | surprising, open |
 
 ### MOVE from a literal or figurative constant
 
-| Rule | Corpus program | Note |
-|------|----------------|------|
-| A numeric literal moves like a numeric item. | `move-number-literal-to-numeric`, `move-zero-number-literal` | |
-| A whole number moves to an alphanumeric item digit by digit as written, leading zeros included, without its sign. | `move-number-literal-to-alphanumeric` | |
-| Text moves to an alphanumeric item like an item does. | `move-text-literal-to-alphanumeric` | |
-| Text moved to a numeric item **without** decimal places is not read as a number. Its characters are copied to the right end, with `0` in front: `MOVE "-12"` to `PIC S9(5)` stores `00-12`. | `move-text-literal-to-whole-number` | surprising, open |
-| Text moved to a numeric item **with** decimal places is read as a number, like the content of an item. | `move-text-literal-to-decimal` | open |
-| So the same text can give different results: `"ABC"` moved to `PIC 9(5)` stores `00ABC` from a literal and `00000` from an item. | `move-text-literal-and-item` | surprising, open |
-| A literal of nothing but spaces fills a numeric item with spaces, although `MOVE SPACE` to the same item does not compile. | `move-blank-literal` | surprising, open |
-| `SPACE` and `ZERO` fill the whole receiver. | `move-figurative` | |
+| Id | Rule | Corpus program | Note |
+|----|------|----------------|------|
+| `literal-number` | A numeric literal moves like a numeric item. | `move-number-literal-to-numeric`, `move-zero-number-literal` | |
+| `literal-number-to-text` | A whole number moves to an alphanumeric item digit by digit as written, leading zeros included, without its sign. | `move-number-literal-to-alphanumeric` | |
+| `literal-text-to-text` | Text moves to an alphanumeric item like an item does. | `move-text-literal-to-alphanumeric` | |
+| `literal-text-to-whole` | Text moved to a numeric item **without** decimal places is not read as a number. Its characters are copied to the right end, with `0` in front: `MOVE "-12"` to `PIC S9(5)` stores `00-12`. | `move-text-literal-to-whole-number` | surprising, open |
+| `literal-text-to-decimal` | Text moved to a numeric item **with** decimal places is read as a number, like the content of an item. | `move-text-literal-to-decimal` | open |
+| `literal-or-item` | So the same text can give different results: `"ABC"` moved to `PIC 9(5)` stores `00ABC` from a literal and `00000` from an item. | `move-text-literal-and-item` | surprising, open |
+| `literal-blank` | A literal of nothing but spaces fills a numeric item with spaces, although `MOVE SPACE` to the same item does not compile. | `move-blank-literal` | surprising, open |
+| `move-figurative` | `SPACE` and `ZERO` fill the whole receiver. | `move-figurative` | |
 
 ### MOVE in general
 
-| Rule | Corpus program | Note |
-|------|----------------|------|
-| Several receivers are stored from left to right, each from the sender itself. | `move-several-receivers` | |
-| The sender can be among the receivers, and keeps its bytes. | `move-to-itself` | |
-| What a narrow item has lost does not come back later. | `move-chain` | |
+| Id | Rule | Corpus program | Note |
+|----|------|----------------|------|
+| `move-several` | Several receivers are stored from left to right, each from the sender itself. | `move-several-receivers` | |
+| `move-to-itself` | The sender can be among the receivers, and keeps its bytes. | `move-to-itself` | |
+| `move-chain` | What a narrow item has lost does not come back later. | `move-chain` | |
 
-GnuCOBOL does not compile `MOVE SPACE` to a numeric item, nor a number with decimal places, literal or
-item, to an alphanumeric item. `1.0` counts as having decimal places, and `PIC 9V` does not. The front
-end rejects the same pairings.
+**rejected** GnuCOBOL does not compile `MOVE SPACE` to a numeric item, nor a number with decimal
+places, literal or item, to an alphanumeric item. `1.0` counts as having decimal places, and `PIC
+9V` does not. The front end rejects the same pairings.
 
 ## End of the run
 
-- `STOP RUN` ends the run with exit code 0.
-- A program without `STOP RUN` ends after its last statement, also with exit code 0.
-  (`no-stop-run`)
-- Statements after `STOP RUN` compile and never run. (`after-stop-run`)
+- **`end-stop-run`** `STOP RUN` ends the run with exit code 0.
+- **`end-no-stop-run`** A program without `STOP RUN` ends after its last statement, also with exit
+  code 0. (`no-stop-run`)
+- **`end-after-stop-run`** Statements after `STOP RUN` compile and never run. (`after-stop-run`)
 
 ## Compiler messages that mean nothing
 
-- Every successful `cobc` run prints `warning: "_FORTIFY_SOURCE" redefined`. It comes from the C
-  flags Ubuntu built the package with and says nothing about the COBOL program. The exit code
-  of `cobc` is what counts.
+- **background** Every successful `cobc` run prints `warning: "_FORTIFY_SOURCE" redefined`. It comes
+  from the C flags Ubuntu built the package with and says nothing about the COBOL program. The exit
+  code of `cobc` is what counts.
 
 ## Source text
 
-- Trailing spaces up to column 72 are part of a literal that continues on the next line. Spaces
-  from column 73 on are not. (`continuation`, `continued-trailing-spaces`)
-- A continued line that ends before column 72 counts as filled up with spaces to column 72.
-  `DISPLAY "AB` continued by `"CD"` displays `AB`, 50 spaces, then `CD`, although the file holds no
-  trailing spaces. An editor that strips trailing spaces does not change the program.
-  (`continued-short-line`)
-- Text from column 73 is ignored, also when it would close a literal. `cobc` warns when a line is
-  longer than 512 bytes and still reads columns 8-72 correctly. (`past-column-72`, `long-lines`)
-- An empty literal is not empty: `DISPLAY ""` displays one space. `cobc` says so in a warning
-  ("alphanumeric literal has zero length; a SPACE will be assumed"). Each empty literal in a list
-  of operands adds its own space. (`empty-literal`)
-- The continuation of a literal may start in area A, columns 8-11. `cobc` accepts it without a
-  warning under `-std=default`. (`continuation-in-area-a`)
-- A continuation whose opening delimiter is in column 72, with no room for text after it, does not
-  compile. One in column 71 does. The front end rejects the first form too.
-- The longest literal `cobc` compiles has 8191 characters, counting a doubled delimiter once. The
-  front end rejects anything longer.
-- A literal that is already closed can still be continued: `DISPLAY "AB"` followed by a
+- **`source-trailing-spaces`** Trailing spaces up to column 72 are part of a literal that continues
+  on the next line. Spaces from column 73 on are not. (`continuation`, `continued-trailing-spaces`)
+- **`source-short-line`** A continued line that ends before column 72 counts as filled up with
+  spaces to column 72. `DISPLAY "AB` continued by `"CD"` displays `AB`, 50 spaces, then `CD`,
+  although the file holds no trailing spaces. An editor that strips trailing spaces does not change
+  the program. (`continued-short-line`)
+- **`source-past-72`** Text from column 73 is ignored, also when it would close a literal.
+  (`past-column-72`)
+- **`source-long-line`** `cobc` warns when a line is longer than 512 bytes and still reads columns
+  8-72 correctly. (`long-lines`)
+- **`source-empty-literal`** An empty literal is not empty: `DISPLAY ""` displays one space. `cobc`
+  says so in a warning ("alphanumeric literal has zero length; a SPACE will be assumed"). Each empty
+  literal in a list of operands adds its own space. (`empty-literal`)
+- **`source-area-a`** The continuation of a literal may start in area A, columns 8-11. `cobc`
+  accepts it without a warning under `-std=default`. (`continuation-in-area-a`)
+- **`source-column-71`** A continuation can open in column 71, with one character per line.
+  (`continuation-in-column-71`)
+- **rejected** A continuation whose opening delimiter is in column 72, with no room for text after
+  it, does not compile. The front end rejects it too.
+- **`source-longest-literal`** The longest literal `cobc` compiles has 8191 characters, counting a
+  doubled delimiter once. The front end rejects anything longer.
+- **rejected** A literal that is already closed can still be continued: `DISPLAY "AB"` followed by a
   continuation line with `"CD"` displays `ABCD`, with a warning about continued words. The front end
   rejects this form, and also comment or blank lines inside a continued literal, which `cobc`
   accepts.
 
 ## Data names
 
-- GnuCOBOL refuses 594 words as data names. The front end refuses the same ones, and takes every other
-  word. The list was made by compiling one program for each of the 1,146 words that `cobc` lists as
-  reserved words, intrinsic functions, mnemonic names and system names, with the word as an item that
-  is declared, displayed and moved. Words that compiled also ran correctly. `CONSOLE`, `PRINTER` and
-  `MAX` are among the words that can be used. (`data-names`)
-- A name can have 63 characters, start with a digit, contain two hyphens in a row, and be the same as
-  the program name. Case does not matter. (`data-names`)
-- Two items can have the same name if no statement uses it. The front end rejects this.
+- **rejected** GnuCOBOL refuses 594 words as data names. The front end refuses the same ones, and
+  takes every other word. The list was made by compiling one program for each of the 1,146 words
+  that `cobc` lists as reserved words, intrinsic functions, mnemonic names and system names, with
+  the word as an item that is declared, displayed and moved. Words that compiled also ran correctly.
+- **`name-free-word`** `CONSOLE`, `PRINTER` and `MAX` are among the words that can be used.
+  (`data-names`)
+- **`name-longest`** A name can have 63 characters. (`data-names`)
+- **`name-digit-first`** It can start with a digit. (`data-names`)
+- **`name-two-hyphens`** It can contain two hyphens in a row. (`data-names`)
+- **`name-of-program`** It can be the same as the program name. (`data-names`)
+- **`name-case`** Case does not matter: `Mixed-Case` and `MIXED-CASE` are the same item.
+  (`data-names`)
+- **rejected** Two items can have the same name if no statement uses it. The front end rejects this.
 
 ## Program names
 
-- The program name becomes the name of a C function, so some names do not compile although COBOL
-  has nothing against them: `main`, `printf`, `int`, `class`, and in capitals `FILE` and `EOF`. Case
-  matters: `MAIN` and `Printf` are fine. None of the clashes with C has a hyphen.
-- A name longer than 31 characters does not compile.
-- Most reserved words compile as a program name, even `IS` and `DATE`. These do not, in any
-  spelling: `END-OF-PAGE`, `EOP`, `FUNCTION`, `INVALID`, `NULL`, `OVERFLOW`, `PIC`, `PICTURE`,
+- **rejected** The program name becomes the name of a C function, so some names do not compile
+  although COBOL has nothing against them: `main`, `printf`, `int`, `class`, and in capitals `FILE`
+  and `EOF`. Case matters: `MAIN` and `Printf` are fine. None of the clashes with C has a hyphen.
+- **rejected** A name longer than 31 characters does not compile.
+- **rejected** Most reserved words compile as a program name, even `IS` and `DATE`. These do not, in
+  any spelling: `END-OF-PAGE`, `EOP`, `FUNCTION`, `INVALID`, `NULL`, `OVERFLOW`, `PIC`, `PICTURE`,
   `SUPPRESS`, `WHEN`.
-- The front end rejects all of these. Its list was made by compiling and running one program for
-  each of about 5,000 names: every reserved word, every name visible in the C code generated for
-  an M0 program, every function exported by the C library, the maths library and `libcob`, the
-  keywords of C and C++, and every lower-case word inside the `cobc` executable. Names that
-  compiled also ran correctly. A new construct can bring in other C headers, so repeat this when
-  the subset grows. For data items and `MOVE` the generated code brought in eight new names, and none
-  of them clashes.
+- **rejected** The front end rejects all of these. Its list was made by compiling and running one
+  program for each of about 5,000 names: every reserved word, every name visible in the C code
+  generated for an M0 program, every function exported by the C library, the maths library and
+  `libcob`, the keywords of C and C++, and every lower-case word inside the `cobc` executable. Names
+  that compiled also ran correctly. A new construct can bring in other C headers, so repeat this
+  when the subset grows. For data items and `MOVE` the generated code brought in eight new names,
+  and none of them clashes.
