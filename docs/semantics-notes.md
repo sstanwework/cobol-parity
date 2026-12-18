@@ -26,3 +26,10 @@ The reference is GnuCOBOL 3.1.2 with the flags in
 - Every successful `cobc` run prints `warning: "_FORTIFY_SOURCE" redefined`. It comes from the C
   flags Ubuntu built the package with and says nothing about the COBOL program. The exit code
   of `cobc` is what counts.
+
+## Source text
+
+- Trailing spaces up to column 72 are part of a literal that continues on the next line. Spaces
+  from column 73 on are not. (`continuation`, `continued-trailing-spaces`)
+- Text from column 73 is ignored, also when it would close a literal. `cobc` warns when a line is
+  longer than 512 bytes and still reads columns 8-72 correctly. (`past-column-72`, `long-lines`)
