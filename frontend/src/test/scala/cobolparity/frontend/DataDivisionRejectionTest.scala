@@ -192,6 +192,23 @@ class DataDivisionRejectionTest extends Checks:
       "01  A PIC X(3) VALUE 1.0." -> "VALUE with a decimal point for alphanumeric item A",
     )
 
+  /** GnuCOBOL writes these past the end of the item. */
+  @Test def valuesThatOverrunTheItem(): Unit =
+    val message = "VALUE of one repeated character that is longer than item A"
+    assertEachRejected(
+      "01  A PIC X(2) VALUE \"   \"." -> message,
+      "01  A PIC X VALUE \"AA\"." -> message,
+      "01  A PIC 9(2) VALUE \"000\"." -> message,
+      "01  A VALUE \"\"\"\"\"\" PIC X." -> message,
+    )
+    for accepted <- Seq(
+      "01  A PIC X(3) VALUE \"   \".",
+      "01  A PIC X(2) VALUE \"AAB\".",
+      "01  A PIC X(2) VALUE 000.",
+      "01  A PIC X VALUE SPACES.",
+    )
+    do assertEquals(1, Frontend.compile(described(accepted)).workingStorage.size, accepted)
+
   // Use in DISPLAY
 
   @Test def operandsOfDisplay(): Unit =

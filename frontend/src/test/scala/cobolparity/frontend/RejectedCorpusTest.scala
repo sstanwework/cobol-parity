@@ -41,6 +41,8 @@ class RejectedCorpusTest:
     "m1/rejected/usage-comp.cbl" -> UnsupportedFeature("USAGE COMP", 6),
     "m1/rejected/usage-without-the-word.cbl" -> UnsupportedFeature("USAGE PACKED-DECIMAL", 6),
     "m1/rejected/value-all.cbl" -> UnsupportedFeature("ALL literal in VALUE", 6),
+    "m1/rejected/value-overrun.cbl" ->
+      UnsupportedFeature("VALUE of one repeated character that is longer than item A", 8),
     "m1/rejected/value-quote.cbl" -> UnsupportedFeature("figurative constant QUOTE in VALUE", 6),
   )
 

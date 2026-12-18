@@ -52,6 +52,15 @@ for them. `StoredBytesTest` in `oracle` compares the bytes with GnuCOBOL instead
 | Text as the `VALUE` of a numeric item is stored as it stands, from the left, with spaces after it. `PIC 9(5) VALUE "42"` holds `42` and three spaces, not `00042`. | `value-text-in-numeric-item` | surprising, open |
 | A repetition count can have leading zeros, and can follow several symbols: `XX(3)` is four characters. | `picture-forms` | |
 
+One form of `VALUE` has no result to match. When a text is longer than its item and consists of one
+repeated character, `cobc` writes the whole text and so runs over the end of the item. For `PIC X(2)`
+with a `VALUE` of twelve spaces the C code has `memset (b_8, 32, 12)`. The result depends on what the
+C compiler has put behind the item, and that changes with the statements in the program.
+`corpus/m1/rejected/value-overrun.cbl` moves something to the item and ends with exit code 32, because
+a space has landed in `RETURN-CODE`. With only a `DISPLAY` of the item it ends with 0. The front end
+rejects the form. Other texts that are too long are cut, and `MOVE` does not have the problem.
+(surprising)
+
 ### DISPLAY
 
 | Rule | Corpus program | Note |

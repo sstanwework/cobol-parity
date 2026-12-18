@@ -143,7 +143,7 @@ private[frontend] final class DataDivision(tokens: Tokens):
     advance()
     (value, line)
 
-  /** Rejects the values GnuCOBOL does not compile for an item of this type. */
+  /** Rejects the values that GnuCOBOL does not compile for an item of this type, or that break it. */
   private def checkValue(name: String, dataType: DataType, value: InitialValue, line: Int): Unit =
     (dataType, value) match
       case (_: NumericType, FigurativeConstant.SPACE) =>
@@ -152,6 +152,8 @@ private[frontend] final class DataDivision(tokens: Tokens):
         unsupported(s"VALUE with a sign for unsigned item $name", line)
       case (_: AlphanumericType, n: NumericLiteral) if n.scale > 0 =>
         unsupported(s"VALUE with a decimal point for alphanumeric item $name", line)
+      case (_, text: AlphanumericLiteral) if overrunsItem(text.value, dataType.length) =>
+        unsupported(s"VALUE of one repeated character that is longer than item $name", line)
       case _ => ()
 
   private def otherClause(upper: String, word: Token.Word): String =
@@ -172,6 +174,13 @@ private[frontend] object DataDivision:
 
   private val otherSections: Set[String] =
     Set("FILE", "LOCAL-STORAGE", "LINKAGE", "SCREEN", "REPORT", "COMMUNICATION")
+
+  /**
+   * Whether GnuCOBOL writes past the end of the item. It does so for a text of one repeated character,
+   * and what it overwrites there decides how the program goes on. So there is no output to match.
+   */
+  private def overrunsItem(text: String, length: Int): Boolean =
+    text.length > length && text.forall(_ == text.head)
 
   /** Words that start a clause, so that an item they follow directly has no name. */
   private val startsClause: Set[String] =

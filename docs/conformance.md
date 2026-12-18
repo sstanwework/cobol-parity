@@ -32,6 +32,7 @@ code must be byte-identical to GnuCOBOL's. Everything else is rejected at compil
 | Every other usage | Rejected |
 | `VALUE` with an alphanumeric or numeric literal, `SPACE` or `ZERO`, for items of either category | Supported |
 | `VALUE` pairings GnuCOBOL does not compile: `SPACE` for a numeric item, a sign for an unsigned item, a decimal point for an alphanumeric item | Rejected, as GnuCOBOL does |
+| `VALUE` text of one repeated character that is longer than its item, such as `PIC X(2) VALUE "AAA"`, for which GnuCOBOL has no reliable result | Rejected |
 | `VALUE` with another figurative constant or an `ALL` literal; `VALUES` | Rejected |
 | `OCCURS`, `REDEFINES`, `SIGN`, `JUSTIFIED`, `SYNCHRONIZED`, `BLANK WHEN ZERO`, `GLOBAL`, `EXTERNAL` | Rejected |
 | A `WORKING-STORAGE SECTION` of more than 16 MiB, which GnuCOBOL allows | Rejected |
