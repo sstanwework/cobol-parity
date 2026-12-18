@@ -10,20 +10,25 @@ Nothing is trimmed or normalised: one different space or line ending is a failur
 
 ## What works today
 
-The subset is deliberately tiny. Milestone M0 covers:
+The subset is deliberately small. Milestones M0 and M1 cover:
 
-- `IDENTIFICATION DIVISION` with `PROGRAM-ID`, and `PROCEDURE DIVISION`
-- `DISPLAY` of one or more alphanumeric literals, with optional `WITH NO ADVANCING`
-- `STOP RUN`
+- elementary `WORKING-STORAGE` items: `PIC X`, `9` and `S9`, `V` for decimal places, `VALUE`
+- `MOVE` of items, literals, `SPACE` and `ZERO` between every pairing GnuCOBOL compiles
+- `DISPLAY` of items and literals, and `STOP RUN`
 - fixed-format source: sequence numbers, comment lines, literals continued across lines
 
-That is enough for a program like this one:
+That is enough for a program like this one, which prints `REFUND  -00042.50`:
 
 ```cobol
        IDENTIFICATION DIVISION.
-       PROGRAM-ID. M0-HELLO.
+       PROGRAM-ID. M1-REFUND.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01 WS-TEXT    PIC X(8) VALUE "REFUND".
+       01 WS-AMOUNT  PIC S9(5)V99.
        PROCEDURE DIVISION.
-           DISPLAY "HELLO, WORLD".
+           MOVE -42.5 TO WS-AMOUNT.
+           DISPLAY WS-TEXT WS-AMOUNT.
            STOP RUN.
 ```
 
@@ -44,9 +49,9 @@ rejected.
   GnuCOBOL package version and the compiler's version line. The oracle tests compare these with
   what is installed and fail on any difference. If GnuCOBOL is missing they fail too; they never
   skip.
-- **Differential test.** Every program under `corpus/m0/accepted/` runs on GnuCOBOL and on
+- **Differential test.** Every program under `corpus/<milestone>/accepted/` runs on GnuCOBOL and on
   cobol-parity. Standard output and exit code must match byte for byte. A mismatch prints a hex
-  dump and the command that repeats the comparison.
+  dump and the command to repeat it. A second test compares the bytes the data items hold.
 - **Transport test.** On Windows, GnuCOBOL runs inside WSL. This test sends all 256 byte values
   in each direction, to prove that nothing on the way changes a byte.
 
@@ -85,12 +90,12 @@ cd cobol-parity
 Run a program, compare it with GnuCOBOL, then run every test (on Windows, `.\gradlew`):
 
 ```sh
-./gradlew -q :cli:run --args="run corpus/m0/accepted/hello.cbl"
-./gradlew -q :cli:run --args="diff corpus/m0/accepted/hello.cbl"
+./gradlew -q :cli:run --args="run corpus/m1/accepted/refund.cbl"
+./gradlew -q :cli:run --args="diff corpus/m1/accepted/refund.cbl"
 ./gradlew check
 ```
 
-The first prints `HELLO, WORLD`, the second `identical: 13 bytes of standard output, exit code 0`.
+The first prints `REFUND  -00042.50`, the second `identical: 18 bytes of standard output, exit code 0`.
 
 Without GnuCOBOL, `./gradlew test -PskipOracle` runs the tests that do not need it.
 
@@ -98,13 +103,12 @@ Without GnuCOBOL, `./gradlew test -PskipOracle` runs the tests that do not need 
 
 None of this exists yet. In the order planned:
 
-1. Data items and `MOVE`
-2. A seeded program generator and shrinker, so every failure replays from its seed
-3. Arithmetic
-4. Control flow
-5. Files and `SORT`
-6. A job layer: chains of steps with checkpoint and restart
-7. Shadow run: a service that compares two systems side by side
+1. A seeded program generator and shrinker, so every failure replays from its seed
+2. Arithmetic
+3. Control flow
+4. Files and `SORT`
+5. A job layer: chains of steps with checkpoint and restart
+6. Shadow run: a service that compares two systems side by side
 
 ## More
 
