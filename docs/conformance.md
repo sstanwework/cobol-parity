@@ -1,0 +1,42 @@
+# Conformance
+
+What cobol-parity accepts today. For every program inside this subset, standard output and exit
+code must be byte-identical to GnuCOBOL's. Everything else is rejected at compile time with an
+`UnsupportedFeature` diagnostic that names the construct and its source line.
+
+## Milestone M0
+
+### Program structure
+
+| Construct | Status |
+|-----------|--------|
+| `IDENTIFICATION DIVISION.` and `PROGRAM-ID. name.` | Supported |
+| `PROCEDURE DIVISION.` with statements in sentences | Supported |
+| `ENVIRONMENT DIVISION`, `DATA DIVISION` | Rejected |
+| Sections, paragraphs, `END PROGRAM`, several programs in one file | Rejected |
+
+### Statements
+
+| Construct | Status |
+|-----------|--------|
+| `DISPLAY` of one or more alphanumeric literals | Supported |
+| `[WITH] NO ADVANCING` | Supported |
+| `STOP RUN`, and running past the last statement | Supported |
+| `DISPLAY` of identifiers, numeric literals or figurative constants | Rejected |
+| `DISPLAY ... UPON`, `ON EXCEPTION`, `END-DISPLAY`, screen clauses | Rejected |
+| `STOP RUN` with a return value, `STOP` with a literal | Rejected |
+| Every other statement | Rejected |
+
+### Source text
+
+| Construct | Status |
+|-----------|--------|
+| Fixed format: sequence area, indicator, program text in columns 8-72 | Supported |
+| Comment lines (`*` and `/` in column 7), blank lines | Supported |
+| Literals in quotation marks or apostrophes, with doubled delimiters | Supported |
+| Literals continued with `-` in column 7 | Supported when the continued line reaches column 72 and the continuation starts in area B |
+| Empty literals (`""`) | Rejected |
+| Printable ASCII source with LF line endings | Supported |
+| Tabs, CR, control characters, bytes above `0x7E` | Rejected |
+| Debugging lines, `*>` comments, compiler directives, `COPY`, `REPLACE` | Rejected |
+| Hexadecimal, national, boolean and null-terminated literals | Rejected |

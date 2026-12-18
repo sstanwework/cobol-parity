@@ -1,0 +1,28 @@
+# Semantics notes
+
+What the pinned GnuCOBOL does, observed by running probe programs, not taken from a manual or
+from memory. Each note names the corpus program that keeps it checked, where there is one.
+
+The reference is GnuCOBOL 3.1.2 with the flags in
+[ADR-0002](adr/0002-oracle-native-package-and-wsl.md).
+
+## Output
+
+- `DISPLAY` writes its operands with nothing between them and ends the line with a single line
+  feed (`0x0A`). Trailing spaces in a literal are written. (`hello`, `several-operands`)
+- `NO ADVANCING` leaves out the line feed and nothing else. (`no-advancing-mixed`)
+- A line left open when the run ends stays open: no line feed is added at exit.
+  (`no-advancing-at-end`)
+
+## End of the run
+
+- `STOP RUN` ends the run with exit code 0.
+- A program without `STOP RUN` ends after its last statement, also with exit code 0.
+  (`no-stop-run`)
+- Statements after `STOP RUN` compile and never run. (`after-stop-run`)
+
+## Compiler messages that mean nothing
+
+- Every successful `cobc` run prints `warning: "_FORTIFY_SOURCE" redefined`. It comes from the C
+  flags Ubuntu built the package with and says nothing about the COBOL program. The exit code
+  of `cobc` is what counts.

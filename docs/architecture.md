@@ -26,7 +26,7 @@ Gradle multi-module build. A module depends only on modules above it in this tab
 | `ir`       | Java              | Typed intermediate representation: sealed interfaces and records. No logic. | M0 subset |
 | `frontend` | Scala 3           | Fixed-format lexer, COPY/REPLACE preprocessing, parser, PIC typing. Emits `ir`. | M0 subset |
 | `runtime`  | Java              | Storage and data representation: decimals, overlays, collation, MOVE and arithmetic rules. | not started |
-| `engine`   | Java              | Interprets `ir` over `runtime`: control flow, file I/O, SORT. | not started |
+| `engine`   | Java              | Interprets `ir` over `runtime`: control flow, file I/O, SORT. | M0 subset |
 | `oracle`   | Java              | GnuCOBOL harness, program and data generators, byte differ, seed shrinker. | in progress |
 | `jobs`     | Java              | Step chains as DAGs, condition codes, checkpoint/restart, crash injection, Airflow export. | not started |
 | `shadow`   | Java, Spring Boot | Side-by-side reconciliation service and performance lab. | not started |
