@@ -42,3 +42,11 @@ The reference is GnuCOBOL 3.1.2 with the flags in
   of operands adds its own space. (`empty-literal`)
 - The continuation of a literal may start in area A, columns 8-11. `cobc` accepts it without a
   warning under `-std=default`. (`continuation-in-area-a`)
+- A continuation whose opening delimiter is in column 72, with no room for text after it, does not
+  compile. One in column 71 does. The front end rejects the first form too.
+- The longest literal `cobc` compiles has 8191 characters, counting a doubled delimiter once. The
+  front end rejects anything longer.
+- A literal that is already closed can still be continued: `DISPLAY "AB"` followed by a
+  continuation line with `"CD"` displays `ABCD`, with a warning about continued words. The front end
+  rejects this form, and also comment or blank lines inside a continued literal, which `cobc`
+  accepts.

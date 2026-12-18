@@ -186,7 +186,40 @@ class RejectionTest:
       4,
     )
 
+  @Test def literalAtTheLengthLimit(): Unit =
+    assertAccepted(longLiteral("X" * 8190 + "\"\""), display(4, true, "X" * 8190 + "\""))
+
+  @Test def literalOverTheLengthLimit(): Unit =
+    assertRejected(longLiteral("X" * 8192), "alphanumeric literal longer than 8191 characters", 4)
+
+  /** DISPLAY of a literal written as `body` between its delimiters, over as many lines as it takes. */
+  private def longLiteral(body: String): Array[Byte] =
+    val start = "    DISPLAY \""
+    val (first, rest) = (body + "\".").splitAt(65 - start.length)
+    val continued = rest.grouped(50).map(part => ind('-', " " * 14 + "\"" + part)).toSeq
+    program((code(start + first) +: continued)*)
+
   // Continuation lines
+
+  @Test def closingDelimiterInColumn73(): Unit =
+    assertRejected(
+      program(code("    DISPLAY \"" + "A" * 52) + "\".", code("    STOP RUN.")),
+      "unterminated alphanumeric literal",
+      4,
+    )
+
+  @Test def continuationStartingInColumn72(): Unit =
+    assertRejected(
+      program(code("    DISPLAY \"AB"), ind('-', " " * 64 + "\""), ind('-', "    \"CD\".")),
+      "literal continuation starting in column 72",
+      5,
+    )
+
+  @Test def continuationStartingInColumn71(): Unit =
+    assertAccepted(
+      program(code("    DISPLAY \"AB"), ind('-', " " * 63 + "\"Z"), ind('-', "    \"CD\".")),
+      display(4, true, "AB" + " " * 50 + "ZCD"),
+    )
 
   // GnuCOBOL fills the short line with spaces: corpus/m0/accepted/continued-short-line.cbl.
   @Test def continuationFromLineShorterThan72(): Unit =

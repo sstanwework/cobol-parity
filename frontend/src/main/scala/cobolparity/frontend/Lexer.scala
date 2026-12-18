@@ -98,6 +98,8 @@ private[frontend] final class Lexer(source: Array[Byte]):
     // A comma or semicolon here is a separator; the next token names it.
     if pos < text.length && !" .,;".contains(text.charAt(pos)) then
       unsupported("alphanumeric literal not followed by a space or period", lineIndex + 1)
+    if value.length > MaxLiteralLength then
+      unsupported(s"alphanumeric literal longer than $MaxLiteralLength characters", startLine)
     // GnuCOBOL reads a literal with nothing between its delimiters as one space.
     Token.Literal(if value.isEmpty then " " else value.toString, startLine)
 
@@ -112,6 +114,7 @@ private[frontend] final class Lexer(source: Array[Byte]):
     val first = text.indexWhere(_ != ' ')
     if first < 0 then unsupported("continuation line with no continued literal", line)
     if text.charAt(first) != quote then unsupported(s"continuation line not starting with $quote", line)
+    if first == ProgramTextLength - 1 then unsupported("literal continuation starting in column 72", line)
     pos = first + 1
 
   private def period(line: Int): Token =
@@ -150,6 +153,9 @@ private[frontend] object Lexer:
     else
       val parts = s.split("\n", -1).toIndexedSeq
       if s.endsWith("\n") then parts.dropRight(1) else parts
+
+  /** The longest literal GnuCOBOL compiles, counting a doubled delimiter once. */
+  private val MaxLiteralLength = 8191
 
   /** Number of columns in the program text, 8-72. */
   private val ProgramTextLength = 65
