@@ -40,3 +40,5 @@ The reference is GnuCOBOL 3.1.2 with the flags in
 - An empty literal is not empty: `DISPLAY ""` displays one space. `cobc` says so in a warning
   ("alphanumeric literal has zero length; a SPACE will be assumed"). Each empty literal in a list
   of operands adds its own space. (`empty-literal`)
+- The continuation of a literal may start in area A, columns 8-11. `cobc` accepts it without a
+  warning under `-std=default`. (`continuation-in-area-a`)

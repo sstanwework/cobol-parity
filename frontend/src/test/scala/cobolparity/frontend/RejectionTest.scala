@@ -195,11 +195,11 @@ class RejectionTest:
       display(4, true, "AB" + " " * 50 + "CD"),
     )
 
+  // GnuCOBOL accepts it: corpus/m0/accepted/continuation-in-area-a.cbl.
   @Test def continuationInAreaA(): Unit =
-    assertRejected(
+    assertAccepted(
       program(toColumn72("    DISPLAY \"AB"), ind('-', "\"CD\".")),
-      "literal continuation starting in area A (columns 8-11)",
-      5,
+      display(4, true, "AB" + " " * 50 + "CD"),
     )
 
   @Test def continuationWithOtherDelimiter(): Unit =

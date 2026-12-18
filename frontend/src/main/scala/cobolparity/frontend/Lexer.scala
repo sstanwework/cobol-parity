@@ -75,8 +75,8 @@ private[frontend] final class Lexer(source: Array[Byte]):
   /**
    * Reads an alphanumeric literal that opens with `quote` at `pos`. A doubled delimiter
    * stands for one delimiter. A literal still open at column 72 continues on the next line,
-   * which must be a continuation line whose first non-blank character, in area B, is the
-   * same delimiter.
+   * which must be a continuation line whose first non-blank character, in area A or B, is
+   * the same delimiter.
    */
   private def literal(quote: Char, startLine: Int): Token =
     val value = new StringBuilder
@@ -111,7 +111,6 @@ private[frontend] final class Lexer(source: Array[Byte]):
     val line = lineIndex + 1
     val first = text.indexWhere(_ != ' ')
     if first < 0 then unsupported("continuation line with no continued literal", line)
-    if first < AreaBOffset then unsupported("literal continuation starting in area A (columns 8-11)", line)
     if text.charAt(first) != quote then unsupported(s"continuation line not starting with $quote", line)
     pos = first + 1
 
@@ -145,9 +144,6 @@ private[frontend] final class Lexer(source: Array[Byte]):
 private[frontend] object Lexer:
   private enum Kind:
     case Blank, Comment, Code, Continuation
-
-  /** Offset of area B (column 12) within the program text, which starts at column 8. */
-  private val AreaBOffset = 4
 
   private def splitLines(s: String): IndexedSeq[String] =
     if s.isEmpty then IndexedSeq.empty
