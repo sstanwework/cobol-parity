@@ -27,7 +27,7 @@ Gradle multi-module build. A module depends only on modules above it in this tab
 | `frontend` | Scala 3           | Fixed-format lexer, COPY/REPLACE preprocessing, parser, PIC typing. Emits `ir`. | M0 subset |
 | `runtime`  | Java              | Storage and data representation: decimals, overlays, collation, MOVE and arithmetic rules. | not started |
 | `engine`   | Java              | Interprets `ir` over `runtime`: control flow, file I/O, SORT. | M0 subset |
-| `oracle`   | Java              | GnuCOBOL harness, program and data generators, byte differ, seed shrinker. | in progress |
+| `oracle`   | Java              | GnuCOBOL harness, program and data generators, byte differ, seed shrinker. | harness, byte differ |
 | `jobs`     | Java              | Step chains as DAGs, condition codes, checkpoint/restart, crash injection, Airflow export. | not started |
 | `shadow`   | Java, Spring Boot | Side-by-side reconciliation service and performance lab. | not started |
 | `cli`      | Java              | `run`, `diff`, `replay --seed`. | `run` and `diff` |
@@ -58,8 +58,10 @@ reported.
   `corpus/<milestone>/rejected/` must be rejected with the diagnostic their test lists.
   The build passes the corpus location to tests in the system property
   `cobolparity.corpus`.
-- **Oracle tests** compare our output with GnuCOBOL's, byte for byte. They are tagged
-  `oracle` and need GnuCOBOL. They fail when it is missing; only `-PskipOracle` leaves them
+- **Oracle tests** need GnuCOBOL and are tagged `oracle`. `DifferentialTest` runs every program
+  under `corpus/m0/accepted/` on both sides and compares standard output and exit code, byte for
+  byte. On a mismatch it prints a hex dump and the command that repeats the comparison.
+  `TransportTest` proves that the launchers change no byte on the way. They fail when it is missing; only `-PskipOracle` leaves them
   out of a run.
 
 ## Build
