@@ -77,6 +77,7 @@ private[frontend] final class Parser(lexer: Lexer):
       case w: Token.Word if Vocabulary.reserved(w.upper) =>
         unsupported(s"reserved word ${w.upper} as program name", w.line)
       case w: Token.Word =>
+        ProgramNames.problem(w.text).foreach(unsupported(_, w.line))
         advance()
         w.text
       case l: Token.Literal => unsupported("program name given as a literal", l.line)

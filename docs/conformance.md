@@ -11,6 +11,8 @@ code must be byte-identical to GnuCOBOL's. Everything else is rejected at compil
 | Construct | Status |
 |-----------|--------|
 | `IDENTIFICATION DIVISION.` and `PROGRAM-ID. name.` | Supported |
+| Program names longer than 31 characters, or that clash with a name in C (`main`, `FILE`) | Rejected, as GnuCOBOL does |
+| Reserved words as program names | Rejected, also where GnuCOBOL allows them |
 | `PROCEDURE DIVISION.` with statements in sentences | Supported |
 | `ENVIRONMENT DIVISION`, `DATA DIVISION` | Rejected |
 | Sections, paragraphs, `END PROGRAM`, several programs in one file | Rejected |

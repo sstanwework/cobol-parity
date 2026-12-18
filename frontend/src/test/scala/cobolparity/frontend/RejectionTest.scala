@@ -80,6 +80,25 @@ class RejectionTest:
       2,
     )
 
+  private def named(name: String): Array[Byte] = Src((header(name) :+ code("    STOP RUN."))*)
+
+  @Test def wordsGnuCobolRefusesAsProgramName(): Unit =
+    for name <- Seq("END-OF-PAGE", "EOP", "FUNCTION", "INVALID", "NULL", "OVERFLOW", "PIC", "PICTURE", "SUPPRESS", "WHEN") do
+      assertRejected(named(name), s"reserved word $name as program name", 2)
+      assertRejected(named(name.toLowerCase), s"reserved word $name as program name", 2)
+
+  @Test def programNameThatIsACName(): Unit =
+    for name <- Seq("main", "int", "class", "printf", "EOF", "FILE") do
+      assertRejected(named(name), s"program name $name, which clashes with a name in C", 2)
+
+  @Test def programNameThatDiffersFromACName(): Unit =
+    for name <- Seq("MAIN", "Main", "main-1", "INT", "PRINTF", "eof", "hello") do
+      assertEquals(name, Frontend.compile(named(name)).programId)
+
+  @Test def programNameLength(): Unit =
+    assertEquals("X" * 31, Frontend.compile(named("X" * 31)).programId)
+    assertRejected(named("X" * 32), "program name longer than 31 characters", 2)
+
   @Test def procedureDivisionUsing(): Unit =
     assertRejected(
       Src(code("IDENTIFICATION DIVISION."), code("PROGRAM-ID. M0-TEST."), code("PROCEDURE DIVISION USING X.")),

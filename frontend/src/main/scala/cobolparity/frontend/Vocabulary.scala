@@ -2,7 +2,8 @@ package cobolparity.frontend
 
 /**
  * Words the parser recognises in order to name what it rejects. These lists only shape
- * diagnostics: every word outside the subset is rejected whether it is listed or not.
+ * diagnostics: every word outside the subset is rejected whether it is listed or not. The exception is
+ * `reserved`, which decides what can be a program name.
  */
 private[frontend] object Vocabulary:
   val divisions: Set[String] = Set("IDENTIFICATION", "ID", "ENVIRONMENT", "DATA", "PROCEDURE")
@@ -41,4 +42,6 @@ private[frontend] object Vocabulary:
   /** Words that cannot be used as a program name. */
   val reserved: Set[String] =
     divisions ++ identificationParagraphs ++ figurativeConstants ++ verbs ++ displayClauses.keySet ++
-      Set("PROGRAM-ID", "DIVISION", "SECTION", "RUN", "WITH", "NO", "ADVANCING", "END", "PROGRAM")
+      Set("PROGRAM-ID", "DIVISION", "SECTION", "RUN", "WITH", "NO", "ADVANCING", "END", "PROGRAM") ++
+      // Refused by GnuCOBOL as a program name, in any spelling.
+      Set("END-OF-PAGE", "EOP", "FUNCTION", "INVALID", "OVERFLOW", "PIC", "PICTURE", "WHEN")

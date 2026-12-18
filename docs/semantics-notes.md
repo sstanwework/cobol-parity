@@ -50,3 +50,19 @@ The reference is GnuCOBOL 3.1.2 with the flags in
   continuation line with `"CD"` displays `ABCD`, with a warning about continued words. The front end
   rejects this form, and also comment or blank lines inside a continued literal, which `cobc`
   accepts.
+
+## Program names
+
+- The program name becomes the name of a C function, so some names do not compile although COBOL
+  has nothing against them: `main`, `printf`, `int`, `class`, and in capitals `FILE` and `EOF`. Case
+  matters: `MAIN` and `Printf` are fine. A name with a hyphen is always safe.
+- A name longer than 31 characters does not compile.
+- Most reserved words compile as a program name, even `IS` and `DATE`. These do not, in any
+  spelling: `END-OF-PAGE`, `EOP`, `FUNCTION`, `INVALID`, `NULL`, `OVERFLOW`, `PIC`, `PICTURE`,
+  `SUPPRESS`, `WHEN`.
+- The front end rejects all of these. Its list was made by compiling and running one program for
+  each of about 5,000 names: every reserved word, every name visible in the C code generated for
+  an M0 program, every function exported by the C library, the maths library and `libcob`, the
+  keywords of C and C++, and every lower-case word inside the `cobc` executable. Names that
+  compiled also ran correctly. A new construct can bring in other C headers, so repeat this when
+  the subset grows.
