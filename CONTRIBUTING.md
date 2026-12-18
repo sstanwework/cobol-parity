@@ -1,0 +1,79 @@
+# Contributing
+
+cobol-parity runs a declared subset of COBOL on the JVM, and its output must be
+byte-identical to GnuCOBOL's. This page covers what you need, the commands, and the rules
+every change follows. See [docs/architecture.md](docs/architecture.md) for how the modules
+fit together.
+
+## Prerequisites
+
+- JDK 21. Gradle uses it to run the build and as the toolchain.
+- Docker, for the tests tagged `oracle`, which run GnuCOBOL in a container.
+
+You don't need Gradle, Scala or GnuCOBOL installed: the wrapper and the build fetch them.
+
+## Commands
+
+On Windows, use `.\gradlew` in place of `./gradlew`.
+
+- `./gradlew check` runs every test, including the tests tagged `oracle` (needs Docker).
+- `./gradlew test -PskipOracle` runs the fast tests only and does not need Docker.
+
+## Ground rules
+
+1. **The oracle decides.** GnuCOBOL, at the pinned version and flags in the container
+   under `oracle/`, is the specification. If you are unsure what COBOL does, don't rely on
+   memory or a manual: write a small probe program, run it under the oracle, and match what
+   you observe. Record anything surprising in `docs/semantics-notes.md`.
+2. **Comparison is byte-exact.** The comparator never trims, never normalises line endings
+   and never ignores whitespace. One differing byte fails the test. Read and write corpus
+   files, record files and program output as bytes, never through line-ending or charset
+   conversion.
+3. **Runs are deterministic.** No wall-clock time, unseeded randomness, or iteration over
+   unordered collections on any path that affects output. Every randomised test takes an
+   explicit seed, prints it on failure, and prints the command that replays it.
+4. **Unsupported means rejected.** A construct outside the supported subset fails at
+   compile time with an `UnsupportedFeature` diagnostic naming the construct and source
+   line. Never approximate silently. Update `docs/conformance.md` in the same commit that
+   adds a feature.
+5. **Never weaken a check to get green.** Don't delete, skip or loosen a test,
+   special-case a seed or a program, or edit expected output by hand. If a test cannot
+   pass, stop and say why in the issue or pull request.
+6. **Only original material.** Every COBOL program in this repository is written here or
+   produced by our generators. Never add COBOL, copybooks or data from an employer, a
+   client or any other third-party source.
+
+## Line endings and bytes
+
+`.gitattributes` stores every text file with LF line endings, whatever your
+`core.autocrlf` setting, and keeps `*.bat` and `*.cmd` as CRLF. Fixture types whose bytes
+must never be rewritten, such as record files and archives, are marked `binary`. When you
+introduce a new fixture extension, add it to that binary list in the same commit.
+
+A corpus program is a text file with LF line endings. If a test needs source containing
+CR, tabs or other control bytes, build those bytes in the test rather than committing
+them.
+
+## Adding a construct
+
+Grow the subset one construct at a time:
+
+1. **Probe.** Write small programs that exercise the construct and its edges, run them
+   under the oracle, and note anything surprising in `docs/semantics-notes.md`.
+2. **Add corpus programs.** Edge cases go under `corpus/<milestone>/accepted/`. Valid
+   COBOL that is still outside the subset goes under `corpus/<milestone>/rejected/`, with
+   its expected diagnostic listed in the rejection test.
+3. **Implement** it in the front end and the engine, with unit tests.
+4. **Update** `docs/conformance.md` in the same commit.
+5. **Run** the differential suite with `./gradlew check`.
+
+## Commits and dependencies
+
+- One logical change per commit, with a [Conventional Commits](https://www.conventionalcommits.org/)
+  message such as `feat(frontend): ...`, `fix(engine): ...` or `docs: ...`.
+- Tests go in the same commit as the behaviour they cover.
+- Pin every dependency version in `gradle/libs.versions.toml`. Add a dependency only when
+  it earns its place, and say why in the commit message.
+- Record any choice a future maintainer would question as an ADR in
+  `docs/adr/NNNN-title.md`.
+- Prefer plain, readable code over clever abstractions.
