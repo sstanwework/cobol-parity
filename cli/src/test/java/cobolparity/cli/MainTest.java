@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import cobolparity.oracle.generator.ProgramGenerator;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class MainTest {
@@ -78,5 +80,55 @@ class MainTest {
         Files.write(file, "       IDENTIFICATION DIVISION.\r\n".getBytes(StandardCharsets.US_ASCII));
         assertEquals(2, execute("run", file.toString()));
         assertTrue(errors().contains("line 1: unsupported: carriage return (CRLF line ending)"), errors());
+    }
+
+    private String output() {
+        return stdout.toString(StandardCharsets.UTF_8);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "fuzz --count 5, fuzz needs --start-seed",
+        "replay, replay needs --seed",
+        "replay --seed, --seed needs a number",
+        "replay --seed five, '--seed needs a number, not five'",
+        "replay --seed 1 --seed 2, --seed is there twice",
+        "shrink --seed 1 --count 2, shrink has no option --count",
+        "coverage --start-seed 1 --count 0, --count has to be from 1 to 2147483647",
+        "shrink --seed 1 --size 0, --size has to be from 1 to 2147483647"
+    })
+    void wrongOptionsAreExplained(String command, String message) {
+        assertEquals(2, execute(command.split(" ")));
+        assertTrue(errors().startsWith(message + System.lineSeparator() + "usage: "), errors());
+        assertEquals(0, stdout.size());
+    }
+
+    @Test
+    void coverageCountsTheProgramsForEachRule() {
+        assertEquals(0, execute("coverage", "--start-seed", "1", "--count", "2", "--size", "1"), errors());
+        String title = "seeds 1 to 2, size 1, generator version " + ProgramGenerator.VERSION + "\nprograms  rule\n";
+        assertTrue(output().startsWith(title), output());
+        assertTrue(output().contains("\n2 programs, "), output());
+        // Programs this small cannot exercise every rule, and the report says which are left.
+        assertTrue(output().contains("\nnot exercised: "), output());
+    }
+
+    @Test
+    @Tag("oracle")
+    void fuzzComparesARangeOfSeeds() {
+        assertEquals(0, execute("fuzz", "--start-seed", "400", "--count", "3"), errors());
+        String expected = "seeds 400 to 402, size 60, generator version " + ProgramGenerator.VERSION
+                + "\n3 of 3 programs, 0 findings\nidentical: both sides agree on every program\n";
+        assertTrue(output().startsWith(expected), output());
+        assertTrue(output().substring(expected.length()).matches("[0-9]+ programs per minute\n"), output());
+    }
+
+    @Test
+    @Tag("oracle")
+    void aSeedWithoutAFindingIsReplayed() {
+        assertEquals(0, execute("replay", "--seed", "400"), errors());
+        assertEquals(0, execute("shrink", "--seed", "400", "--size", "5"), errors());
+        assertEquals(
+                "seed 400: both sides agree\nseed 400: both sides agree, there is nothing to shrink\n", output());
     }
 }

@@ -25,9 +25,19 @@ public final class Main {
             """
             usage: cobol-parity run <file>    run a COBOL program
                    cobol-parity diff <file>   run it on GnuCOBOL too, and compare byte for byte
+                   cobol-parity fuzz --start-seed S --count N
+                                              compare N generated programs, from seed S on
+                   cobol-parity replay --seed S
+                                              compare the generated program of seed S
+                   cobol-parity shrink --seed S
+                                              reduce it while it still fails in the same way
+                   cobol-parity coverage --start-seed S --count N
+                                              count the generated programs that exercise each rule
 
-            run returns the program's exit code. diff returns 0 if both sides are identical and 1 if
-            they differ. Both return 2 if they could not do their job.
+            The last four also take --size, the largest number of statements in a program.
+
+            run returns the program's exit code. The others return 0 if both sides are identical and
+            1 if they differ. All return 2 if they could not do their job.
             """;
 
     private static final int IDENTICAL = 0;
@@ -44,6 +54,9 @@ public final class Main {
 
     /** Carries out one command and returns the exit code. */
     static int execute(String[] args, OutputStream stdout, PrintStream stderr) {
+        if (args.length > 0 && GeneratedPrograms.isCommand(args[0])) {
+            return generatedPrograms(args, stdout, stderr);
+        }
         if (args.length != 2 || !(args[0].equals("run") || args[0].equals("diff"))) {
             stderr.print(USAGE);
             return FAILED;
@@ -64,6 +77,20 @@ public final class Main {
             stderr.println(e.getMessage());
         } catch (IOException e) {
             stderr.println("cannot write standard output: " + e.getMessage());
+        }
+        return FAILED;
+    }
+
+    private static int generatedPrograms(String[] args, OutputStream stdout, PrintStream stderr) {
+        try {
+            return GeneratedPrograms.execute(args, stdout) ? DIFFERENT : IDENTICAL;
+        } catch (IllegalArgumentException e) {
+            stderr.println(e.getMessage());
+            stderr.print(USAGE);
+        } catch (OracleException e) {
+            stderr.println(e.getMessage());
+        } catch (IOException e) {
+            stderr.println("cannot write: " + e.getMessage());
         }
         return FAILED;
     }

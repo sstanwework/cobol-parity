@@ -43,6 +43,15 @@ On Windows, use `.\gradlew` in place of `./gradlew`.
 - `./gradlew :cli:run --args="run path/to/prog.cbl"` runs one program.
 - `./gradlew :cli:run --args="diff path/to/prog.cbl"` compares one program with GnuCOBOL.
   Paths are relative to the repository root.
+- `./gradlew :cli:run --args="fuzz --start-seed 1 --count 1000"` compares the generated
+  programs of a range of seeds with GnuCOBOL. It ends with exit code 1 if it finds something,
+  and leaves a folder for each finding in `build/fuzz`.
+- `./gradlew :cli:run --args="replay --seed 42"` compares the program of one seed again.
+- `./gradlew :cli:run --args="shrink --seed 42"` reduces a failing program to a small one.
+- `./gradlew :cli:run --args="coverage --start-seed 1 --count 1000"` counts for each rule in the
+  semantics notes how many generated programs exercise it. It does not need GnuCOBOL.
+
+The last four also take `--size`, the largest number of statements in a program.
 
 ## Ground rules
 

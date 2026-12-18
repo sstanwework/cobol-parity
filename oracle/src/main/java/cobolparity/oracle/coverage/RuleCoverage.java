@@ -13,6 +13,7 @@ import java.io.UncheckedIOException;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -81,12 +82,14 @@ public final class RuleCoverage {
     public String report() {
         StringBuilder text = new StringBuilder("programs  rule\n");
         for (Rule rule : Rule.values()) {
-            text.append(String.format("%8d  %s%n", programsPerRule.getOrDefault(rule, 0), rule.id()));
+            text.append(String.format(
+                    Locale.ROOT, "%8d  %s\n", programsPerRule.getOrDefault(rule, 0), rule.id()));
         }
         List<Rule> missing = missing();
-        text.append(String.format("%d programs, %d of %d rules exercised%n",
+        text.append(String.format(
+                Locale.ROOT, "%d programs, %d of %d rules exercised\n",
                 programs, Rule.values().length - missing.size(), Rule.values().length));
         missing.forEach(rule -> text.append("not exercised: ").append(rule.id()).append('\n'));
-        return text.toString().replace("\r\n", "\n");
+        return text.toString();
     }
 }
