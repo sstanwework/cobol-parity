@@ -3,7 +3,8 @@
 cobol-parity is a JVM batch runtime for a declared subset of COBOL. Correctness is defined
 by an oracle: for any program and input inside the supported subset, our output must be
 byte-identical to what GnuCOBOL produces. GnuCOBOL runs at a pinned version, with pinned
-flags, in a container under `oracle/`.
+flags: directly on Linux, and through WSL on Windows
+([ADR-0002](adr/0002-oracle-native-package-and-wsl.md)).
 
 ## Data flow
 
@@ -11,7 +12,7 @@ flags, in a container under `oracle/`.
 source bytes ──► frontend ──► ir ──► engine (+ runtime) ──► output bytes
                 (Scala 3)   (Java)        (Java)                 │
                                                                  ▼
-source bytes ──► oracle: GnuCOBOL in a pinned container ──► output bytes ──► byte differ
+source bytes ──► oracle: pinned GnuCOBOL package ──► output bytes ──► byte differ
 ```
 
 The same source bytes go to both sides, and the two outputs are compared byte for byte.
@@ -26,7 +27,7 @@ Gradle multi-module build. A module depends only on modules above it in this tab
 | `frontend` | Scala 3           | Fixed-format lexer, COPY/REPLACE preprocessing, parser, PIC typing. Emits `ir`. | M0 subset |
 | `runtime`  | Java              | Storage and data representation: decimals, overlays, collation, MOVE and arithmetic rules. | not started |
 | `engine`   | Java              | Interprets `ir` over `runtime`: control flow, file I/O, SORT. | not started |
-| `oracle`   | Java              | GnuCOBOL container harness, program and data generators, byte differ, seed shrinker. | not started |
+| `oracle`   | Java              | GnuCOBOL harness, program and data generators, byte differ, seed shrinker. | not started |
 | `jobs`     | Java              | Step chains as DAGs, condition codes, checkpoint/restart, crash injection, Airflow export. | not started |
 | `shadow`   | Java, Spring Boot | Side-by-side reconciliation service and performance lab. | not started |
 | `cli`      | Java              | `run`, `diff`, `replay --seed`. | not started |
@@ -58,7 +59,8 @@ reported.
   The build passes the corpus location to tests in the system property
   `cobolparity.corpus`.
 - **Oracle tests** compare our output with GnuCOBOL's, byte for byte. They are tagged
-  `oracle` and need Docker. `-PskipOracle` leaves them out of a run.
+  `oracle` and need GnuCOBOL. They fail when it is missing; only `-PskipOracle` leaves them
+  out of a run.
 
 ## Build
 

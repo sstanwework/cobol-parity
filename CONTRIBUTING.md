@@ -8,23 +8,46 @@ fit together.
 ## Prerequisites
 
 - JDK 21. Gradle uses it to run the build and as the toolchain.
-- Docker, for the tests tagged `oracle`, which run GnuCOBOL in a container.
+- GnuCOBOL from the Ubuntu 24.04 `gnucobol3` package, for the tests tagged `oracle`. On
+  Windows it runs inside WSL 2. See [Installing the oracle](#installing-the-oracle).
 
-You don't need Gradle, Scala or GnuCOBOL installed: the wrapper and the build fetch them.
+You don't need Gradle or Scala installed: the wrapper and the build fetch them.
+
+### Installing the oracle
+
+On Windows, install the distribution once, then the package inside it:
+
+```powershell
+wsl --install -d Ubuntu-24.04
+wsl -d Ubuntu-24.04 -u root -- apt update
+wsl -d Ubuntu-24.04 -u root -- apt install -y gnucobol3
+```
+
+On Ubuntu 24.04:
+
+```sh
+sudo apt update
+sudo apt install -y gnucobol3
+```
+
+The exact versions are pinned in `oracle/oracle.lock`. The oracle tests compare them with
+what is installed and fail on a mismatch.
 
 ## Commands
 
 On Windows, use `.\gradlew` in place of `./gradlew`.
 
-- `./gradlew check` runs every test, including the tests tagged `oracle` (needs Docker).
-- `./gradlew test -PskipOracle` runs the fast tests only and does not need Docker.
+- `./gradlew check` runs every test, including the tests tagged `oracle` (needs GnuCOBOL).
+  If GnuCOBOL is missing, those tests fail; they never skip.
+- `./gradlew test -PskipOracle` runs the fast tests only and does not need GnuCOBOL.
 
 ## Ground rules
 
-1. **The oracle decides.** GnuCOBOL, at the pinned version and flags in the container
-   under `oracle/`, is the specification. If you are unsure what COBOL does, don't rely on
-   memory or a manual: write a small probe program, run it under the oracle, and match what
-   you observe. Record anything surprising in `docs/semantics-notes.md`.
+1. **The oracle decides.** GnuCOBOL, at the version pinned in `oracle/oracle.lock` and
+   with the flags in [ADR-0002](docs/adr/0002-oracle-native-package-and-wsl.md), is the
+   specification. If you are unsure what COBOL does, don't rely on memory or a manual: write
+   a small probe program, run it under the oracle, and match what you observe. Record
+   anything surprising in `docs/semantics-notes.md`.
 2. **Comparison is byte-exact.** The comparator never trims, never normalises line endings
    and never ignores whitespace. One differing byte fails the test. Read and write corpus
    files, record files and program output as bytes, never through line-ending or charset

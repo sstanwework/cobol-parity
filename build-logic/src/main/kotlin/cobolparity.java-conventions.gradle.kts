@@ -23,7 +23,7 @@ dependencies {
     testRuntimeOnly(libs.findLibrary("junit-platform-launcher").get())
 }
 
-// Tests tagged "oracle" need Docker. -PskipOracle leaves them out; nothing else does.
+// Tests tagged "oracle" need GnuCOBOL. -PskipOracle leaves them out; nothing else does.
 val skipOracle = providers.gradleProperty("skipOracle").isPresent
 val corpusDir = layout.settingsDirectory.dir("corpus")
 
