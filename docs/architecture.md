@@ -61,8 +61,8 @@ reported.
 - **Oracle tests** need GnuCOBOL and are tagged `oracle`. `DifferentialTest` runs every program
   under `corpus/m0/accepted/` on both sides and compares standard output and exit code, byte for
   byte. On a mismatch it prints a hex dump and the command that repeats the comparison.
-  `TransportTest` proves that the launchers change no byte on the way. They fail when it is missing; only `-PskipOracle` leaves them
-  out of a run.
+  `TransportTest` proves that the launchers change no byte on the way. When GnuCOBOL is missing
+  these tests fail; only `-PskipOracle` leaves them out of a run.
 
 ## Build
 
