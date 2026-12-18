@@ -26,7 +26,7 @@ Gradle multi-module build. A module depends only on modules above it in this tab
 | `ir`       | Java              | Typed intermediate representation: sealed interfaces and records. No logic. | M1 subset |
 | `frontend` | Scala 3           | Fixed-format lexer, COPY/REPLACE preprocessing, parser, PIC typing. Emits `ir`. | M1 subset |
 | `runtime`  | Java              | Storage and data representation: decimals, overlays, collation, MOVE and arithmetic rules. | fields over bytes, `MOVE`, what `DISPLAY` shows |
-| `engine`   | Java              | Interprets `ir` over `runtime`: control flow, file I/O, SORT. | M0 subset |
+| `engine`   | Java              | Interprets `ir` over `runtime`: control flow, file I/O, SORT. | M1 subset |
 | `oracle`   | Java              | GnuCOBOL harness, program and data generators, byte differ, seed shrinker. | harness, byte differ |
 | `jobs`     | Java              | Step chains as DAGs, condition codes, checkpoint/restart, crash injection, Airflow export. | not started |
 | `shadow`   | Java, Spring Boot | Side-by-side reconciliation service and performance lab. | not started |
@@ -61,6 +61,7 @@ reported.
 - **Oracle tests** need GnuCOBOL and are tagged `oracle`. `DifferentialTest` runs every accepted
   corpus program on both sides and compares standard output and exit code, byte for
   byte. On a mismatch it prints a hex dump and the command that repeats the comparison.
+  `StoredBytesTest` compares the bytes the data items hold, which `DISPLAY` does not always show.
   `TransportTest` proves that the launchers change no byte on the way. When GnuCOBOL is missing
   these tests fail; only `-PskipOracle` leaves them out of a run.
 

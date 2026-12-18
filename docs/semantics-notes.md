@@ -30,6 +30,15 @@ An item holds one byte per character or digit. The decimal point takes no byte. 
 item is in its last byte: a negative item has `0x40` added to its last digit, so the digits 0 to 9
 become `p` to `y`. A positive item holds plain digits. (`display-sign-byte`)
 
+Two rules change bytes in a way no program in the subset can show yet, so no corpus program stands
+for them. `StoredBytesTest` in `oracle` compares the bytes with GnuCOBOL instead:
+
+- A signed item whose last byte can be no digit gets a `0` there as soon as its sign is read, by
+  `DISPLAY` or as the sender of a `MOVE` to a different picture. Displaying an item can change it.
+  (surprising, open)
+- `MOVE -0` stores plain zeros when the literal has as many decimal places as the receiver, and a
+  negative zero (`p` in the last byte) when it has not. Both are shown as `+0`. (surprising)
+
 ### Items and VALUE
 
 | Rule | Corpus program | Note |

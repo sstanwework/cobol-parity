@@ -17,6 +17,7 @@ import java.util.Map;
 
 /** The data items of one run: a single byte array, with the items one after the other in source order. */
 final class WorkingStorage {
+    private final byte[] bytes;
     private final Map<String, Field> fields = new HashMap<>();
 
     /** Lays out the items and gives each one the value it has when the program starts. */
@@ -25,7 +26,7 @@ final class WorkingStorage {
         for (DataItem item : items) {
             size = Math.addExact(size, item.type().length());
         }
-        byte[] bytes = new byte[size];
+        bytes = new byte[size];
         int offset = 0;
         for (DataItem item : items) {
             Field field = new Field(bytes, offset, item.type());
@@ -33,6 +34,11 @@ final class WorkingStorage {
             fields.put(item.name(), field);
             offset += item.type().length();
         }
+    }
+
+    /** A copy of every item's bytes, in source order. */
+    byte[] bytes() {
+        return bytes.clone();
     }
 
     Field field(DataReference reference) {

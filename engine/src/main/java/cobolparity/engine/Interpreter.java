@@ -42,6 +42,20 @@ public final class Interpreter {
         return exitCode;
     }
 
+    /**
+     * Runs a program like {@link #run}, for a caller that wants to see its WORKING-STORAGE. A program
+     * can only show its items through DISPLAY, which does not show every byte as it is stored.
+     *
+     * @return the bytes of the items as the run left them, one item after the other in source order
+     * @throws IOException if {@code stdout} cannot be written
+     */
+    public static byte[] workingStorageAfter(Program program, OutputStream stdout) throws IOException {
+        Interpreter run = new Interpreter(program, stdout);
+        run.execute();
+        stdout.flush();
+        return run.storage.bytes();
+    }
+
     private int execute() throws IOException {
         for (Statement statement : program.statements()) {
             switch (statement) {
