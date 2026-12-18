@@ -1,0 +1,204 @@
+package cobolparity.oracle.fuzz;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import cobolparity.frontend.Frontend;
+import cobolparity.frontend.UnsupportedFeatureException;
+import cobolparity.oracle.fuzz.Finding.Kind;
+import cobolparity.oracle.generator.ProgramGenerator;
+import cobolparity.oracle.generator.SourceItem;
+import cobolparity.oracle.generator.SourceProgram;
+import cobolparity.oracle.generator.SourceStatement;
+import cobolparity.oracle.generator.Term;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Predicate;
+import java.util.stream.LongStream;
+import org.junit.jupiter.api.Test;
+
+/** The shrinker with an invented error instead of GnuCOBOL: a property of the program that makes it fail. */
+class ShrinkerTest {
+    private static final Finding OUTPUT = new Finding(Kind.OUTPUT, "", "");
+
+    /** Fails for programs with a property, if the front end accepts them. */
+    private static class InventedError implements Judge {
+        private final Predicate<SourceProgram> fails;
+        private final List<SourceProgram> judged = new ArrayList<>();
+
+        InventedError(Predicate<SourceProgram> fails) {
+            this.fails = fails;
+        }
+
+        @Override
+        public List<Optional<Finding>> judge(List<SourceProgram> programs) {
+            judged.addAll(programs);
+            return programs.stream().map(this::judge).toList();
+        }
+
+        Optional<Finding> judge(SourceProgram program) {
+            try {
+                Frontend.compile(program.source());
+            } catch (UnsupportedFeatureException e) {
+                return Optional.of(new Finding(Kind.REJECTED_BY_FRONT_END, e.diagnostic().construct(), ""));
+            }
+            return fails.test(program) ? Optional.of(OUTPUT) : Optional.empty();
+        }
+    }
+
+    private static Shrinker.Shrunk shrink(Judge judge, SourceProgram program) {
+        return Shrinker.shrink(judge, program, OUTPUT, text -> {});
+    }
+
+    private static String text(SourceProgram program) {
+        return new String(program.source(), StandardCharsets.US_ASCII);
+    }
+
+    /** The first generated programs that fail. */
+    private static List<SourceProgram> failing(Predicate<SourceProgram> fails, int count) {
+        return LongStream.rangeClosed(1, 1000)
+                .mapToObj(seed -> ProgramGenerator.generate(seed, 30))
+                .filter(fails)
+                .limit(count)
+                .toList();
+    }
+
+    private static Optional<SourceItem> item(SourceProgram program, String name) {
+        return program.items().stream().filter(item -> item.name().equals(name)).findFirst();
+    }
+
+    /** As if a MOVE of a negative literal to an item without a sign went wrong. */
+    private static boolean movesNegativeToUnsigned(SourceProgram program) {
+        return program.statements().stream().anyMatch(statement ->
+                statement instanceof SourceStatement.Move move
+                        && move.sender() instanceof Term.Number number
+                        && number.written().startsWith("-")
+                        && move.receivers().stream().anyMatch(name -> item(program, name)
+                                .filter(item -> !item.picture().text() && !item.picture().signed())
+                                .isPresent()));
+    }
+
+    private static boolean continuesALiteral(SourceProgram program) {
+        return text(program).lines().anyMatch(line -> line.length() > 6 && line.charAt(6) == '-');
+    }
+
+    private static boolean hasDecimals(SourceProgram program) {
+        return program.items().stream().anyMatch(item -> item.picture().scale() > 2 && item.value().isPresent());
+    }
+
+    @Test
+    void onlyWhatTheErrorNeedsIsLeft() {
+        for (SourceProgram program : failing(ShrinkerTest::movesNegativeToUnsigned, 10)) {
+            String shrunk = text(shrink(new InventedError(ShrinkerTest::movesNegativeToUnsigned), program).program());
+            // Which digit is left depends on the program.
+            assertEquals(
+                    """
+                           IDENTIFICATION DIVISION.
+                           PROGRAM-ID. SMALL.
+                           DATA DIVISION.
+                           WORKING-STORAGE SECTION.
+                           01 A PIC 9.
+                           PROCEDURE DIVISION.
+                               MOVE -# TO A.
+                    """,
+                    shrunk.replaceAll("-[0-9]", "-#"));
+        }
+    }
+
+    @Test
+    void anErrorInTheDataNeedsNoStatement() {
+        for (SourceProgram program : failing(ShrinkerTest::hasDecimals, 10)) {
+            SourceProgram shrunk = shrink(new InventedError(ShrinkerTest::hasDecimals), program).program();
+            assertEquals(1, shrunk.items().size());
+            assertEquals("V9(3)", shrunk.items().getFirst().picture().written());
+            Term value = shrunk.items().getFirst().value().orElseThrow();
+            assertTrue(value.written().matches("\".?\"|'.?'|[0-9]|SPACE|ZERO"), value::written);
+            assertTrue(text(shrunk).endsWith("       PROCEDURE DIVISION.\n           STOP RUN.\n"), text(shrunk));
+        }
+    }
+
+    @Test
+    void layoutThatTheErrorNeedsStays() {
+        for (SourceProgram program : failing(ShrinkerTest::continuesALiteral, 10)) {
+            SourceProgram shrunk = shrink(new InventedError(ShrinkerTest::continuesALiteral), program).program();
+            assertTrue(continuesALiteral(shrunk));
+            assertEquals(1, shrunk.statements().size());
+            ProgramSize size = ProgramSize.of(shrunk);
+            assertTrue(size.oddities() <= 3, text(shrunk) + size);
+        }
+    }
+
+    @Test
+    void anErrorInEveryProgramLeavesTheSmallestProgram() {
+        SourceProgram shrunk =
+                shrink(new InventedError(program -> true), ProgramGenerator.generate(1, 60)).program();
+        assertEquals(
+                "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. SMALL.\n"
+                        + "       PROCEDURE DIVISION.\n           STOP RUN.\n",
+                text(shrunk));
+    }
+
+    /** The result still fails, is in the subset, is the same every time and cannot be reduced further. */
+    @Test
+    void theResultIsAFailingProgramOfTheSubset() {
+        for (Predicate<SourceProgram> error : List.<Predicate<SourceProgram>>of(
+                ShrinkerTest::movesNegativeToUnsigned,
+                ShrinkerTest::continuesALiteral,
+                ShrinkerTest::hasDecimals,
+                program -> program.statements().size() > 3 && program.items().size() > 2)) {
+            for (SourceProgram program : failing(error, 5)) {
+                InventedError judge = new InventedError(error);
+                Shrinker.Shrunk first = shrink(judge, program);
+                assertEquals(Optional.of(OUTPUT), judge.judge(first.program()));
+                assertTrue(first.repeats());
+                assertEquals(text(first.program()), text(shrink(judge, program).program()));
+                assertEquals(text(first.program()), text(shrink(judge, first.program()).program()));
+            }
+        }
+    }
+
+    /** That it gets smaller with every step is what makes it end. */
+    @Test
+    void onlySmallerProgramsAreTried() {
+        SourceProgram program = failing(ShrinkerTest::movesNegativeToUnsigned, 1).getFirst();
+        InventedError judge = new InventedError(ShrinkerTest::movesNegativeToUnsigned);
+        Shrinker.Shrunk shrunk = shrink(judge, program);
+        // The last one is the result itself, run once more.
+        for (SourceProgram tried : judge.judged.subList(0, judge.judged.size() - 1)) {
+            assertTrue(ProgramSize.of(tried).compareTo(ProgramSize.of(program)) < 0);
+        }
+        assertEquals(text(shrunk.program()), text(judge.judged.getLast()));
+        assertEquals(shrunk.tried(), judge.judged.size());
+    }
+
+    @Test
+    void anotherFailureOnTheWayIsKept() {
+        Finding other = new Finding(Kind.EXIT_CODE, "", "");
+        SourceProgram program = failing(ShrinkerTest::movesNegativeToUnsigned, 1).getFirst();
+        Judge judge = programs -> programs.stream()
+                .map(candidate -> movesNegativeToUnsigned(candidate)
+                        ? Optional.of(OUTPUT)
+                        : candidate.items().isEmpty() ? Optional.<Finding>empty() : Optional.of(other))
+                .toList();
+        Shrinker.Shrunk shrunk = shrink(judge, program);
+        assertTrue(movesNegativeToUnsigned(shrunk.program()));
+        assertEquals(1, shrunk.others().size());
+        assertEquals(other, shrunk.others().getFirst().finding());
+        assertFalse(movesNegativeToUnsigned(shrunk.others().getFirst().program()));
+        String report = FailureFolder.report(program, shrunk);
+        assertTrue(report.contains("On the way, other-1.cbl failed in another way: the exit codes differ\n"), report);
+    }
+
+    @Test
+    void aResultThatDoesNotRepeatIsReported() {
+        SourceProgram program = ProgramGenerator.generate(1, 10);
+        Shrinker.Shrunk shrunk = shrink(
+                programs -> programs.stream().map(candidate -> Optional.<Finding>empty()).toList(), program);
+        assertFalse(shrunk.repeats());
+        String report = FailureFolder.report(program, shrunk);
+        assertTrue(report.contains("did not fail again"), report);
+    }
+}

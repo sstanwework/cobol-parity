@@ -75,6 +75,23 @@ public final class Fuzzer {
         return true;
     }
 
+    /**
+     * Reduces the program of one seed for as long as it fails in the same way. Returns whether it has a
+     * finding.
+     */
+    public boolean shrink(long seed, int size) {
+        Trial trial = sides.run(List.of(ProgramGenerator.generate(seed, size))).getFirst();
+        if (trial.finding().isEmpty()) {
+            progress.accept("seed " + seed + ": both sides agree, there is nothing to shrink\n");
+            return false;
+        }
+        report(seed, size, trial);
+        Shrinker.Shrunk shrunk = Shrinker.shrink(sides, trial.program(), trial.finding().get(), progress);
+        Path folder = failures.writeShrunk(seed, trial.program(), shrunk);
+        progress.accept(FailureFolder.report(trial.program(), shrunk) + "Files: " + folder + "\n");
+        return true;
+    }
+
     private void report(long seed, int size, Trial trial) {
         Finding finding = trial.finding().orElseThrow();
         Path folder = failures.write(seed, size, trial, finding);

@@ -21,14 +21,14 @@ public record SourceItem(
      * @param usage the USAGE clause, or nothing
      */
     public record Wording(int order, String picture, String value, String usage) {
-        static final Wording PLAIN = new Wording(0, "PIC", "VALUE", "");
+        public static final Wording PLAIN = new Wording(0, "PIC", "VALUE", "");
     }
 
     public SourceItem {
         looks = List.copyOf(looks);
     }
 
-    SourceItem withLooks(List<Look> looks) {
+    public SourceItem withLooks(List<Look> looks) {
         return new SourceItem(level, name, picture, value, wording, looks);
     }
 }
