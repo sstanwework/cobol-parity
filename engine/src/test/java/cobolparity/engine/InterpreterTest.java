@@ -21,6 +21,7 @@ import cobolparity.ir.Program;
 import cobolparity.ir.Sender;
 import cobolparity.ir.Statement;
 import cobolparity.ir.StopRun;
+import cobolparity.runtime.Field;
 import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -159,6 +160,57 @@ class InterpreterTest {
         assertMoved("12A +012", move(new DataReference("A"), "N", "A"));
         // The second MOVE sees what the first one stored.
         assertMoved("012 +012", move(new DataReference("A"), "N"), move(new DataReference("N"), "A"));
+    }
+
+    /** N, PIC S9(2), starts as "1A", and 12 is moved to it after it has been displayed. */
+    @Test
+    void anObserverSeesEveryStepAndTheStorageAtThatMoment() throws IOException {
+        List<String> events = new ArrayList<>();
+        RunObserver observer = new RunObserver() {
+            private Field n;
+
+            private void note(String event) {
+                events.add(event + " " + new String(n.bytes(), StandardCharsets.ISO_8859_1));
+            }
+
+            @Override
+            public void started(DataItem item, Field field) {
+                n = field;
+                note("started");
+            }
+
+            @Override
+            public void beforeMove(Sender sender, DataReference receiver) {
+                note("before MOVE");
+            }
+
+            @Override
+            public void afterMove(Sender sender, DataReference receiver) {
+                note("after MOVE");
+            }
+
+            @Override
+            public void beforeDisplay(Operand operand, Field field) {
+                note("before DISPLAY");
+            }
+
+            @Override
+            public void afterDisplay(Operand operand, Field field, byte[] shown) {
+                note("shown as " + new String(shown, StandardCharsets.ISO_8859_1) + " and now");
+            }
+        };
+        Program program = new Program(
+                "TEST",
+                List.of(item("N", new NumericType(2, 0, true), new AlphanumericLiteral("1A"))),
+                List.of(
+                        new Display(List.of(new DataReference("N")), true, 1),
+                        move(new NumericLiteral(NumericLiteral.Sign.MINUS, "12", 0), "N")));
+        FinishedRun run = Interpreter.observe(program, new ByteArrayOutputStream(), observer);
+        assertEquals(
+                List.of("started 1A", "before DISPLAY 1A", "shown as +10 and now 10", "before MOVE 10", "after MOVE 1r"),
+                events);
+        assertEquals(0, run.exitCode());
+        assertEquals("1r", new String(run.workingStorage(), StandardCharsets.ISO_8859_1));
     }
 
     @Test

@@ -4,5 +4,5 @@ plugins {
 
 dependencies {
     api(project(":ir"))
-    implementation(project(":runtime"))
+    api(project(":runtime"))
 }

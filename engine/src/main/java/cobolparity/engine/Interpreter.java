@@ -1,6 +1,7 @@
 package cobolparity.engine;
 
 import cobolparity.ir.AlphanumericLiteral;
+import cobolparity.ir.DataItem;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.Display;
 import cobolparity.ir.Move;
@@ -22,11 +23,13 @@ public final class Interpreter {
     private final Program program;
     private final WorkingStorage storage;
     private final OutputStream stdout;
+    private final RunObserver observer;
 
-    private Interpreter(Program program, OutputStream stdout) {
+    private Interpreter(Program program, OutputStream stdout, RunObserver observer) {
         this.program = program;
         this.storage = new WorkingStorage(program.workingStorage());
         this.stdout = stdout;
+        this.observer = observer;
     }
 
     /**
@@ -37,23 +40,23 @@ public final class Interpreter {
      * @throws IOException if {@code stdout} cannot be written
      */
     public static int run(Program program, OutputStream stdout) throws IOException {
-        int exitCode = new Interpreter(program, stdout).execute();
-        stdout.flush();
-        return exitCode;
+        return observe(program, stdout, RunObserver.NONE).exitCode();
     }
 
     /**
-     * Runs a program like {@link #run}, for a caller that wants to see its WORKING-STORAGE. A program
-     * can only show its items through DISPLAY, which does not show every byte as it is stored.
+     * Runs a program like {@link #run}, for a caller that wants to see more than its output.
      *
-     * @return the bytes of the items as the run left them, one item after the other in source order
      * @throws IOException if {@code stdout} cannot be written
      */
-    public static byte[] workingStorageAfter(Program program, OutputStream stdout) throws IOException {
-        Interpreter run = new Interpreter(program, stdout);
-        run.execute();
+    public static FinishedRun observe(Program program, OutputStream stdout, RunObserver observer)
+            throws IOException {
+        Interpreter run = new Interpreter(program, stdout, observer);
+        for (DataItem item : program.workingStorage()) {
+            observer.started(item, run.storage.field(new DataReference(item.name())));
+        }
+        int exitCode = run.execute();
         stdout.flush();
-        return run.storage.bytes();
+        return new FinishedRun(exitCode, run.storage.bytes());
     }
 
     private int execute() throws IOException {
@@ -72,7 +75,11 @@ public final class Interpreter {
     /** Writes the operands with nothing between them, then a line feed unless NO ADVANCING. */
     private void display(Display display) throws IOException {
         for (Operand operand : display.operands()) {
-            stdout.write(DisplayText.of(field(operand)));
+            Field field = field(operand);
+            observer.beforeDisplay(operand, field);
+            byte[] shown = DisplayText.of(field);
+            stdout.write(shown);
+            observer.afterDisplay(operand, field, shown);
         }
         if (display.advancing()) {
             stdout.write('\n');
@@ -82,7 +89,9 @@ public final class Interpreter {
     /** Stores into the receivers from left to right. One of them can be the sender. */
     private void move(Move move) {
         for (DataReference receiver : move.receivers()) {
+            observer.beforeMove(move.sender(), receiver);
             storage.move(move.sender(), receiver);
+            observer.afterMove(move.sender(), receiver);
         }
     }
 

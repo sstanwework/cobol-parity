@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
 import cobolparity.engine.Interpreter;
+import cobolparity.engine.RunObserver;
 import cobolparity.frontend.Frontend;
 import cobolparity.ir.DataItem;
 import cobolparity.ir.Program;
@@ -129,7 +130,7 @@ class StoredBytesTest {
         Program program = Frontend.compile(source(
                 testCase.items().stream().map(item -> "01 " + item + ".").toList(), testCase.statements()));
         ByteArrayOutputStream ours = new ByteArrayOutputStream();
-        byte[] storage = Interpreter.workingStorageAfter(program, ours);
+        byte[] storage = Interpreter.observe(program, ours, RunObserver.NONE).workingStorage();
         ours.write(storage);
 
         ProgramResult reference = oracle.compileAndRun(withStorageShown(testCase, program.workingStorage()));
