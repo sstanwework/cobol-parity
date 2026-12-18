@@ -16,7 +16,7 @@ import scala.jdk.CollectionConverters.*
  * sentence...
  *
  * sentence  = statement... .
- * statement = DISPLAY alphanumeric-literal... [[WITH] NO ADVANCING]
+ * statement = DISPLAY literal... [[WITH] NO ADVANCING]
  *           | STOP RUN
  * }}}
  *
@@ -81,6 +81,7 @@ private[frontend] final class Parser(lexer: Lexer):
         advance()
         w.text
       case l: Token.Literal => unsupported("program name given as a literal", l.line)
+      case n: Token.Number  => unsupported("program name of digits only", n.line)
       case t                => unsupported("PROGRAM-ID without a program name", t.line)
     token match
       case _: Token.Period => advance()
@@ -128,8 +129,8 @@ private[frontend] final class Parser(lexer: Lexer):
           statements += stopRun()
           sentenceOpen = true
         case w: Token.Word => unsupported(statementPosition(w, sentenceOpen), w.line)
-        case l: Token.Literal =>
-          unsupported("alphanumeric literal where a statement is expected", l.line)
+        case t: (Token.Literal | Token.Number) =>
+          unsupported(s"${describe(t)} where a statement is expected", t.line)
     if statements.isEmpty then unsupported("PROCEDURE DIVISION with no statements", token.line)
     if sentenceOpen then unsupported("last sentence without a closing period", previousLine)
     statements.toList
@@ -157,6 +158,9 @@ private[frontend] final class Parser(lexer: Lexer):
       token match
         case l: Token.Literal =>
           operands += AlphanumericLiteral(l.value)
+          advance()
+        case n: Token.Number =>
+          operands += n.value
           advance()
         case _ => more = false
     if operands.isEmpty then unsupported(displayOperand(token), token.line)
@@ -197,7 +201,7 @@ private[frontend] final class Parser(lexer: Lexer):
     advance()
     token match
       case w: Token.Word if w.upper == "RUN" => advance()
-      case l: Token.Literal                  => unsupported("STOP with a literal", l.line)
+      case t: (Token.Literal | Token.Number) => unsupported("STOP with a literal", t.line)
       case t                                 => unsupported("STOP without RUN", t.line)
     token match
       case w: Token.Word if Set("WITH", "RETURNING", "GIVING")(w.upper) =>

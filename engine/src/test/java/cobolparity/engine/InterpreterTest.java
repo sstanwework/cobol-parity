@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import cobolparity.ir.AlphanumericLiteral;
 import cobolparity.ir.Display;
+import cobolparity.ir.NumericLiteral;
 import cobolparity.ir.Operand;
 import cobolparity.ir.Program;
 import cobolparity.ir.Statement;
@@ -75,6 +76,12 @@ class InterpreterTest {
             all.append(c);
         }
         assertOutput(all + "\n", display(true, all.toString()));
+    }
+
+    @Test
+    void aNumericLiteralIsWrittenWithItsSignAndPoint() throws IOException {
+        Operand number = new NumericLiteral(NumericLiteral.Sign.MINUS, "0150", 2);
+        assertOutput("A-01.50\n", new Display(List.of(new AlphanumericLiteral("A"), number), true, 1));
     }
 
     @Test

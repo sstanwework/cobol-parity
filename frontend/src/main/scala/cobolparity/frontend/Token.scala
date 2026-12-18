@@ -1,5 +1,7 @@
 package cobolparity.frontend
 
+import cobolparity.ir.NumericLiteral
+
 import java.util.Locale
 
 /** A token of the subset. `line` is the 1-based physical line where the token starts. */
@@ -14,6 +16,9 @@ private[frontend] object Token:
   /** An alphanumeric literal's content: delimiters removed, doubled delimiters reduced. */
   final case class Literal(value: String, line: Int) extends Token
 
+  /** A numeric literal. An unsigned one without a decimal point can also be a level number. */
+  final case class Number(value: NumericLiteral, line: Int) extends Token
+
   /** A separator period. */
   final case class Period(line: Int) extends Token
 
@@ -24,5 +29,6 @@ private[frontend] object Token:
   def describe(token: Token): String = token match
     case w: Word    => w.upper
     case _: Literal => "alphanumeric literal"
+    case _: Number  => "numeric literal"
     case _: Period  => "period"
     case _: End     => "end of source"

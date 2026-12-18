@@ -14,7 +14,6 @@ class RejectedCorpusTest:
     "m0/rejected/data-division.cbl" -> UnsupportedFeature("DATA DIVISION", 4),
     "m0/rejected/debugging-line.cbl" -> UnsupportedFeature("debugging line (D in column 7)", 6),
     "m0/rejected/display-figurative-constant.cbl" -> UnsupportedFeature("figurative constant SPACE in DISPLAY", 6),
-    "m0/rejected/display-numeric-literal.cbl" -> UnsupportedFeature("numeric literal", 5),
     "m0/rejected/display-upon.cbl" -> UnsupportedFeature("DISPLAY UPON", 6),
     "m0/rejected/hexadecimal-literal.cbl" -> UnsupportedFeature("hexadecimal literal (X\"...\")", 5),
     "m0/rejected/paragraph.cbl" -> UnsupportedFeature("paragraph MAIN-PARAGRAPH", 5),

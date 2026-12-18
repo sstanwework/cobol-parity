@@ -1,5 +1,8 @@
 package cobolparity.frontend
 
+import cobolparity.ir.NumericLiteral
+import cobolparity.ir.NumericLiteral.Sign
+
 import java.nio.charset.StandardCharsets.ISO_8859_1
 
 /**
@@ -38,6 +41,7 @@ private[frontend] final class Lexer(source: Array[Byte]):
     val line = lineIndex + 1
     val c = text.charAt(pos)
     if c == '"' || c == '\'' then literal(c, line)
+    else if startsNumber then number(line)
     else if c == '.' then period(line)
     else if isWordStart(c) then word(line)
     else symbol(c, line)
@@ -122,22 +126,59 @@ private[frontend] final class Lexer(source: Array[Byte]):
     if pos < text.length && text.charAt(pos) != ' ' then unsupported("period not followed by a space", line)
     Token.Period(line)
 
+  /**
+   * Whether a numeric literal starts at `pos`. Digits that run on into letters or a hyphen, as in
+   * `1ST-ITEM`, are a word. A literal that opens with its sign or decimal point needs a space in front.
+   */
+  private def startsNumber: Boolean =
+    val afterSpace = pos == 0 || text.charAt(pos - 1) == ' '
+    text.charAt(pos) match
+      case '+' | '-' => afterSpace && (digitAt(pos + 1) || (charAt(pos + 1) == '.' && digitAt(pos + 2)))
+      case '.'       => afterSpace && digitAt(pos + 1)
+      case _         => digitAt(pos) && !isWordPart(charAt(endOfDigits(pos)))
+
+  private def number(line: Int): Token =
+    val sign = text.charAt(pos) match
+      case '+' => Sign.PLUS
+      case '-' => Sign.MINUS
+      case _   => Sign.NONE
+    if sign != Sign.NONE then pos += 1
+    val integerPart = text.substring(pos, endOfDigits(pos))
+    pos += integerPart.length
+    // A point with no digit after it is the period that ends the sentence.
+    val fraction = if charAt(pos) == '.' then text.substring(pos + 1, endOfDigits(pos + 1)) else ""
+    if fraction.nonEmpty then pos += 1 + fraction.length
+    if !" .,;".contains(charAt(pos)) then
+      unsupported("numeric literal not followed by a space or period", line)
+    val digits = integerPart + fraction
+    if digits.length > MaxDigits then unsupported(s"numeric literal longer than $MaxDigits digits", line)
+    Token.Number(NumericLiteral(sign, digits, fraction.length), line)
+
+  /** The character at `index` of the program text, or a space past its end. */
+  private def charAt(index: Int): Char = if index < text.length then text.charAt(index) else ' '
+
+  private def digitAt(index: Int): Boolean = isAsciiDigit(charAt(index))
+
+  /** Index of the first character from `start` on that is not a digit. */
+  private def endOfDigits(start: Int): Int =
+    val end = text.indexWhere(!isAsciiDigit(_), start)
+    if end < 0 then text.length else end
+
   private def word(line: Int): Token =
     val start = pos
     while pos < text.length && isWordPart(text.charAt(pos)) do pos += 1
     val w = text.substring(start, pos)
     if pos < text.length && (text.charAt(pos) == '"' || text.charAt(pos) == '\'') then
       unsupported(prefixedLiteral(w), line)
-    if w.forall(_.isDigit) then unsupported("numeric literal", line)
     if w.endsWith("-") then unsupported(s"word ending in a hyphen ($w)", line)
     Token.Word(w, line)
 
   private def symbol(c: Char, line: Int): Nothing =
-    val following = if pos + 1 < text.length then text.charAt(pos + 1) else ' '
+    val following = charAt(pos + 1)
     val construct = c match
       case '*' if following == '>'              => "inline comment (*>)"
       case '>' if following == '>'              => "compiler directive (>>)"
-      case '+' | '-' if following.isDigit       => "numeric literal"
+      case '+' | '-' if isAsciiDigit(following) => "sign not preceded by a space"
       case ','                                  => "separator comma"
       case ';'                                  => "separator semicolon"
       case '(' | ')'                            => "parenthesis"
@@ -156,6 +197,9 @@ private[frontend] object Lexer:
 
   /** The longest literal GnuCOBOL compiles, counting a doubled delimiter once. */
   private val MaxLiteralLength = 8191
+
+  /** The most digits GnuCOBOL gives a numeric item, and the limit its dialect file sets for a literal. */
+  private val MaxDigits = 38
 
   /** Number of columns in the program text, 8-72. */
   private val ProgramTextLength = 65

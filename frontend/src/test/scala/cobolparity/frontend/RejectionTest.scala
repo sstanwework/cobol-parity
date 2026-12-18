@@ -1,6 +1,6 @@
 package cobolparity.frontend
 
-import cobolparity.frontend.Ir.display
+import cobolparity.frontend.Ir.{display, displayNumber}
 import cobolparity.frontend.Src.*
 import cobolparity.ir.Statement
 import org.junit.jupiter.api.Assertions.{assertEquals, assertThrows}
@@ -132,6 +132,14 @@ class RejectionTest:
   @Test def stopRunReturning(): Unit =
     assertRejected(program(code("    STOP RUN RETURNING 4.")), "STOP RUN RETURNING", 4)
 
+  @Test def stopWithNumericLiteral(): Unit = assertRejected(program(code("    STOP 5.")), "STOP with a literal", 4)
+
+  @Test def numericLiteralWhereStatementIsExpected(): Unit =
+    assertRejected(program(code("    STOP RUN 5.")), "numeric literal where a statement is expected", 4)
+
+  @Test def programNameOfDigits(): Unit =
+    assertRejected(named("123"), "program name of digits only", 2)
+
   @Test def literalWhereStatementIsExpected(): Unit =
     assertRejected(
       program(code("    DISPLAY \"A\" NO ADVANCING \"B\".")),
@@ -149,11 +157,15 @@ class RejectionTest:
 
   @Test def displayWithoutOperands(): Unit = assertRejected(program(code("    DISPLAY.")), "DISPLAY without operands", 4)
 
-  @Test def numericLiteral(): Unit = assertRejected(program(code("    DISPLAY 42.")), "numeric literal", 4)
+  // Accepted since M1: corpus/m1/accepted/display-numeric-literal-forms.cbl.
+  @Test def numericLiteral(): Unit =
+    assertAccepted(program(code("    DISPLAY 42.")), displayNumber(4, "42"))
 
-  @Test def signedNumericLiteral(): Unit = assertRejected(program(code("    DISPLAY -1.")), "numeric literal", 4)
+  @Test def signedNumericLiteral(): Unit =
+    assertAccepted(program(code("    DISPLAY -1.")), displayNumber(4, "-1"))
 
-  @Test def decimalNumericLiteral(): Unit = assertRejected(program(code("    DISPLAY 1.5.")), "numeric literal", 4)
+  @Test def decimalNumericLiteral(): Unit =
+    assertAccepted(program(code("    DISPLAY 1.5.")), displayNumber(4, "1.5"))
 
   @Test def figurativeConstant(): Unit =
     assertRejected(program(code("    DISPLAY SPACE.")), "figurative constant SPACE in DISPLAY", 4)
@@ -184,6 +196,25 @@ class RejectionTest:
     assertRejected(program(code("    DISPLAY \"A\" NO"), code("    STOP RUN.")), "DISPLAY ... NO STOP", 5)
 
   // Literals
+
+  private def assertRejectedInDisplay(operands: String, construct: String): Unit =
+    assertRejected(program(code(s"    DISPLAY $operands.")), construct, 4)
+
+  @Test def numericLiteralRunIntoSomethingElse(): Unit =
+    for operands <- Seq("1.5A", "1.5E3", "1\"A\"", "1+2", "-5-6", "-5A", "1.5-") do
+      assertRejectedInDisplay(operands, "numeric literal not followed by a space or period")
+
+  @Test def numericLiteralWithTwoPoints(): Unit =
+    for operands <- Seq("1.5.5", "1..5") do assertRejectedInDisplay(operands, "period not followed by a space")
+
+  @Test def signThatBelongsToNothing(): Unit =
+    assertRejectedInDisplay("- 5", "character '-'")
+    assertRejectedInDisplay("\"A\" --5", "character '-'")
+
+  @Test def numericLiteralLength(): Unit =
+    assertAccepted(program(code("    DISPLAY " + "1" * 38 + ".")), displayNumber(4, "1" * 38))
+    assertRejectedInDisplay("1" * 39, "numeric literal longer than 38 digits")
+    assertRejectedInDisplay("1" * 37 + ".23", "numeric literal longer than 38 digits")
 
   @Test def hexadecimalLiteral(): Unit =
     assertRejected(program(code("    DISPLAY X\"41\".")), "hexadecimal literal (X\"...\")", 4)

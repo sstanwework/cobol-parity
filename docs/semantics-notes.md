@@ -14,6 +14,23 @@ The reference is GnuCOBOL 3.1.2 with the flags in
 - A line left open when the run ends stays open: no line feed is added at exit.
   (`no-advancing-at-end`)
 
+## Numeric literals, items and moves
+
+The tables list what was observed and the corpus program that shows it. The last column says where
+a rule needs a second look:
+
+- **surprising**: not what someone who knows COBOL would expect.
+- **open**: standard COBOL forbids the case, or leaves the result to the compiler. The output is
+  GnuCOBOL's own choice, and another compiler may differ. This is our reading of the standard, not
+  something a probe can show.
+
+### DISPLAY of numbers
+
+| Rule | Corpus program | Note |
+|------|----------------|------|
+| A numeric literal is shown as written: leading and trailing zeros, decimal point and sign all stay. `+5` is shown with its plus. | `display-numeric-literal-forms` | |
+| A negative zero is shown with a plus: `-0` gives `+0`, `-0.00` gives `+0.00`. | `display-negative-zero-literal` | surprising |
+
 ## End of the run
 
 - `STOP RUN` ends the run with exit code 0.

@@ -4,9 +4,7 @@ What cobol-parity accepts today. For every program inside this subset, standard 
 code must be byte-identical to GnuCOBOL's. Everything else is rejected at compile time with an
 `UnsupportedFeature` diagnostic that names the construct and its source line.
 
-## Milestone M0
-
-### Program structure
+## Program structure
 
 | Construct | Status |
 |-----------|--------|
@@ -17,19 +15,19 @@ code must be byte-identical to GnuCOBOL's. Everything else is rejected at compil
 | `ENVIRONMENT DIVISION`, `DATA DIVISION` | Rejected |
 | Sections, paragraphs, `END PROGRAM`, several programs in one file | Rejected |
 
-### Statements
+## Statements
 
 | Construct | Status |
 |-----------|--------|
-| `DISPLAY` of one or more alphanumeric literals | Supported |
+| `DISPLAY` of one or more alphanumeric or numeric literals | Supported |
 | `[WITH] NO ADVANCING` | Supported |
 | `STOP RUN`, and running past the last statement | Supported |
-| `DISPLAY` of identifiers, numeric literals or figurative constants | Rejected |
+| `DISPLAY` of identifiers or figurative constants | Rejected |
 | `DISPLAY ... UPON`, `ON EXCEPTION`, `END-DISPLAY`, screen clauses | Rejected |
 | `STOP RUN` with a return value, `STOP` with a literal | Rejected |
 | Every other statement | Rejected |
 
-### Source text
+## Source text
 
 | Construct | Status |
 |-----------|--------|
@@ -40,6 +38,8 @@ code must be byte-identical to GnuCOBOL's. Everything else is rejected at compil
 | Comment or blank lines inside a continued literal, continuing anything but an open literal | Rejected |
 | Literals longer than 8191 characters | Rejected, as GnuCOBOL does |
 | Empty literals (`""`), read as one space | Supported |
+| Numeric literals such as `42`, `-5`, `+1.50` and `.5`, up to 38 digits | Supported |
+| Numeric literals with more digits, with an exponent (`1.5E3`), or with no space before or after them | Rejected, although GnuCOBOL allows some |
 | Printable ASCII source with LF line endings | Supported |
 | Tabs, CR, control characters, bytes above `0x7E` | Rejected |
 | Debugging lines, `*>` comments, compiler directives, `COPY`, `REPLACE` | Rejected |

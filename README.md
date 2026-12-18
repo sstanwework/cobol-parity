@@ -32,7 +32,7 @@ outside the subset is rejected at compile time, with the construct and its line.
 run approximately:
 
 ```
-corpus/m0/rejected/display-numeric-literal.cbl: line 5: unsupported: numeric literal
+corpus/m0/rejected/display-upon.cbl: line 6: unsupported: DISPLAY UPON
 ```
 
 [docs/conformance.md](docs/conformance.md) has the exact list of what is supported and what is

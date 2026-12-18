@@ -2,7 +2,7 @@ package cobolparity.frontend
 
 import cobolparity.frontend.Ir.*
 import cobolparity.frontend.Src.*
-import cobolparity.ir.Program
+import cobolparity.ir.{NumericLiteral, Program}
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
@@ -35,6 +35,19 @@ class ParserTest:
   @Test def spacesInsideLiteralAreKept(): Unit =
     val p = compile(program(code("    DISPLAY \"  A  B  \".")))
     assertEquals(display(4, true, "  A  B  "), p.statements.get(0))
+
+  @Test def numericLiteralsKeepEveryDigitAndTheSign(): Unit =
+    val p = compile(program(code("    DISPLAY 007 -5 +5 1.50 .5 -.5.")))
+    assertEquals(displayNumber(4, "007", "-5", "+5", "1.50", ".5", "-.5"), p.statements.get(0))
+    assertEquals(NumericLiteral(NumericLiteral.Sign.MINUS, "0150", 2), number("-01.50"))
+
+  @Test def aPeriodAfterANumericLiteralEndsTheSentence(): Unit =
+    val p = compile(program(code("    DISPLAY 1. DISPLAY 1.5. DISPLAY 2 ."), code("    STOP RUN.")))
+    assertEquals(statements(displayNumber(4, "1"), displayNumber(4, "1.5"), displayNumber(4, "2"), stopRun(5)), p.statements)
+
+  @Test def aNumericLiteralEndsAtColumn72(): Unit =
+    val p = compile(program(code(" " * 55 + "DISPLAY 12345"), code(".")))
+    assertEquals(displayNumber(4, "12"), p.statements.get(0))
 
   @Test def severalOperandsAcrossLines(): Unit =
     val p = compile(program(code("    DISPLAY \"A\" 'B'"), code("            \"C\".")))

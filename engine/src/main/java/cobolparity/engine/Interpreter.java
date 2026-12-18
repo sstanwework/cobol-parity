@@ -2,13 +2,15 @@ package cobolparity.engine;
 
 import cobolparity.ir.AlphanumericLiteral;
 import cobolparity.ir.Display;
+import cobolparity.ir.NumericLiteral;
 import cobolparity.ir.Operand;
 import cobolparity.ir.Program;
 import cobolparity.ir.Statement;
 import cobolparity.ir.StopRun;
+import cobolparity.runtime.DisplayText;
+import cobolparity.runtime.Field;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
 
 /** Runs a program by walking its statements in order. */
 public final class Interpreter {
@@ -49,17 +51,17 @@ public final class Interpreter {
     /** Writes the operands with nothing between them, then a line feed unless NO ADVANCING. */
     private void display(Display display) throws IOException {
         for (Operand operand : display.operands()) {
-            stdout.write(bytes(operand));
+            stdout.write(DisplayText.of(field(operand)));
         }
         if (display.advancing()) {
             stdout.write('\n');
         }
     }
 
-    private static byte[] bytes(Operand operand) {
+    private static Field field(Operand operand) {
         return switch (operand) {
-            // One char per source byte, so this gives the source bytes back.
-            case AlphanumericLiteral literal -> literal.value().getBytes(StandardCharsets.ISO_8859_1);
+            case AlphanumericLiteral literal -> Field.of(literal);
+            case NumericLiteral literal -> Field.of(literal);
         };
     }
 }

@@ -1,6 +1,6 @@
 package cobolparity.frontend
 
-import cobolparity.ir.{AlphanumericLiteral, Display, Operand, Statement, StopRun}
+import cobolparity.ir.{AlphanumericLiteral, Display, NumericLiteral, Operand, Statement, StopRun}
 
 import java.nio.charset.StandardCharsets.ISO_8859_1
 import scala.jdk.CollectionConverters.*
@@ -32,6 +32,18 @@ object Src:
 object Ir:
   def display(line: Int, advancing: Boolean, values: String*): Display =
     Display(values.map[Operand](AlphanumericLiteral(_)).asJava, advancing, line)
+
+  def displayNumber(line: Int, sources: String*): Display =
+    Display(sources.map[Operand](number).asJava, true, line)
+
+  /** The numeric literal written as `source`. */
+  def number(source: String): NumericLiteral =
+    val sign = source.head match
+      case '+' => NumericLiteral.Sign.PLUS
+      case '-' => NumericLiteral.Sign.MINUS
+      case _   => NumericLiteral.Sign.NONE
+    val scale = if source.contains('.') then source.length - source.indexOf('.') - 1 else 0
+    NumericLiteral(sign, source.filter(_.isDigit), scale)
 
   def stopRun(line: Int): StopRun = StopRun(line)
 
