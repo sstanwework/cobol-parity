@@ -3,6 +3,7 @@ package cobolparity.oracle;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
+import cobolparity.oracle.fuzz.ReplayCommands;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -56,9 +57,8 @@ class DifferentialTest {
         }
     }
 
-    /** The command that repeats this comparison, run from the repository root. */
+    /** The command that repeats this comparison. */
     private static String replay(String name) {
-        String gradlew = System.getProperty("os.name").startsWith("Windows") ? ".\\gradlew" : "./gradlew";
-        return "Replay: " + gradlew + " :cli:run --args=\"diff corpus/" + name + "\"";
+        return "Replay: " + ReplayCommands.commandLine("diff corpus/" + name);
     }
 }

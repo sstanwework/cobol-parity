@@ -1,0 +1,30 @@
+package cobolparity.oracle.fuzz;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import cobolparity.oracle.Oracle;
+import cobolparity.oracle.generator.ProgramGenerator;
+import java.nio.file.Path;
+import java.util.List;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The programs of 300 fixed seeds give the same result on both sides, and between them they exercise every
+ * rule in docs/semantics-notes.md. Larger campaigns run on a schedule.
+ */
+@Tag("oracle")
+class FuzzSmokeTest {
+    private static final long START_SEED = 1;
+    private static final int PROGRAMS = 300;
+
+    @Test
+    void fixedSeedsAgreeAndExerciseEveryRule() {
+        Path failures = Path.of(System.getProperty("cobolparity.corpus")).resolveSibling("build").resolve("fuzz");
+        StringBuilder report = new StringBuilder();
+        Fuzzer.Campaign campaign = new Fuzzer(Oracle.open(), failures, report::append)
+                .run(START_SEED, PROGRAMS, ProgramGenerator.DEFAULT_SIZE);
+        assertEquals(List.of(), campaign.failedSeeds(), report::toString);
+        assertEquals(List.of(), campaign.coverage().missing(), campaign.coverage()::report);
+    }
+}

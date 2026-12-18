@@ -4,7 +4,7 @@ import java.util.Arrays;
 import java.util.HexFormat;
 
 /** Shows where two byte sequences differ, as a hex dump of the rows that are not the same. */
-final class HexDiff {
+public final class HexDiff {
     private static final int ROW = 16;
     private static final int MAX_DIFFERENT_ROWS = 8;
     private static final HexFormat HEX = HexFormat.ofDelimiter(" ");
@@ -15,7 +15,7 @@ final class HexDiff {
      * Describes the difference between two sequences that are not equal. Lines starting with -
      * are the reference, lines starting with + are ours.
      */
-    static String describe(byte[] reference, byte[] ours) {
+    public static String describe(byte[] reference, byte[] ours) {
         int first = Arrays.mismatch(reference, ours);
         if (first < 0) {
             throw new IllegalArgumentException("the sequences are equal");
