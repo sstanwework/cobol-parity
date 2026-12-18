@@ -13,16 +13,19 @@ import cobolparity.ir.DataType;
 import cobolparity.ir.Display;
 import cobolparity.ir.FigurativeConstant;
 import cobolparity.ir.InitialValue;
+import cobolparity.ir.Move;
 import cobolparity.ir.NumericLiteral;
 import cobolparity.ir.NumericType;
 import cobolparity.ir.Operand;
 import cobolparity.ir.Program;
+import cobolparity.ir.Sender;
 import cobolparity.ir.Statement;
 import cobolparity.ir.StopRun;
 import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -123,6 +126,39 @@ class InterpreterTest {
                 item("D", new NumericType(3, 0, true), new NumericLiteral(NumericLiteral.Sign.MINUS, "12", 0)),
                 item("E", new NumericType(2, 0, false), new AlphanumericLiteral("abc")),
                 item("F", new AlphanumericType(3), new NumericLiteral(NumericLiteral.Sign.NONE, "12", 0)));
+    }
+
+    private static Move move(Sender sender, String... receivers) {
+        return new Move(sender, Stream.of(receivers).map(DataReference::new).toList(), 1);
+    }
+
+    /** Runs the moves on A, PIC X(4), and N, PIC S9(3), then displays both. */
+    private static void assertMoved(String expected, Move... moves) throws IOException {
+        List<DataItem> items = List.of(
+                item("A", new AlphanumericType(4), new AlphanumericLiteral("12A")),
+                item("N", new NumericType(3, 0, true), null));
+        List<Statement> statements = new ArrayList<>(List.of(moves));
+        statements.add(new Display(List.of(new DataReference("A"), new DataReference("N")), true, 1));
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        Interpreter.run(new Program("TEST", items, statements), out);
+        assertEquals(expected + "\n", out.toString(StandardCharsets.ISO_8859_1));
+    }
+
+    @Test
+    void everyKindOfSenderIsMoved() throws IOException {
+        assertMoved("12A +012", move(new DataReference("A"), "N"));
+        assertMoved("12A +120", move(new AlphanumericLiteral("12A"), "N"));
+        assertMoved("5   -005", move(new NumericLiteral(NumericLiteral.Sign.MINUS, "5", 0), "A", "N"));
+        assertMoved("0000+000", move(FigurativeConstant.ZERO, "A", "N"));
+        assertMoved("    +000", move(FigurativeConstant.SPACE, "A"));
+    }
+
+    @Test
+    void receiversAreStoredFromLeftToRight() throws IOException {
+        // N becomes 012 first, and A, which is also the sender, keeps its bytes.
+        assertMoved("12A +012", move(new DataReference("A"), "N", "A"));
+        // The second MOVE sees what the first one stored.
+        assertMoved("012 +012", move(new DataReference("A"), "N"), move(new DataReference("N"), "A"));
     }
 
     @Test

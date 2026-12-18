@@ -42,6 +42,9 @@ code must be byte-identical to GnuCOBOL's. Everything else is rejected at compil
 |-----------|--------|
 | `DISPLAY` of one or more data items and literals, alphanumeric or numeric | Supported |
 | `[WITH] NO ADVANCING` | Supported |
+| `MOVE` of a data item, a literal, `SPACE` or `ZERO` to one or more data items, for every pairing of categories that GnuCOBOL compiles | Supported |
+| `MOVE` of `SPACE` to a numeric item, or of a number with decimal places to an alphanumeric item | Rejected, as GnuCOBOL does |
+| `MOVE` of another figurative constant or an `ALL` literal, `MOVE CORRESPONDING`, special registers, functions | Rejected |
 | `STOP RUN`, and running past the last statement | Supported |
 | `DISPLAY` of figurative constants | Rejected |
 | Qualified names (`OF`, `IN`), subscripts, reference modification | Rejected |

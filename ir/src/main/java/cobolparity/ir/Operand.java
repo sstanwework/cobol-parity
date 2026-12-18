@@ -1,4 +1,4 @@
 package cobolparity.ir;
 
-/** An operand of a statement. */
+/** What DISPLAY can take as an operand. */
 public sealed interface Operand permits AlphanumericLiteral, NumericLiteral, DataReference {}

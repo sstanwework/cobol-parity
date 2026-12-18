@@ -103,7 +103,10 @@ class RejectionTest extends Checks:
 
   // Statements and procedure names
 
-  @Test def moveStatement(): Unit = assertRejected(program(code("    MOVE 1 TO X.")), "MOVE statement", 4)
+  // MOVE is accepted since M1, but its receiver must be defined.
+  @Test def moveStatement(): Unit = assertRejected(program(code("    MOVE 1 TO X.")), "undefined data name X", 4)
+
+  @Test def addStatement(): Unit = assertRejected(program(code("    ADD 1 TO X.")), "ADD statement", 4)
 
   @Test def copyStatement(): Unit = assertRejected(program(code("    COPY BOOK.")), "COPY statement", 4)
 

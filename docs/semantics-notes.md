@@ -58,6 +58,52 @@ become `p` to `y`. A positive item holds plain digits. (`display-sign-byte`)
 | When the last byte of a signed item is neither a digit, `p` to `y`, nor a space, it counts as `0`. | `display-bad-sign-byte` | surprising, open |
 | A negative item shows a plus only if every byte is the digit zero. Two spaces and a negative zero show as `-  0`. | `display-bad-zero` | surprising, open |
 
+### MOVE from an item
+
+| Rule | Corpus program | Note |
+|------|----------------|------|
+| Alphanumeric to alphanumeric starts at the left, fills up with spaces and cuts on the right. | `move-alphanumeric-to-alphanumeric` | |
+| Between numeric items the decimal points line up. High-order digits that do not fit are lost without a message. | `move-unsigned-to-numeric` | |
+| Decimal places that do not fit are cut off, not rounded. | `move-decimal-to-numeric` | |
+| Between signed items the sign moves along. It also stays when decimal places are cut off. | `move-signed-to-signed`, `move-signed-decimal-to-signed` | |
+| An unsigned receiver gets the digits of a negative number without the sign. | `move-signed-to-unsigned` | |
+| When only zeros of a negative number fit, the result shows a plus. | `move-negative-cut-to-zero` | |
+| Numeric to alphanumeric moves every digit of the picture, from the left. | `move-unsigned-to-alphanumeric` | |
+| A signed number moves to an alphanumeric item without its sign: `-123` arrives as `123`. | `move-signed-to-alphanumeric` | surprising |
+| Digits in an alphanumeric item move to a numeric one as a whole number. | `move-alphanumeric-to-numeric` | |
+| Text is read as a number: leading spaces, one sign in front, one decimal point, and spaces and commas in between are understood. `" -1.5"` moves as -1.5, and `"1 2"` as 12. | `move-text-that-spells-a-number` | surprising, open |
+| Text with any other character moves as zero, without a sign. | `move-text-that-is-no-number` | open |
+| Reading stops when the receiver is full. `"12A"` moves to `PIC 9(2)` as 12, and to `PIC 9(4)V99` as zero. Characters that stand between lost high-order digits are not looked at either. | `move-text-read-until-full` | surprising, open |
+| Between items with equal pictures the bytes are copied without a look at them, whatever they are. | `move-bad-digits-unsigned`, `move-bad-digits-signed` | open |
+| Between different numeric pictures a space becomes `0`, and any other byte that is not a digit moves unchanged. | `move-bad-digits-unsigned` | surprising, open |
+| A last byte of a signed sender that can be no digit moves as `0`. | `move-bad-digits-signed` | open |
+| Storing a minus sign sets the bit `0x40` in the last byte, also when it is not a digit: `-` becomes `m`, which is then shown as `0` with a plus. | `move-sign-on-bad-digit` | surprising, open |
+
+### MOVE from a literal or figurative constant
+
+| Rule | Corpus program | Note |
+|------|----------------|------|
+| A numeric literal moves like a numeric item. | `move-number-literal-to-numeric`, `move-zero-number-literal` | |
+| A whole number moves to an alphanumeric item digit by digit as written, leading zeros included, without its sign. | `move-number-literal-to-alphanumeric` | |
+| Text moves to an alphanumeric item like an item does. | `move-text-literal-to-alphanumeric` | |
+| Text moved to a numeric item **without** decimal places is not read as a number. Its characters are copied to the right end, with `0` in front: `MOVE "-12"` to `PIC S9(5)` stores `00-12`. | `move-text-literal-to-whole-number` | surprising, open |
+| Text moved to a numeric item **with** decimal places is read as a number, like the content of an item. | `move-text-literal-to-decimal` | open |
+| So the same text can give different results: `"ABC"` moved to `PIC 9(5)` stores `00ABC` from a literal and `00000` from an item. | `move-text-literal-and-item` | surprising, open |
+| A literal of nothing but spaces fills a numeric item with spaces, although `MOVE SPACE` to the same item does not compile. | `move-blank-literal` | surprising, open |
+| `SPACE` and `ZERO` fill the whole receiver. | `move-figurative` | |
+
+### MOVE in general
+
+| Rule | Corpus program | Note |
+|------|----------------|------|
+| Several receivers are stored from left to right, each from the sender itself. | `move-several-receivers` | |
+| The sender can be among the receivers, and keeps its bytes. | `move-to-itself` | |
+| What a narrow item has lost does not come back later. | `move-chain` | |
+
+GnuCOBOL does not compile `MOVE SPACE` to a numeric item, nor a number with decimal places, literal or
+item, to an alphanumeric item. `1.0` counts as having decimal places, and `PIC 9V` does not. The front
+end rejects the same pairings.
+
 ## End of the run
 
 - `STOP RUN` ends the run with exit code 0.

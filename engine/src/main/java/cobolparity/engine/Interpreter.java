@@ -3,6 +3,7 @@ package cobolparity.engine;
 import cobolparity.ir.AlphanumericLiteral;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.Display;
+import cobolparity.ir.Move;
 import cobolparity.ir.NumericLiteral;
 import cobolparity.ir.Operand;
 import cobolparity.ir.Program;
@@ -45,6 +46,7 @@ public final class Interpreter {
         for (Statement statement : program.statements()) {
             switch (statement) {
                 case Display display -> display(display);
+                case Move move -> move(move);
                 case StopRun stop -> {
                     return NORMAL_EXIT;
                 }
@@ -63,11 +65,18 @@ public final class Interpreter {
         }
     }
 
+    /** Stores into the receivers from left to right. One of them can be the sender. */
+    private void move(Move move) {
+        for (DataReference receiver : move.receivers()) {
+            storage.move(move.sender(), receiver);
+        }
+    }
+
     private Field field(Operand operand) {
         return switch (operand) {
             case AlphanumericLiteral literal -> Field.of(literal);
             case NumericLiteral literal -> Field.of(literal);
-            case DataReference reference -> storage.field(reference.name());
+            case DataReference reference -> storage.field(reference);
         };
     }
 }

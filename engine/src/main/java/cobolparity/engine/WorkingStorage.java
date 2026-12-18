@@ -3,10 +3,12 @@ package cobolparity.engine;
 import cobolparity.ir.AlphanumericLiteral;
 import cobolparity.ir.AlphanumericType;
 import cobolparity.ir.DataItem;
+import cobolparity.ir.DataReference;
 import cobolparity.ir.FigurativeConstant;
 import cobolparity.ir.InitialValue;
 import cobolparity.ir.NumericLiteral;
 import cobolparity.ir.NumericType;
+import cobolparity.ir.Sender;
 import cobolparity.runtime.Field;
 import cobolparity.runtime.Move;
 import java.util.HashMap;
@@ -33,20 +35,37 @@ final class WorkingStorage {
         }
     }
 
-    Field field(String name) {
-        Field field = fields.get(name);
+    Field field(DataReference reference) {
+        Field field = fields.get(reference.name());
         if (field == null) {
-            throw new IllegalArgumentException("no data item " + name);
+            throw new IllegalArgumentException("no data item " + reference.name());
         }
         return field;
+    }
+
+    /** {@code MOVE sender TO receiver}. */
+    void move(Sender sender, DataReference receiver) {
+        Field to = field(receiver);
+        switch (sender) {
+            case DataReference item -> Move.move(field(item), to);
+            case AlphanumericLiteral literal -> Move.moveLiteral(Field.of(literal), to);
+            case NumericLiteral literal -> Move.moveLiteral(Field.of(literal), to);
+            case FigurativeConstant constant -> fill(to, constant);
+        }
     }
 
     private static void start(Field field, InitialValue value) {
         switch (value) {
             case AlphanumericLiteral literal -> Move.placeText(Field.of(literal), field);
             case NumericLiteral literal -> Move.moveLiteral(Field.of(literal), field);
-            case FigurativeConstant.SPACE -> Move.moveSpaces(field);
-            case FigurativeConstant.ZERO -> Move.moveZeros(field);
+            case FigurativeConstant constant -> fill(field, constant);
+        }
+    }
+
+    private static void fill(Field field, FigurativeConstant constant) {
+        switch (constant) {
+            case SPACE -> Move.moveSpaces(field);
+            case ZERO -> Move.moveZeros(field);
         }
     }
 

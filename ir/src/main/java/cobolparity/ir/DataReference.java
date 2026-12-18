@@ -7,7 +7,7 @@ import java.util.Objects;
  *
  * @param name the name of a {@link DataItem} of the same program, in capitals
  */
-public record DataReference(String name) implements Operand {
+public record DataReference(String name) implements Operand, Sender {
     public DataReference {
         Objects.requireNonNull(name, "name");
     }

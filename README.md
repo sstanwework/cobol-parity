@@ -27,7 +27,7 @@ That is enough for a program like this one:
            STOP RUN.
 ```
 
-There is no `MOVE`, arithmetic, control flow or file handling yet. A program that uses anything
+There is no arithmetic, control flow or file handling yet. A program that uses anything
 outside the subset is rejected at compile time, with the construct and its line. It is never
 run approximately:
 
