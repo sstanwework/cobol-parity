@@ -1,0 +1,40 @@
+name: fuzz
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    # The Ubuntu version is part of the oracle: oracle/oracle.lock pins it.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - name: Install the pinned GnuCOBOL
+        run: |
+          version="$(sed -n 's/^gnucobol3\.package-version=//p' oracle/oracle.lock)"
+          test -n "$version"
+          sudo apt-get update
+          sudo apt-get install -y "gnucobol3=$version"
+      # Every run gets its own seeds. Running the same run again gets the same ones.
+      - name: Compare 5,000 generated programs with GnuCOBOL
+        run: |
+          start=$((GITHUB_RUN_NUMBER * 1000000))
+          echo "Start seed: $start"
+          ./gradlew :cli:run --args="fuzz --start-seed $start --count 5000"
+      - name: Keep the folder of each finding
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: findings
+          path: build/fuzz
