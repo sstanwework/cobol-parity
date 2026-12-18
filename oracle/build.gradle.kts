@@ -10,3 +10,10 @@ tasks.test {
     systemProperty("junit.jupiter.execution.parallel.config.strategy", "fixed")
     systemProperty("junit.jupiter.execution.parallel.config.fixed.parallelism", "4")
 }
+
+// Tests and the command line both read the lock file from the class path.
+tasks.processResources {
+    from("oracle.lock") {
+        into("cobolparity/oracle")
+    }
+}

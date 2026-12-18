@@ -1,0 +1,5 @@
+# The reference GnuCOBOL. Oracle tests fail when the installed values differ from these.
+# Changing a value changes what "correct" means: run the whole differential suite with it.
+ubuntu.version-id=24.04
+gnucobol3.package-version=3.1.2-5.1ubuntu1
+cobc.version-line=cobc (GnuCOBOL) 3.1.2.0
