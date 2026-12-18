@@ -1,0 +1,26 @@
+# Comparisons in this repo are byte-exact. Git must never rewrite line endings
+# on checkout, whatever core.autocrlf says on the developer's machine.
+
+# Default: normalize text to LF in the index and the working tree.
+* text=auto eol=lf
+
+# Windows batch files need CRLF to run reliably under cmd.exe.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary fixtures: never normalize, never diff as text.
+# Record files can hold packed decimal or EBCDIC, where 0x0D/0x0A are data bytes.
+*.bin    binary
+*.dat    binary
+*.ebc    binary
+*.ebcdic binary
+*.vsam   binary
+*.ksds   binary
+*.esds   binary
+*.idx    binary
+*.gz     binary
+*.zip    binary
+*.tar    binary
+*.png    binary
+*.jpg    binary
+*.pdf    binary
