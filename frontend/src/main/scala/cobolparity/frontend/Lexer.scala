@@ -95,11 +95,11 @@ private[frontend] final class Lexer(source: Array[Byte]):
         else
           pos += 1
           closed = true
-    if value.isEmpty then unsupported("zero-length alphanumeric literal", startLine)
     // A comma or semicolon here is a separator; the next token names it.
     if pos < text.length && !" .,;".contains(text.charAt(pos)) then
       unsupported("alphanumeric literal not followed by a space or period", lineIndex + 1)
-    Token.Literal(value.toString, startLine)
+    // GnuCOBOL reads a literal with nothing between its delimiters as one space.
+    Token.Literal(if value.isEmpty then " " else value.toString, startLine)
 
   /** Moves from a line that ends inside a literal to the continuation line that carries it on. */
   private def continueLiteral(quote: Char, startLine: Int): Unit =

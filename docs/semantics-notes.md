@@ -37,3 +37,6 @@ The reference is GnuCOBOL 3.1.2 with the flags in
   (`continued-short-line`)
 - Text from column 73 is ignored, also when it would close a literal. `cobc` warns when a line is
   longer than 512 bytes and still reads columns 8-72 correctly. (`past-column-72`, `long-lines`)
+- An empty literal is not empty: `DISPLAY ""` displays one space. `cobc` says so in a warning
+  ("alphanumeric literal has zero length; a SPACE will be assumed"). Each empty literal in a list
+  of operands adds its own space. (`empty-literal`)

@@ -35,7 +35,7 @@ code must be byte-identical to GnuCOBOL's. Everything else is rejected at compil
 | Comment lines (`*` and `/` in column 7), blank lines | Supported |
 | Literals in quotation marks or apostrophes, with doubled delimiters | Supported |
 | Literals continued with `-` in column 7 | Supported when the continuation starts in area B |
-| Empty literals (`""`) | Rejected |
+| Empty literals (`""`), read as one space | Supported |
 | Printable ASCII source with LF line endings | Supported |
 | Tabs, CR, control characters, bytes above `0x7E` | Rejected |
 | Debugging lines, `*>` comments, compiler directives, `COPY`, `REPLACE` | Rejected |

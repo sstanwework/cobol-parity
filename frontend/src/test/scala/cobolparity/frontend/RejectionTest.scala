@@ -172,8 +172,9 @@ class RejectionTest:
   @Test def nationalLiteral(): Unit =
     assertRejected(program(code("    DISPLAY N'A'.")), "national literal (N\"...\")", 4)
 
+  // GnuCOBOL reads it as one space: corpus/m0/accepted/empty-literal.cbl.
   @Test def zeroLengthLiteral(): Unit =
-    assertRejected(program(code("    DISPLAY \"\".")), "zero-length alphanumeric literal", 4)
+    assertAccepted(program(code("    DISPLAY \"\".")), display(4, true, " "))
 
   @Test def unterminatedLiteral(): Unit =
     assertRejected(program(code("    DISPLAY \"ABC.")), "unterminated alphanumeric literal", 4)
