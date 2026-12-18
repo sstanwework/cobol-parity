@@ -49,8 +49,29 @@ Each flag was checked against `cobc --help` of the pinned version:
 | `-fixed`       | use fixed source format (default)               | The subset is fixed-format. Named for the same reason |
 | `-o <file>`    | place the output into \<file\>                  | Gives the executable a known name |
 
-`-debug` (run-time error checking) is left out. It has nothing to check until the subset has
-data items; decide then whether the reference should run with it.
+### Run-time checks stay off
+
+`-debug` is left out of the flags. It makes the compiled program check its data while it runs.
+
+Probes of the M1 subset with and without it found one difference. A `MOVE` from a numeric item whose
+bytes are not a number stops the program with exit code 1, and GnuCOBOL writes the reason to standard
+error:
+
+```
+libcob: prog.cbl:10: error: 'S' (Type: NUMERIC DISPLAY) not numeric: '1 2'
+```
+
+Without `-debug` the same `MOVE` goes through, and gives the same bytes every time. `DISPLAY` of such
+an item and `MOVE` from alphanumeric to numeric are the same in both builds.
+
+The reference runs without the checks because:
+
+- `cobc` does not check unless asked to, so this is how a program behaves in a plain build.
+- A stopped program has no further output to compare. Without the checks, the handling of bad data is
+  itself compared, byte for byte.
+
+Look at this again when the subset gets table subscripts and reference modification. Without checks
+those can read outside an item, and the result then depends on what lies next to it in memory.
 
 ### How files and environment are handled
 
