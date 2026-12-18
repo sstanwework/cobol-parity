@@ -1,6 +1,7 @@
 package cobolparity.engine;
 
 import cobolparity.ir.AlphanumericLiteral;
+import cobolparity.ir.DataReference;
 import cobolparity.ir.Display;
 import cobolparity.ir.NumericLiteral;
 import cobolparity.ir.Operand;
@@ -17,9 +18,13 @@ public final class Interpreter {
     /** The exit code of a run that ends normally, with or without STOP RUN. */
     private static final int NORMAL_EXIT = 0;
 
+    private final Program program;
+    private final WorkingStorage storage;
     private final OutputStream stdout;
 
-    private Interpreter(OutputStream stdout) {
+    private Interpreter(Program program, OutputStream stdout) {
+        this.program = program;
+        this.storage = new WorkingStorage(program.workingStorage());
         this.stdout = stdout;
     }
 
@@ -31,12 +36,12 @@ public final class Interpreter {
      * @throws IOException if {@code stdout} cannot be written
      */
     public static int run(Program program, OutputStream stdout) throws IOException {
-        int exitCode = new Interpreter(stdout).execute(program);
+        int exitCode = new Interpreter(program, stdout).execute();
         stdout.flush();
         return exitCode;
     }
 
-    private int execute(Program program) throws IOException {
+    private int execute() throws IOException {
         for (Statement statement : program.statements()) {
             switch (statement) {
                 case Display display -> display(display);
@@ -58,10 +63,11 @@ public final class Interpreter {
         }
     }
 
-    private static Field field(Operand operand) {
+    private Field field(Operand operand) {
         return switch (operand) {
             case AlphanumericLiteral literal -> Field.of(literal);
             case NumericLiteral literal -> Field.of(literal);
+            case DataReference reference -> storage.field(reference.name());
         };
     }
 }

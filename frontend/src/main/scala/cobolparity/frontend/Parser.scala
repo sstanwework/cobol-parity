@@ -1,6 +1,6 @@
 package cobolparity.frontend
 
-import cobolparity.ir.{AlphanumericLiteral, Display, Operand, Program, Statement, StopRun}
+import cobolparity.ir.{AlphanumericLiteral, DataItem, DataReference, Display, Operand, Program, Statement, StopRun}
 import cobolparity.frontend.Token.describe
 
 import scala.collection.mutable.ArrayBuffer
@@ -12,49 +12,34 @@ import scala.jdk.CollectionConverters.*
  * {{{
  * IDENTIFICATION DIVISION.
  * PROGRAM-ID. program-name.
+ * [DATA DIVISION ...]
  * PROCEDURE DIVISION.
  * sentence...
  *
  * sentence  = statement... .
- * statement = DISPLAY literal... [[WITH] NO ADVANCING]
+ * statement = DISPLAY operand... [[WITH] NO ADVANCING]
  *           | STOP RUN
+ * operand   = literal | data-name
  * }}}
+ *
+ * [[DataDivision]] reads the DATA DIVISION.
  *
  * Anything else is rejected with an [[UnsupportedFeature]] that names the construct.
  */
 private[frontend] final class Parser(lexer: Lexer):
-  private var token: Token = lexer.next()
-  private var lookahead: Option[Token] = None
-  /** Line of the most recently consumed token. */
-  private var previousLine = token.line
+  private val tokens = Tokens(lexer)
+  import tokens.*
+
+  /** The WORKING-STORAGE items by name, in capitals. */
+  private var dataItems: Map[String, DataItem] = Map.empty
 
   def parseProgram(): Program =
     identificationDivision()
     val programId = programIdParagraph()
+    val workingStorage = if isWord("DATA") then DataDivision(tokens).parse() else Nil
+    dataItems = workingStorage.map(item => item.name -> item).toMap
     procedureDivisionHeader()
-    Program(programId, procedureBody().asJava)
-
-  private def advance(): Unit =
-    previousLine = token.line
-    token = lookahead match
-      case Some(t) =>
-        lookahead = None
-        t
-      case None => lexer.next()
-
-  private def peek(): Token =
-    lookahead.getOrElse:
-      val t = lexer.next()
-      lookahead = Some(t)
-      t
-
-  private def isWord(upper: String): Boolean = token match
-    case w: Token.Word => w.upper == upper
-    case _             => false
-
-  private def expectPeriod(construct: => String): Unit = token match
-    case _: Token.Period => advance()
-    case t               => unsupported(construct, t.line)
+    Program(programId, workingStorage.asJava, procedureBody().asJava)
 
   private def identificationDivision(): Unit =
     token match
@@ -129,7 +114,7 @@ private[frontend] final class Parser(lexer: Lexer):
           statements += stopRun()
           sentenceOpen = true
         case w: Token.Word => unsupported(statementPosition(w, sentenceOpen), w.line)
-        case t: (Token.Literal | Token.Number) =>
+        case t: (Token.Literal | Token.Number | Token.Picture) =>
           unsupported(s"${describe(t)} where a statement is expected", t.line)
     if statements.isEmpty then unsupported("PROCEDURE DIVISION with no statements", token.line)
     if sentenceOpen then unsupported("last sentence without a closing period", previousLine)
@@ -162,6 +147,7 @@ private[frontend] final class Parser(lexer: Lexer):
         case n: Token.Number =>
           operands += n.value
           advance()
+        case w: Token.Word if !DataNames.isReserved(w.upper) => operands += dataReference(w)
         case _ => more = false
     if operands.isEmpty then unsupported(displayOperand(token), token.line)
     var advancing = true
@@ -176,14 +162,20 @@ private[frontend] final class Parser(lexer: Lexer):
     rejectDisplayClause()
     Display(operands.asJava, advancing, line)
 
+  /** Reads a data name that a statement uses. It must be defined, and stand alone. */
+  private def dataReference(w: Token.Word): DataReference =
+    if !dataItems.contains(w.upper) then unsupported(s"undefined data name ${w.text}", w.line)
+    advance()
+    if isWord("OF") || isWord("IN") then unsupported(s"qualified data name (${describe(token)})", token.line)
+    DataReference(w.upper)
+
   /** Names what stands where DISPLAY's first operand should be. */
   private def displayOperand(t: Token): String = t match
     case w: Token.Word if w.upper == "ALL" => "ALL literal in DISPLAY"
     case w: Token.Word if Vocabulary.figurativeConstants(w.upper) =>
       s"figurative constant ${w.upper} in DISPLAY"
-    case w: Token.Word if Vocabulary.verbs(w.upper) => "DISPLAY without operands"
-    case w: Token.Word                              => s"DISPLAY of identifier ${w.text}"
-    case _                                          => "DISPLAY without operands"
+    case w: Token.Word if !Vocabulary.verbs(w.upper) => s"${w.upper} in DISPLAY"
+    case _                                           => "DISPLAY without operands"
 
   /** After DISPLAY's operands, only a new statement or a period may follow. */
   private def rejectDisplayClause(): Unit = token match
@@ -193,7 +185,7 @@ private[frontend] final class Parser(lexer: Lexer):
     case w: Token.Word if Vocabulary.figurativeConstants(w.upper) =>
       unsupported(s"figurative constant ${w.upper} in DISPLAY", w.line)
     case w: Token.Word if !Vocabulary.verbs(w.upper) && !w.upper.startsWith("END") =>
-      unsupported(s"DISPLAY of identifier ${w.text}", w.line)
+      unsupported(s"${w.upper} in DISPLAY", w.line)
     case _ => ()
 
   private def stopRun(): StopRun =

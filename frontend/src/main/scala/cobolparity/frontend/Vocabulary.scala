@@ -1,5 +1,7 @@
 package cobolparity.frontend
 
+import cobolparity.ir.FigurativeConstant
+
 /**
  * Words the parser recognises in order to name what it rejects. These lists only shape
  * diagnostics: every word outside the subset is rejected whether it is listed or not. The exception is
@@ -15,6 +17,12 @@ private[frontend] object Vocabulary:
     "SPACE", "SPACES", "ZERO", "ZEROS", "ZEROES", "QUOTE", "QUOTES",
     "HIGH-VALUE", "HIGH-VALUES", "LOW-VALUE", "LOW-VALUES", "NULL", "NULLS", "ALL",
   )
+
+  /** The figurative constant a word stands for, if the subset has it. */
+  def supportedFigurative(upper: String): Option[FigurativeConstant] = upper match
+    case "SPACE" | "SPACES"           => Some(FigurativeConstant.SPACE)
+    case "ZERO" | "ZEROS" | "ZEROES"  => Some(FigurativeConstant.ZERO)
+    case _                            => None
 
   val verbs: Set[String] = Set(
     "ACCEPT", "ADD", "ALLOCATE", "ALTER", "CALL", "CANCEL", "CLOSE", "COMMIT", "COMPUTE",

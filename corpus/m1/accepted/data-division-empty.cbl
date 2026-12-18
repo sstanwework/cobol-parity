@@ -1,0 +1,7 @@
+      * A DATA DIVISION with no section in it.
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. M1-EMPTY-DATA-DIVISION.
+       DATA DIVISION.
+       PROCEDURE DIVISION.
+           DISPLAY "NO SECTION".
+           STOP RUN.

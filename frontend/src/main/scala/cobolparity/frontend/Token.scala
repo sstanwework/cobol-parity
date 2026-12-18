@@ -19,6 +19,10 @@ private[frontend] object Token:
   /** A numeric literal. An unsigned one without a decimal point can also be a level number. */
   final case class Number(value: NumericLiteral, line: Int) extends Token
 
+  /** The picture string after PIC or PICTURE. It keeps no period, comma or semicolon that ends it. */
+  final case class Picture(text: String, line: Int) extends Token:
+    val upper: String = text.toUpperCase(Locale.ROOT)
+
   /** A separator period. */
   final case class Period(line: Int) extends Token
 
@@ -30,5 +34,6 @@ private[frontend] object Token:
     case w: Word    => w.upper
     case _: Literal => "alphanumeric literal"
     case _: Number  => "numeric literal"
+    case _: Picture => "picture string"
     case _: Period  => "period"
     case _: End     => "end of source"

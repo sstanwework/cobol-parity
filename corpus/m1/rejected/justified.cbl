@@ -1,0 +1,9 @@
+      * JUSTIFIED is outside the subset.
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. M1-JUSTIFIED.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01  A PIC X(5) JUSTIFIED RIGHT VALUE "AB".
+       PROCEDURE DIVISION.
+           DISPLAY A.
+           STOP RUN.

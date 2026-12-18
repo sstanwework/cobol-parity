@@ -43,9 +43,9 @@ class MainTest {
     @ParameterizedTest
     @ValueSource(strings = {"run", "diff"})
     void anUnsupportedProgramIsNamedWithItsLine(String command) {
-        String file = corpus("m0/rejected/data-division.cbl");
+        String file = corpus("m0/rejected/display-upon.cbl");
         assertEquals(2, execute(command, file));
-        assertEquals(file + ": line 4: unsupported: DATA DIVISION" + System.lineSeparator(), errors());
+        assertEquals(file + ": line 6: unsupported: DISPLAY UPON" + System.lineSeparator(), errors());
         assertEquals(0, stdout.size());
     }
 

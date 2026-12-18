@@ -12,17 +12,39 @@ code must be byte-identical to GnuCOBOL's. Everything else is rejected at compil
 | Program names longer than 31 characters, or that clash with a name in C (`main`, `FILE`) | Rejected, as GnuCOBOL does |
 | Program names such as `DISPLAY`, `SPACE` or `SECTION`, which the front end treats as reserved | Rejected, also where GnuCOBOL allows them |
 | `PROCEDURE DIVISION.` with statements in sentences | Supported |
-| `ENVIRONMENT DIVISION`, `DATA DIVISION` | Rejected |
+| `DATA DIVISION` with a `WORKING-STORAGE SECTION`; either can be empty or left out | Supported |
+| `ENVIRONMENT DIVISION`, and every other section of the `DATA DIVISION` | Rejected |
 | Sections, paragraphs, `END PROGRAM`, several programs in one file | Rejected |
+
+## Data items
+
+| Construct | Status |
+|-----------|--------|
+| Elementary items at level 01 (or `1`) and 77 | Supported |
+| Group items, levels 02-49, 66, 78 and 88 | Rejected |
+| `FILLER` and items without a name | Rejected |
+| Data names of up to 63 characters that GnuCOBOL does not reserve | Supported |
+| Two items with the same name, which GnuCOBOL allows as long as the name is not used | Rejected |
+| `PIC X`, `9`, `S9` with an optional `V`, symbol by symbol (`999`) or with counts (`9(3)`) | Supported |
+| Numeric items of more than 38 digits | Rejected, as GnuCOBOL does |
+| Alphabetic (`A`), scaled (`P`), edited and national pictures, and pictures that mix `X` and `9` | Rejected |
+| `USAGE DISPLAY`, written out or not | Supported |
+| Every other usage | Rejected |
+| `VALUE` with an alphanumeric or numeric literal, `SPACE` or `ZERO`, for items of either category | Supported |
+| `VALUE` pairings GnuCOBOL does not compile: `SPACE` for a numeric item, a sign for an unsigned item, a decimal point for an alphanumeric item | Rejected, as GnuCOBOL does |
+| `VALUE` with another figurative constant or an `ALL` literal; `VALUES` | Rejected |
+| `OCCURS`, `REDEFINES`, `SIGN`, `JUSTIFIED`, `SYNCHRONIZED`, `BLANK WHEN ZERO`, `GLOBAL`, `EXTERNAL` | Rejected |
+| A `WORKING-STORAGE SECTION` of more than 16 MiB, which GnuCOBOL allows | Rejected |
 
 ## Statements
 
 | Construct | Status |
 |-----------|--------|
-| `DISPLAY` of one or more alphanumeric or numeric literals | Supported |
+| `DISPLAY` of one or more data items and literals, alphanumeric or numeric | Supported |
 | `[WITH] NO ADVANCING` | Supported |
 | `STOP RUN`, and running past the last statement | Supported |
-| `DISPLAY` of identifiers or figurative constants | Rejected |
+| `DISPLAY` of figurative constants | Rejected |
+| Qualified names (`OF`, `IN`), subscripts, reference modification | Rejected |
 | `DISPLAY ... UPON`, `ON EXCEPTION`, `END-DISPLAY`, screen clauses | Rejected |
 | `STOP RUN` with a return value, `STOP` with a literal | Rejected |
 | Every other statement | Rejected |
@@ -41,6 +63,7 @@ code must be byte-identical to GnuCOBOL's. Everything else is rejected at compil
 | Numeric literals such as `42`, `-5`, `+1.50` and `.5`, up to 38 digits | Supported |
 | Numeric literals with more digits, with an exponent (`1.5E3`), or with no space before or after them | Rejected, although GnuCOBOL allows some |
 | Printable ASCII source with LF line endings | Supported |
+| Commas and semicolons between operands or clauses | Rejected |
 | Tabs, CR, control characters, bytes above `0x7E` | Rejected |
 | Debugging lines, `*>` comments, compiler directives, `COPY`, `REPLACE` | Rejected |
 | Hexadecimal, national, boolean and null-terminated literals | Rejected |

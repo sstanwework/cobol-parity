@@ -2,11 +2,19 @@ package cobolparity.engine;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import cobolparity.ir.AlphanumericLiteral;
+import cobolparity.ir.AlphanumericType;
+import cobolparity.ir.DataItem;
+import cobolparity.ir.DataReference;
+import cobolparity.ir.DataType;
 import cobolparity.ir.Display;
+import cobolparity.ir.FigurativeConstant;
+import cobolparity.ir.InitialValue;
 import cobolparity.ir.NumericLiteral;
+import cobolparity.ir.NumericType;
 import cobolparity.ir.Operand;
 import cobolparity.ir.Program;
 import cobolparity.ir.Statement;
@@ -16,6 +24,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
@@ -82,6 +91,46 @@ class InterpreterTest {
     void aNumericLiteralIsWrittenWithItsSignAndPoint() throws IOException {
         Operand number = new NumericLiteral(NumericLiteral.Sign.MINUS, "0150", 2);
         assertOutput("A-01.50\n", new Display(List.of(new AlphanumericLiteral("A"), number), true, 1));
+    }
+
+    private static void assertItems(String expected, DataItem... items) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        List<Operand> all = Stream.of(items).<Operand>map(item -> new DataReference(item.name())).toList();
+        Interpreter.run(new Program("TEST", List.of(items), List.of(new Display(all, true, 1))), out);
+        assertEquals(expected + "\n", out.toString(StandardCharsets.ISO_8859_1));
+    }
+
+    private static DataItem item(String name, DataType type, InitialValue value) {
+        return new DataItem(name, type, Optional.ofNullable(value), 1);
+    }
+
+    @Test
+    void itemsWithoutValueStartAsSpacesOrZero() throws IOException {
+        assertItems(
+                "  000+0.0",
+                item("A", new AlphanumericType(2), null),
+                item("B", new NumericType(3, 0, false), null),
+                item("C", new NumericType(2, 1, true), null));
+    }
+
+    @Test
+    void eachItemStartsWithItsValue() throws IOException {
+        assertItems(
+                "AB 00   -012ab12 ",
+                item("A", new AlphanumericType(3), new AlphanumericLiteral("AB")),
+                item("B", new AlphanumericType(2), FigurativeConstant.ZERO),
+                item("C", new AlphanumericType(3), FigurativeConstant.SPACE),
+                item("D", new NumericType(3, 0, true), new NumericLiteral(NumericLiteral.Sign.MINUS, "12", 0)),
+                item("E", new NumericType(2, 0, false), new AlphanumericLiteral("abc")),
+                item("F", new AlphanumericType(3), new NumericLiteral(NumericLiteral.Sign.NONE, "12", 0)));
+    }
+
+    @Test
+    void aReferenceToAnItemThatDoesNotExistIsAnError() {
+        Display display = new Display(List.of(new DataReference("NOWHERE")), true, 1);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> Interpreter.run(new Program("TEST", List.of(display)), new ByteArrayOutputStream()));
     }
 
     @Test

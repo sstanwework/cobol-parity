@@ -32,6 +32,10 @@ private[frontend] final class Lexer(source: Array[Byte]):
   private var text = ""
   /** Index in `text` of the next character to read. */
   private var pos = 0
+  /** True after PIC or PICTURE, and still after an IS that follows it: a picture string comes next. */
+  private var pictureExpected = false
+  /** True once that IS has been read. */
+  private var isAfterIs = false
 
   def next(): Token =
     skipSpaces()
@@ -39,6 +43,7 @@ private[frontend] final class Lexer(source: Array[Byte]):
       if !advanceToCodeLine() then return Token.End(lines.length.max(1))
       skipSpaces()
     val line = lineIndex + 1
+    if pictureExpected then return picture(line)
     val c = text.charAt(pos)
     if c == '"' || c == '\'' then literal(c, line)
     else if startsNumber then number(line)
@@ -171,7 +176,29 @@ private[frontend] final class Lexer(source: Array[Byte]):
     if pos < text.length && (text.charAt(pos) == '"' || text.charAt(pos) == '\'') then
       unsupported(prefixedLiteral(w), line)
     if w.endsWith("-") then unsupported(s"word ending in a hyphen ($w)", line)
-    Token.Word(w, line)
+    val token = Token.Word(w, line)
+    pictureExpected = token.upper == "PIC" || token.upper == "PICTURE"
+    token
+
+  /**
+   * Reads a picture string: everything up to the next space, without a period, comma or semicolon at its
+   * end. Its characters mean something else here than in the rest of the source.
+   */
+  private def picture(line: Int): Token =
+    val space = text.indexOf(' ', pos)
+    val end = if space < 0 then text.length else space
+    val run = text.substring(pos, end)
+    val first = !isAfterIs
+    if first && run.equalsIgnoreCase("IS") then
+      isAfterIs = true
+      pos = end
+      Token.Word(run, line)
+    else
+      pictureExpected = false
+      isAfterIs = false
+      val string = if ".,;".contains(run.last) then run.init else run
+      pos += string.length
+      if string.isEmpty then next() else Token.Picture(string, line)
 
   private def symbol(c: Char, line: Int): Nothing =
     val following = charAt(pos + 1)

@@ -28,6 +28,14 @@ object Src:
   /** A complete program: the header, then `body` lines. Body lines start at source line 4. */
   def program(body: String*): Array[Byte] = apply((header() ++ body)*)
 
+  /**
+   * A program with `data` in its WORKING-STORAGE SECTION, starting at source line 5, then `body` in its
+   * PROCEDURE DIVISION.
+   */
+  def withData(data: String*)(body: String*): Array[Byte] =
+    val front = Seq("IDENTIFICATION DIVISION.", "PROGRAM-ID. M1-TEST.", "DATA DIVISION.", "WORKING-STORAGE SECTION.")
+    apply((front ++ data ++ Seq("PROCEDURE DIVISION.") ++ body).map(code)*)
+
 /** Builds expected IR. */
 object Ir:
   def display(line: Int, advancing: Boolean, values: String*): Display =

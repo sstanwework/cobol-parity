@@ -11,12 +11,31 @@ import scala.jdk.CollectionConverters.*
 class RejectedCorpusTest:
 
   private val expected: Map[String, UnsupportedFeature] = Map(
-    "m0/rejected/data-division.cbl" -> UnsupportedFeature("DATA DIVISION", 4),
     "m0/rejected/debugging-line.cbl" -> UnsupportedFeature("debugging line (D in column 7)", 6),
     "m0/rejected/display-figurative-constant.cbl" -> UnsupportedFeature("figurative constant SPACE in DISPLAY", 6),
     "m0/rejected/display-upon.cbl" -> UnsupportedFeature("DISPLAY UPON", 6),
     "m0/rejected/hexadecimal-literal.cbl" -> UnsupportedFeature("hexadecimal literal (X\"...\")", 5),
     "m0/rejected/paragraph.cbl" -> UnsupportedFeature("paragraph MAIN-PARAGRAPH", 5),
+    "m1/rejected/alphabetic-picture.cbl" -> UnsupportedFeature("alphabetic picture A(3)", 6),
+    "m1/rejected/condition-name.cbl" -> UnsupportedFeature("level 88 (condition name)", 7),
+    "m1/rejected/duplicate-name.cbl" -> UnsupportedFeature("second item named B", 8),
+    "m1/rejected/edited-picture.cbl" -> UnsupportedFeature("edited picture Z(3)9.99", 6),
+    "m1/rejected/filler.cbl" -> UnsupportedFeature("FILLER item", 6),
+    "m1/rejected/group-item.cbl" -> UnsupportedFeature("item A without a PICTURE clause (group item)", 6),
+    "m1/rejected/justified.cbl" -> UnsupportedFeature("JUSTIFIED clause", 6),
+    "m1/rejected/local-storage.cbl" -> UnsupportedFeature("LOCAL-STORAGE SECTION", 7),
+    "m1/rejected/mixed-picture.cbl" -> UnsupportedFeature("picture X(3)9, which mixes X and 9", 6),
+    "m1/rejected/occurs.cbl" -> UnsupportedFeature("OCCURS clause", 7),
+    "m1/rejected/redefines.cbl" -> UnsupportedFeature("REDEFINES clause", 7),
+    "m1/rejected/reference-modification.cbl" -> UnsupportedFeature("parenthesis", 8),
+    "m1/rejected/scaled-picture.cbl" -> UnsupportedFeature("scaled picture 9(3)PP (symbol P)", 6),
+    "m1/rejected/separator-comma.cbl" -> UnsupportedFeature("separator comma", 6),
+    "m1/rejected/sign-clause.cbl" -> UnsupportedFeature("SIGN clause", 6),
+    "m1/rejected/unnamed-item.cbl" -> UnsupportedFeature("item without a name", 6),
+    "m1/rejected/usage-comp.cbl" -> UnsupportedFeature("USAGE COMP", 6),
+    "m1/rejected/usage-without-the-word.cbl" -> UnsupportedFeature("USAGE PACKED-DECIMAL", 6),
+    "m1/rejected/value-all.cbl" -> UnsupportedFeature("ALL literal in VALUE", 6),
+    "m1/rejected/value-quote.cbl" -> UnsupportedFeature("figurative constant QUOTE in VALUE", 6),
   )
 
   @Test def everyRejectedProgramHasAnExpectation(): Unit =

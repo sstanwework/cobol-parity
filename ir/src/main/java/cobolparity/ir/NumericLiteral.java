@@ -10,7 +10,7 @@ import java.util.Objects;
  * @param digits every digit in source order, without sign and decimal point, at least one
  * @param scale how many of the digits stand after the decimal point
  */
-public record NumericLiteral(Sign sign, String digits, int scale) implements Operand {
+public record NumericLiteral(Sign sign, String digits, int scale) implements Operand, InitialValue {
     /** {@code 5} and {@code +5} are displayed differently, so a missing sign is not a plus. */
     public enum Sign {
         NONE,

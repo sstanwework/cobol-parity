@@ -1,0 +1,21 @@
+      * The longest numeric items, 38 digits, and a long text item.
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. M1-PICTURE-LIMITS.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01  N1 PIC 9(38)
+           VALUE 12345678901234567890123456789012345678.
+       01  N2 PIC S9(38) VALUE -1.
+       01  N3 PIC S9(19)V9(19)
+           VALUE -1234567890123456789.0123456789012345678.
+       01  N4 PIC V9(38) VALUE .5.
+       01  X1 PIC X(10000) VALUE "LONG".
+       01  N5 PIC 99999999999999999999999999999999999999.
+       PROCEDURE DIVISION.
+           DISPLAY N1.
+           DISPLAY N2.
+           DISPLAY N3.
+           DISPLAY N4.
+           DISPLAY X1 "|".
+           DISPLAY N5.
+           STOP RUN.

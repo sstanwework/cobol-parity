@@ -23,8 +23,8 @@ Gradle multi-module build. A module depends only on modules above it in this tab
 
 | Module     | Language          | Responsibility | State |
 |------------|-------------------|----------------|-------|
-| `ir`       | Java              | Typed intermediate representation: sealed interfaces and records. No logic. | M0 subset |
-| `frontend` | Scala 3           | Fixed-format lexer, COPY/REPLACE preprocessing, parser, PIC typing. Emits `ir`. | M0 subset |
+| `ir`       | Java              | Typed intermediate representation: sealed interfaces and records. No logic. | M1 subset |
+| `frontend` | Scala 3           | Fixed-format lexer, COPY/REPLACE preprocessing, parser, PIC typing. Emits `ir`. | M1 subset |
 | `runtime`  | Java              | Storage and data representation: decimals, overlays, collation, MOVE and arithmetic rules. | fields over bytes, `MOVE`, what `DISPLAY` shows |
 | `engine`   | Java              | Interprets `ir` over `runtime`: control flow, file I/O, SORT. | M0 subset |
 | `oracle`   | Java              | GnuCOBOL harness, program and data generators, byte differ, seed shrinker. | harness, byte differ |

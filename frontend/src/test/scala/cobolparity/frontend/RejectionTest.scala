@@ -1,26 +1,14 @@
 package cobolparity.frontend
 
-import cobolparity.frontend.Ir.{display, displayNumber}
+import cobolparity.frontend.Ir.{display, displayNumber, stopRun}
 import cobolparity.frontend.Src.*
-import cobolparity.ir.Statement
-import org.junit.jupiter.api.Assertions.{assertEquals, assertThrows}
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 import java.nio.charset.StandardCharsets.ISO_8859_1
 
 /** Every construct outside the subset is rejected, naming the construct and its line. */
-class RejectionTest:
-
-  private def assertRejected(source: Array[Byte], construct: String, line: Int): Unit =
-    val e = assertThrows(
-      classOf[UnsupportedFeatureException],
-      () => { Frontend.compile(source); () },
-    )
-    assertEquals(UnsupportedFeature(construct, line), e.diagnostic)
-
-  /** For a construct that was rejected until a probe showed what GnuCOBOL makes of it. */
-  private def assertAccepted(source: Array[Byte], statements: Statement*): Unit =
-    assertEquals(Ir.statements(statements*), Frontend.compile(source).statements)
+class RejectionTest extends Checks:
 
   private def withDivision(division: String): Array[Byte] =
     Src(
@@ -36,7 +24,8 @@ class RejectionTest:
 
   // Divisions and paragraphs
 
-  @Test def dataDivision(): Unit = assertRejected(withDivision("DATA DIVISION."), "DATA DIVISION", 3)
+  // Accepted since M1: corpus/m1/accepted/data-division-empty.cbl.
+  @Test def dataDivision(): Unit = assertAccepted(withDivision("DATA DIVISION."), stopRun(5))
 
   @Test def environmentDivision(): Unit =
     assertRejected(withDivision("ENVIRONMENT DIVISION."), "ENVIRONMENT DIVISION", 3)
@@ -175,11 +164,12 @@ class RejectionTest:
 
   @Test def allLiteral(): Unit = assertRejected(program(code("    DISPLAY ALL \"X\".")), "ALL literal in DISPLAY", 4)
 
+  // A data name is an operand since M1, but it must be defined.
   @Test def identifierOperand(): Unit =
-    assertRejected(program(code("    DISPLAY WS-NAME.")), "DISPLAY of identifier WS-NAME", 4)
+    assertRejected(program(code("    DISPLAY WS-NAME.")), "undefined data name WS-NAME", 4)
 
   @Test def identifierAfterLiteral(): Unit =
-    assertRejected(program(code("    DISPLAY \"A\" WS-NAME.")), "DISPLAY of identifier WS-NAME", 4)
+    assertRejected(program(code("    DISPLAY \"A\" WS-NAME.")), "undefined data name WS-NAME", 4)
 
   @Test def displayUpon(): Unit =
     assertRejected(program(code("    DISPLAY \"A\" UPON SYSERR.")), "DISPLAY UPON", 4)
@@ -350,12 +340,18 @@ class RejectionTest:
 
   // Order
 
-  @Test def firstConstructInSourceOrderIsReported(): Unit =
-    val src = Src(
+  private def twoConstructs(division: String): Array[Byte] =
+    Src(
       code("IDENTIFICATION DIVISION."),
       code("PROGRAM-ID. M0-TEST."),
-      code("DATA DIVISION."),
+      code(division),
       code("PROCEDURE DIVISION."),
       code("\tDISPLAY \"A\"."),
     )
-    assertRejected(src, "DATA DIVISION", 3)
+
+  // The DATA DIVISION is accepted since M1, so the tab character comes first.
+  @Test def firstConstructInSourceOrderIsReported(): Unit =
+    assertRejected(twoConstructs("DATA DIVISION."), "tab character", 5)
+
+  @Test def firstOfTwoConstructsIsReported(): Unit =
+    assertRejected(twoConstructs("ENVIRONMENT DIVISION."), "ENVIRONMENT DIVISION", 3)
