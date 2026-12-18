@@ -55,7 +55,7 @@ The reference is GnuCOBOL 3.1.2 with the flags in
 
 - The program name becomes the name of a C function, so some names do not compile although COBOL
   has nothing against them: `main`, `printf`, `int`, `class`, and in capitals `FILE` and `EOF`. Case
-  matters: `MAIN` and `Printf` are fine. A name with a hyphen is always safe.
+  matters: `MAIN` and `Printf` are fine. None of the clashes with C has a hyphen.
 - A name longer than 31 characters does not compile.
 - Most reserved words compile as a program name, even `IS` and `DATE`. These do not, in any
   spelling: `END-OF-PAGE`, `EOP`, `FUNCTION`, `INVALID`, `NULL`, `OVERFLOW`, `PIC`, `PICTURE`,
