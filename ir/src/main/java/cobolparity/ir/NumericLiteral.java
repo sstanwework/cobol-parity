@@ -1,0 +1,27 @@
+package cobolparity.ir;
+
+import java.util.Objects;
+
+/**
+ * A numeric literal, kept digit by digit as it is written: {@code -01.50} has the sign
+ * {@link Sign#MINUS}, the digits {@code 0150} and the scale 2.
+ *
+ * @param sign the sign as written
+ * @param digits every digit in source order, without sign and decimal point, at least one
+ * @param scale how many of the digits stand after the decimal point
+ */
+public record NumericLiteral(Sign sign, String digits, int scale) {
+    /** {@code 5} and {@code +5} are displayed differently, so a missing sign is not a plus. */
+    public enum Sign {
+        NONE,
+        PLUS,
+        MINUS
+    }
+
+    public NumericLiteral {
+        Objects.requireNonNull(sign, "sign");
+        if (!digits.matches("[0-9]+") || scale < 0 || scale > digits.length()) {
+            throw new IllegalArgumentException("digits " + digits + ", scale " + scale);
+        }
+    }
+}
