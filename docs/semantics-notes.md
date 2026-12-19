@@ -288,4 +288,5 @@ Standard COBOL leaves all of these open. GnuCOBOL reads numbers in three ways.
   `libcob`, the keywords of C and C++, and every lower-case word inside the `cobc` executable. Names
   that compiled also ran correctly. A new construct can bring in other C headers, so repeat this
   when the subset grows. For data items and `MOVE` the generated code brought in eight new names,
-  and none of them clashes.
+  and none of them clashes. Arithmetic brings in the header of the number library GMP. Of the 535
+  names that are new with it, only keywords of C fail, and the list already had those.
