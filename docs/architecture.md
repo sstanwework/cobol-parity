@@ -23,10 +23,10 @@ Gradle multi-module build. A module depends only on modules above it in this tab
 
 | Module     | Language          | Responsibility | State |
 |------------|-------------------|----------------|-------|
-| `ir`       | Java              | Typed intermediate representation: sealed interfaces and records. No logic. | M1 subset |
-| `frontend` | Scala 3           | Fixed-format lexer, COPY/REPLACE preprocessing, parser, PIC typing. Emits `ir`. | M1 subset |
-| `runtime`  | Java              | Storage and data representation: decimals, overlays, collation, MOVE and arithmetic rules. | fields over bytes, `MOVE`, what `DISPLAY` shows |
-| `engine`   | Java              | Interprets `ir` over `runtime`: control flow, file I/O, SORT. | M1 subset |
+| `ir`       | Java              | Typed intermediate representation: sealed interfaces and records. No logic. | M3 subset |
+| `frontend` | Scala 3           | Fixed-format lexer, COPY/REPLACE preprocessing, parser, PIC typing. Emits `ir`. | M3 subset |
+| `runtime`  | Java              | Storage and data representation: decimals, overlays, collation, MOVE and arithmetic rules. | fields over bytes, `MOVE`, exact decimals, what `DISPLAY` shows |
+| `engine`   | Java              | Interprets `ir` over `runtime`: control flow, file I/O, SORT. | M3 subset |
 | `oracle`   | Java              | GnuCOBOL harness, program and data generators, byte differ, seed shrinker. | harness, byte differ, program generator, fuzz runner, shrinker, rule coverage |
 | `jobs`     | Java              | Step chains as DAGs, condition codes, checkpoint/restart, crash injection, Airflow export. | not started |
 | `shadow`   | Java, Spring Boot | Side-by-side reconciliation service and performance lab. | not started |
@@ -49,6 +49,17 @@ reported.
 - **Rejection.** A construct outside the subset raises `UnsupportedFeatureException`,
   carrying an `UnsupportedFeature(construct, line)`. Nothing outside the subset is
   approximated.
+
+## Arithmetic
+
+[ADR-0005](adr/0005-exact-decimal-arithmetic.md) has the reasons. No step uses binary floating point.
+
+- `frontend` turns the five statements into three of `ir`: `Compute`, `Update` and `DivideWithRemainder`.
+  It calculates an operation on two literals itself, because `cobc` does, and follows which items can hold
+  a byte that GnuCOBOL cannot read as a digit.
+- `runtime` reads a field as an exact decimal, divides with the precision of GnuCOBOL, and cuts or
+  rounds the result to the decimals of its receiver. Then it stores the digits with the rules of `MOVE`.
+- `engine` calculates an expression, stores into each receiver and runs the `SIZE ERROR` phrase.
 
 ## Tests
 
@@ -75,9 +86,9 @@ reported.
   and prints it. Each program is valid by construction. Nothing asks the front end first, so a program
   that either side refuses is a finding.
 - `fuzz` runs a program on both sides. GnuCOBOL builds it twice, once as it is and once with its storage
-  shown wherever the run can end. `SideBySide` compares exit code, output and stored bytes, and reads the compiler's
-  warnings. `FailureFolder` keeps what a finding needs. `Shrinker` makes the model smaller, step by step,
-  while the program fails in the same way and the front end accepts it.
+  shown wherever the run can end. `SideBySide` compares exit code, output and stored bytes, and reads
+  the compiler's warnings. `FailureFolder` keeps what a finding needs. `Shrinker` makes the model
+  smaller, step by step, while the program fails in the same way and the front end accepts it.
 - `coverage` counts the programs that exercise each rule. `Rule` lists the ids that
   `semantics-notes.md` gives its rules. `RuleCoverage` finds the rules of one program by looking at its
   source and by watching it run through `RunObserver`.
