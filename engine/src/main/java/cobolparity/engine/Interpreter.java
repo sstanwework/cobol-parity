@@ -1,6 +1,7 @@
 package cobolparity.engine;
 
 import cobolparity.ir.AlphanumericLiteral;
+import cobolparity.ir.Compute;
 import cobolparity.ir.DataItem;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.Display;
@@ -10,6 +11,7 @@ import cobolparity.ir.Operand;
 import cobolparity.ir.Program;
 import cobolparity.ir.Statement;
 import cobolparity.ir.StopRun;
+import cobolparity.ir.Update;
 import cobolparity.runtime.DisplayText;
 import cobolparity.runtime.Field;
 import java.io.IOException;
@@ -22,12 +24,14 @@ public final class Interpreter {
 
     private final Program program;
     private final WorkingStorage storage;
+    private final Calculator calculator;
     private final OutputStream stdout;
     private final RunObserver observer;
 
     private Interpreter(Program program, OutputStream stdout, RunObserver observer) {
         this.program = program;
         this.storage = new WorkingStorage(program.workingStorage());
+        this.calculator = new Calculator(storage);
         this.stdout = stdout;
         this.observer = observer;
     }
@@ -64,6 +68,8 @@ public final class Interpreter {
             switch (statement) {
                 case Display display -> display(display);
                 case Move move -> move(move);
+                case Compute compute -> calculator.compute(compute);
+                case Update update -> calculator.update(update);
                 case StopRun stop -> {
                     return NORMAL_EXIT;
                 }

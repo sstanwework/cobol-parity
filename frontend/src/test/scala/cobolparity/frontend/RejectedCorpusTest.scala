@@ -44,6 +44,14 @@ class RejectedCorpusTest:
     "m1/rejected/value-overrun.cbl" ->
       UnsupportedFeature("VALUE of one repeated character that is longer than item A", 8),
     "m1/rejected/value-quote.cbl" -> UnsupportedFeature("figurative constant QUOTE in VALUE", 6),
+    "m3/rejected/add-zero-constant.cbl" -> UnsupportedFeature("figurative constant ZERO in ADD", 9),
+    "m3/rejected/constants-too-long.cbl" ->
+      UnsupportedFeature("operation on two literals that takes more than 18 digits", 10),
+    "m3/rejected/rounded-mode.cbl" -> UnsupportedFeature("ROUNDED MODE", 9),
+    "m3/rejected/unreadable-number.cbl" ->
+      UnsupportedFeature("calculation with item A of 20 or more digits, which can hold text", 13),
+    "m3/rejected/unreadable-number-moved.cbl" ->
+      UnsupportedFeature("calculation with item C of 20 or more digits, which can hold text", 14),
   )
 
   @Test def everyRejectedProgramHasAnExpectation(): Unit =

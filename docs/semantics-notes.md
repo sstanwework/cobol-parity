@@ -132,6 +132,63 @@ have the problem. (surprising)
 places, literal or item, to an alphanumeric item. `1.0` counts as having decimal places, and `PIC
 9V` does not. The front end rejects the same pairings.
 
+## Arithmetic
+
+[ADR-0005](adr/0005-exact-decimal-arithmetic.md) says how results are calculated. The marks are the same
+as in the tables above. These rules have no ids yet, because the generator does not write arithmetic.
+
+### Results and receivers
+
+1. Decimal places that do not fit into the receiver are cut off, towards zero. (`result-cut`)
+2. `ROUNDED` goes to the nearest value that fits, and an exact half goes away from zero. Each receiver
+   has its own `ROUNDED`. (`result-rounded`)
+3. A result with too many digits loses the high-order ones. Rounding can make a result too large: 99.5
+   rounded into `PIC 9(2)` stores `00`. (`result-too-large`) (open)
+4. A negative result that loses digits keeps its sign, also when only zeros are left. -99 minus 1 in
+   `PIC S9(2)` stores a negative zero. (`result-negative-zero`) (surprising, open)
+5. An unsigned receiver gets a negative result without its sign. (`result-to-unsigned-item`)
+6. A single operand is read again for each receiver. `ADD A TO A B` adds the new value of `A` to `B`.
+   Several operands are added up once, before the first receiver changes. (`operand-read-again`)
+   (surprising)
+
+### ADD and SUBTRACT
+
+1. `ADD ... TO` and `SUBTRACT ... FROM` change each receiver, and with `GIVING` the receivers only get the
+   result. `ADD A GIVING B` works with one operand. (`add-to`, `add-giving`, `subtract-from`,
+   `subtract-giving`)
+2. Adding or subtracting a whole zero, literal or item, does nothing at all: a negative zero and bytes
+   that are not digits stay as they are. Adding `0.0` goes through a calculation and stores a clean
+   number. (`add-zero`) (surprising)
+3. `SUBTRACT -2147483648 FROM A` adds -2147483648. GnuCOBOL turns the number around in 32 bits, and this
+   one has no opposite there. With `ROUNDED` the result is right. (`subtract-lowest-integer`) (surprising)
+
+### Operands with bytes that are not digits
+
+Standard COBOL leaves all of these open. GnuCOBOL reads numbers in three ways.
+
+1. In general a byte counts as its distance from the character `0`: `A` is 17 and a space is -16. Spaces,
+   zeros and other bytes with a lower half of zero are skipped in front. A number below zero wraps around
+   in 64 bits. (`operand-bad-bytes`) (surprising)
+2. When 20 or more digits are left after that, only the lower half of each byte counts: `A` is 1, and a
+   space is 0. (`operand-bad-bytes-long`) (surprising)
+3. `ADD` and `SUBTRACT` read a whole item of up to 9 digits in a third way, when it is the only operand and
+   the receiver is not `ROUNDED`. In an unsigned item a byte that is not a digit counts as 0. In a signed
+   one it counts as its distance from `0`, also in front, in 32 bits. (`operand-bad-bytes-shortcut`)
+   (surprising)
+4. Reading a signed item repairs a last byte that can be no digit, as `DISPLAY` does.
+   (`operand-sign-repair`)
+
+### Arithmetic that is rejected
+
+- **rejected** In the second way of reading, a byte whose lower half is more than 9 makes GnuCOBOL give up,
+  for example `-`, `.` or `z`. It goes on with the number that an earlier calculation left behind.
+  `corpus/m3/rejected/unreadable-number.cbl` displays 777 because it used that number before. The front end
+  rejects a calculation with an item of 20 or more digits that can hold such a byte. (surprising)
+- **rejected** An operation on two literals is worked out by `cobc`, in 64 bits. An overflow goes unnoticed:
+  `corpus/m3/rejected/constants-too-long.cbl` adds 1 to a literal of twenty nines and displays
+  `-09223372036854775808`. The front end rejects operations on two literals that take more than 18 digits.
+  (surprising)
+
 ## End of the run
 
 - **`end-stop-run`** `STOP RUN` ends the run with exit code 0.

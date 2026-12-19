@@ -95,18 +95,18 @@ public final class Arithmetic {
                 && literal.compareTo(BigDecimal.valueOf(Integer.MAX_VALUE)) <= 0;
     }
 
-    /** Adds a small whole number from an item. The item is read in the shortcut's own way. */
+    /** Adds a small whole number, an item or a literal. An item is read in the shortcut's own way. */
     public static void addWhole(Field receiver, Field operand) {
         addWhole(receiver, Numbers.readWhole(operand));
     }
 
-    /** Subtracts a small whole number from an item. */
+    /** Subtracts a small whole number, an item or a literal. */
     public static void subtractWhole(Field receiver, Field operand) {
         subtractWhole(receiver, Numbers.readWhole(operand));
     }
 
     /** Adds a small whole number. Adding zero does nothing, so bytes that are not digits stay. */
-    public static void addWhole(Field receiver, int number) {
+    static void addWhole(Field receiver, int number) {
         if (number != 0) {
             store(Optional.of(Numbers.read(receiver).add(BigDecimal.valueOf(number))), receiver, false, false);
         }
@@ -116,7 +116,7 @@ public final class Arithmetic {
      * Subtracts a small whole number by adding the opposite. The lowest {@code int} has none: negating it gives
      * the same number again, here as in GnuCOBOL. So this adds -2147483648 where it should subtract it.
      */
-    public static void subtractWhole(Field receiver, int number) {
+    static void subtractWhole(Field receiver, int number) {
         addWhole(receiver, -number);
     }
 }

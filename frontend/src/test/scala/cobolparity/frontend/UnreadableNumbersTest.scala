@@ -1,0 +1,61 @@
+package cobolparity.frontend
+
+import cobolparity.frontend.Src.withData
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+/** Which calculations with numbers of 20 or more digits are rejected, and which are not. */
+class UnreadableNumbersTest extends Checks:
+
+  private val hyphen = "1234567890-123456789"
+
+  /** Four items, then `statements` from source line 10. */
+  private def source(value: String, statements: String*): Array[Byte] =
+    withData(s"01  A PIC 9(20)$value.", "01  B PIC S9(21).", "01  C PIC 9(19).", "01  X PIC X(20).")(statements*)
+
+  private def assertFine(value: String, statements: String*): Unit =
+    assertTrue(!Frontend.compile(source(value, statements*)).statements.isEmpty)
+
+  private def assertRejects(item: String, line: Int, value: String, statements: String*): Unit =
+    assertRejected(
+      source(value, statements*),
+      s"calculation with item $item of 20 or more digits, which can hold text",
+      line,
+    )
+
+  @Test def textAsValue(): Unit =
+    val value = s" VALUE \"$hyphen\""
+    assertRejects("A", 10, value, "ADD A TO C.")
+    assertRejects("A", 11, value, "ADD 1 TO C.", "ADD 1 TO A.")
+    assertRejects("A", 10, value, "ADD 1 A 2 GIVING C.")
+    assertRejects("A", 10, value, "SUBTRACT 1 FROM C A.")
+    assertFine(value, "ADD 1 GIVING A.")
+    assertFine(value, "ADD 1 TO C.", "DISPLAY A.", "MOVE A TO C.")
+
+  @Test def onlyBytesThatAreRefused(): Unit =
+    for text <- Seq("1234567890", "ABCDEFGHI", "PQRSTUVWXY", "abcdefghi", "pqrstuvwxy", "@ !#$%&'() 0") do
+      assertFine(s" VALUE \"$text\"", "ADD A TO C.")
+    for c <- "*+,-./:;<=>?JKLMNOZ[\\]^_jklmnoz{|}~" do
+      assertRejects("A", 10, s" VALUE \"1$c\"", "ADD A TO C.")
+
+  @Test def bytesThatAreCutOff(): Unit =
+    assertFine(" VALUE \"12345678901234567890-\"", "ADD A TO C.")
+    assertFine("", "MOVE \"-12345678901234567890\" TO A.", "ADD A TO C.")
+    assertRejects("A", 11, "", "MOVE \"-1234567890123456789\" TO A.", "ADD A TO C.")
+
+  @Test def textThatIsMoved(): Unit =
+    assertRejects("A", 10, "", "ADD A TO C.", s"MOVE \"$hyphen\" TO C A.")
+    // The text of an item moves as a number.
+    assertFine("", s"MOVE \"$hyphen\" TO X.", "MOVE X TO A.", "ADD A TO C.")
+
+  @Test def fromItemToItem(): Unit =
+    assertRejects("A", 10, "", "ADD A TO C.", "MOVE B TO A.", "MOVE C TO B.", "MOVE \"-\" TO C.")
+    assertRejects("B", 12, "", "MOVE \"-\" TO C.", "MOVE C TO B.", "ADD B TO C.")
+    assertFine("", "MOVE A TO C.", "MOVE \"-\" TO C.", "ADD A TO C.")
+
+  @Test def textInANumberWithDecimalPlaces(): Unit =
+    val data = withData("01  A PIC 9(18)V99.")("MOVE \"1-\" TO A.", "ADD A GIVING A.")
+    assertTrue(Frontend.compile(data).statements.size == 2)
+
+  @Test def upTo19DigitsEveryByteCounts(): Unit =
+    assertFine("", "MOVE \"1-2\" TO C.", "ADD C TO C.")

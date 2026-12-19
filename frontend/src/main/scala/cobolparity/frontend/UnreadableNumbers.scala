@@ -1,0 +1,82 @@
+package cobolparity.frontend
+
+import cobolparity.ir.*
+
+import scala.collection.mutable
+import scala.jdk.CollectionConverters.*
+import scala.jdk.OptionConverters.*
+
+/**
+ * Finds calculations with a number that GnuCOBOL may be unable to read.
+ *
+ * Text can get into a numeric item. In an item of up to 19 digits every byte counts as something, whatever it
+ * is. For a longer one GnuCOBOL calls a library that refuses some bytes, and then goes on with the number that
+ * an earlier calculation left behind. There is no result to match in that case.
+ *
+ * The order of the statements is not looked at. An item counts as unreadable if any statement, or its VALUE, can
+ * put such a byte into it.
+ */
+private[frontend] final class UnreadableNumbers(items: List[DataItem], statements: List[Statement]):
+  import UnreadableNumbers.*
+
+  private val numbers: Map[String, NumericType] = items.flatMap { item =>
+    item.`type` match
+      case n: NumericType => Some(item.name -> n)
+      case _              => None
+  }.toMap
+
+  /** Rejects the first calculation that reads an item of 20 or more digits with such a byte in it. */
+  def reject(): Unit =
+    if numbers.values.exists(_.digits > MaxReadableDigits) then
+      val suspects = itemsWithRefusedBytes().filter(numbers(_).digits > MaxReadableDigits)
+      for statement <- statements; name <- calculatesWith(statement).find(suspects) do
+        unsupported(s"calculation with item $name of 20 or more digits, which can hold text", statement.line)
+
+  /** The numeric items that can get a byte GnuCOBOL refuses, from a literal or from each other. */
+  private def itemsWithRefusedBytes(): mutable.Set[String] =
+    val found = mutable.HashSet[String]()
+    for item <- items; number <- numbers.get(item.name) do
+      item.value.toScala match
+        case Some(text: AlphanumericLiteral) if hasRefusedByte(text.value.take(number.digits)) => found += item.name
+        case _                                                                                 => ()
+    val moves = statements.collect { case m: Move => m }
+    for move <- moves; receiver <- move.receivers.asScala; number <- numbers.get(receiver.name) do
+      move.sender match
+        // Only a whole number gets the characters of a literal. With decimal places they are read as a number.
+        case text: AlphanumericLiteral if number.scale == 0 && hasRefusedByte(text.value.takeRight(number.digits)) =>
+          found += receiver.name
+        case _ => ()
+    var before = -1
+    while found.size > before do
+      before = found.size
+      for move <- moves; receiver <- move.receivers.asScala if numbers.contains(receiver.name) do
+        move.sender match
+          case item: DataReference if found(item.name) => found += receiver.name
+          case _                                       => ()
+    found
+
+private[frontend] object UnreadableNumbers:
+  /** The longest number in which every byte counts. */
+  private val MaxReadableDigits = 19
+
+  /** Whether the lower half of some byte is more than 9. The sign of a number does not change that half. */
+  private def hasRefusedByte(text: String): Boolean = text.exists(c => (c & 0x0f) > 9)
+
+  /** The items whose number a statement reads in order to calculate. */
+  private def calculatesWith(statement: Statement): List[String] = statement match
+    case u: Update                     => itemsIn(u.operand) ++ u.receivers.asScala.map(_.item.name)
+    case c: Compute                    => itemsIn(c.expression)
+    case _: (Display | Move | StopRun) => Nil
+
+  /** The items of an expression from left to right. A long sum is as deep as it is long, so this does not recurse. */
+  private def itemsIn(expression: Expression): List[String] =
+    val names = mutable.ListBuffer[String]()
+    val open = mutable.Stack(expression)
+    while open.nonEmpty do
+      open.pop() match
+        case _: NumericLiteral   => ()
+        case item: DataReference => names += item.name
+        case o: Operation =>
+          open.push(o.right)
+          open.push(o.left)
+    names.toList

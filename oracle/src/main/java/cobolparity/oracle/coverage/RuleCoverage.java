@@ -2,11 +2,13 @@ package cobolparity.oracle.coverage;
 
 import cobolparity.engine.Interpreter;
 import cobolparity.frontend.Frontend;
+import cobolparity.ir.Compute;
 import cobolparity.ir.Display;
 import cobolparity.ir.Move;
 import cobolparity.ir.Program;
 import cobolparity.ir.Statement;
 import cobolparity.ir.StopRun;
+import cobolparity.ir.Update;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
@@ -50,6 +52,8 @@ public final class RuleCoverage {
                         rules.add(Rule.MOVE_SEVERAL);
                     }
                 }
+                case Compute compute -> {}
+                case Update update -> {}
                 case StopRun stop -> {
                     rules.add(Rule.END_STOP_RUN);
                     if (i < statements.size() - 1) {

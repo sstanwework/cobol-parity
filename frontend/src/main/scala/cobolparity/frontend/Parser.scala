@@ -19,12 +19,13 @@ import scala.jdk.CollectionConverters.*
  * sentence  = statement... .
  * statement = DISPLAY operand... [[WITH] NO ADVANCING]
  *           | MOVE sender TO data-name...
+ *           | ADD ... | SUBTRACT ...
  *           | STOP RUN
  * operand   = literal | data-name
  * sender    = literal | data-name | SPACE | SPACES | ZERO | ZEROS | ZEROES
  * }}}
  *
- * [[DataDivision]] reads the DATA DIVISION.
+ * [[DataDivision]] reads the DATA DIVISION, and [[Arithmetic]] the statements that calculate.
  *
  * Anything else is rejected with an [[UnsupportedFeature]] that names the construct.
  */
@@ -32,16 +33,19 @@ private[frontend] final class Parser(lexer: Lexer):
   private val tokens = Tokens(lexer)
   import tokens.*
 
-  /** The WORKING-STORAGE items by name, in capitals. */
-  private var dataItems: Map[String, DataItem] = Map.empty
+  private var items = Items(tokens, Nil)
+  private var arithmetic = Arithmetic(tokens, items)
 
   def parseProgram(): Program =
     identificationDivision()
     val programId = programIdParagraph()
     val workingStorage = if isWord("DATA") then DataDivision(tokens).parse() else Nil
-    dataItems = workingStorage.map(item => item.name -> item).toMap
+    items = Items(tokens, workingStorage)
+    arithmetic = Arithmetic(tokens, items)
     procedureDivisionHeader()
-    Program(programId, workingStorage.asJava, procedureBody().asJava)
+    val statements = procedureBody()
+    UnreadableNumbers(workingStorage, statements).reject()
+    Program(programId, workingStorage.asJava, statements.asJava)
 
   private def identificationDivision(): Unit =
     token match
@@ -109,21 +113,23 @@ private[frontend] final class Parser(lexer: Lexer):
           if !sentenceOpen then unsupported("empty sentence (period with no statement)", p.line)
           sentenceOpen = false
           advance()
-        case w: Token.Word if w.upper == "DISPLAY" =>
-          statements += display()
+        case w: Token.Word =>
+          statements += statement(w).getOrElse(unsupported(statementPosition(w, sentenceOpen), w.line))
           sentenceOpen = true
-        case w: Token.Word if w.upper == "MOVE" =>
-          statements += move()
-          sentenceOpen = true
-        case w: Token.Word if w.upper == "STOP" =>
-          statements += stopRun()
-          sentenceOpen = true
-        case w: Token.Word => unsupported(statementPosition(w, sentenceOpen), w.line)
         case t: (Token.Literal | Token.Number | Token.Picture) =>
           unsupported(s"${describe(t)} where a statement is expected", t.line)
     if statements.isEmpty then unsupported("PROCEDURE DIVISION with no statements", token.line)
     if sentenceOpen then unsupported("last sentence without a closing period", previousLine)
     statements.toList
+
+  /** Reads the statement that starts with `verb`, the current token, or nothing if the subset has none. */
+  private def statement(verb: Token.Word): Option[Statement] = verb.upper match
+    case "DISPLAY"  => Some(display())
+    case "MOVE"     => Some(move())
+    case "ADD"      => Some(arithmetic.add())
+    case "SUBTRACT" => Some(arithmetic.subtract())
+    case "STOP"     => Some(stopRun())
+    case _          => None
 
   /** Names a word found where a statement should start. */
   private def statementPosition(w: Token.Word, sentenceOpen: Boolean): String =
@@ -152,7 +158,7 @@ private[frontend] final class Parser(lexer: Lexer):
         case n: Token.Number =>
           operands += n.value
           advance()
-        case w: Token.Word if !DataNames.isReserved(w.upper) => operands += dataReference(w)
+        case w: Token.Word if !DataNames.isReserved(w.upper) => operands += items.reference(w)
         case _ => more = false
     if operands.isEmpty then unsupported(displayOperand(token), token.line)
     var advancing = true
@@ -166,13 +172,6 @@ private[frontend] final class Parser(lexer: Lexer):
       advancing = false
     rejectDisplayClause()
     Display(operands.asJava, advancing, line)
-
-  /** Reads a data name that a statement uses. It must be defined, and stand alone. */
-  private def dataReference(w: Token.Word): DataReference =
-    if !dataItems.contains(w.upper) then unsupported(s"undefined data name ${w.text}", w.line)
-    advance()
-    if isWord("OF") || isWord("IN") then unsupported(s"qualified data name (${describe(token)})", token.line)
-    DataReference(w.upper)
 
   /** Names what stands where DISPLAY's first operand should be. */
   private def displayOperand(t: Token): String = t match
@@ -204,8 +203,8 @@ private[frontend] final class Parser(lexer: Lexer):
     while more do
       token match
         case w: Token.Word if !DataNames.isReserved(w.upper) =>
-          val receiver = dataReference(w)
-          checkMove(sender, dataItems(receiver.name), w.line)
+          val receiver = items.reference(w)
+          checkMove(sender, items(receiver), w.line)
           receivers += receiver
         case _ => more = false
     if receivers.isEmpty then unsupported(s"${describe(token)} as receiver of MOVE", token.line)
@@ -226,7 +225,7 @@ private[frontend] final class Parser(lexer: Lexer):
       unsupported("MOVE CORRESPONDING", w.line)
     case w: Token.Word if Vocabulary.figurativeConstants(w.upper) =>
       unsupported(s"figurative constant ${w.upper} in MOVE", w.line)
-    case w: Token.Word if !DataNames.isReserved(w.upper) => dataReference(w)
+    case w: Token.Word if !DataNames.isReserved(w.upper) => items.reference(w)
     case t                                               => unsupported(s"${describe(t)} as sender of MOVE", t.line)
 
   /** Rejects the pairings GnuCOBOL does not compile. `line` is where the receiver stands. */
@@ -234,7 +233,7 @@ private[frontend] final class Parser(lexer: Lexer):
     val scale = sender match
       case n: NumericLiteral => n.scale
       case r: DataReference =>
-        dataItems(r.name).`type` match
+        items(r).`type` match
           case n: NumericType      => n.scale
           case _: AlphanumericType => 0
       case _: (AlphanumericLiteral | FigurativeConstant) => 0
