@@ -47,8 +47,11 @@ code must be byte-identical to GnuCOBOL's. Everything else is rejected at compil
 | `MOVE` of `SPACE` to a numeric item, or of a number with decimal places to an alphanumeric item | Rejected, as GnuCOBOL does |
 | `MOVE` of another figurative constant or an `ALL` literal, `MOVE CORRESPONDING`, special registers, functions | Rejected |
 | `ADD ... TO`, `ADD ... GIVING`, `SUBTRACT ... FROM` and `SUBTRACT ... FROM ... GIVING`, with several operands and receivers | Supported |
-| `ROUNDED`, for each receiver on its own | Supported |
-| `ON SIZE ERROR` and `NOT ON SIZE ERROR` with any supported statements inside, `END-ADD`, `END-SUBTRACT` | Supported |
+| `MULTIPLY ... BY` and `DIVIDE ... INTO`, with several receivers | Supported |
+| `MULTIPLY ... BY ... GIVING`, `DIVIDE ... INTO ... GIVING` and `DIVIDE ... BY ... GIVING`, with several receivers | Supported |
+| `REMAINDER` after one quotient | Supported |
+| `ROUNDED`, for each receiver on its own. Behind a remainder it has no effect, as in GnuCOBOL | Supported |
+| `ON SIZE ERROR` and `NOT ON SIZE ERROR` with any supported statements inside, `END-ADD`, `END-SUBTRACT`, `END-MULTIPLY`, `END-DIVIDE` | Supported |
 | `SIZE ERROR` phrases nested more than 100 deep, which GnuCOBOL allows | Rejected |
 | `ROUNDED MODE`, `CORRESPONDING` | Rejected |
 | `ZERO` as an operand, which GnuCOBOL allows | Rejected |

@@ -59,7 +59,17 @@ class UnreadableNumbersTest extends Checks:
 
   @Test def inSizeErrorPhrases(): Unit =
     assertRejects("A", 11, "", s"ADD 1 TO C SIZE ERROR MOVE \"$hyphen\" TO A.", "ADD A TO C.")
-    assertRejects("A", 11, s" VALUE \"$hyphen\"", "ADD 1 TO C NOT SIZE ERROR DISPLAY A SIZE ERROR", "ADD 1 TO C SIZE ERROR ADD A TO C.")
+    val inner = Seq("ADD 1 TO C NOT SIZE ERROR DISPLAY A SIZE ERROR", "ADD 1 TO C SIZE ERROR ADD A TO C.")
+    assertRejects("A", 11, s" VALUE \"$hyphen\"", inner*)
+
+  @Test def everyStatementThatCalculates(): Unit =
+    val value = s" VALUE \"$hyphen\""
+    for statement <- Seq(
+        "MULTIPLY A BY C.", "MULTIPLY 2 BY A.", "MULTIPLY A BY 2 GIVING C.", "DIVIDE A INTO C.", "DIVIDE 2 INTO A.",
+        "DIVIDE 2 INTO A GIVING C.", "DIVIDE A BY 2 GIVING C REMAINDER B.", "DIVIDE A INTO 2 GIVING C REMAINDER B.",
+      )
+    do assertRejects("A", 10, value, statement)
+    assertFine(value, "DIVIDE 7 BY 2 GIVING A REMAINDER A.", "MULTIPLY 7 BY 2 GIVING A.")
 
   @Test def upTo19DigitsEveryByteCounts(): Unit =
     assertFine("", "MOVE \"1-2\" TO C.", "ADD C TO C.")

@@ -7,6 +7,7 @@ import cobolparity.ir.AlphanumericLiteral;
 import cobolparity.ir.Compute;
 import cobolparity.ir.DataItem;
 import cobolparity.ir.DataReference;
+import cobolparity.ir.DivideWithRemainder;
 import cobolparity.ir.Expression;
 import cobolparity.ir.NumericLiteral;
 import cobolparity.ir.NumericType;
@@ -94,9 +95,8 @@ class CalculatorTest {
         List<String> values = List.of(" 1 ", "000", "000");
         // A space counts as -16 in both. The shortcut gives -1606, and the other way 10 - 16 in 64 bits without a sign.
         assertEquals(" 1 60v000", after(values, update(Operator.ADD, A, B)));
-        assertEquals(
-                " 1 610000",
-                after(values, new Update(Operator.ADD, A, List.of(new Receiver(new DataReference("B"), true)), NONE, 1)));
+        List<Receiver> rounded = List.of(new Receiver(new DataReference("B"), true));
+        assertEquals(" 1 610000", after(values, new Update(Operator.ADD, A, rounded, NONE, 1)));
     }
 
     @Test
@@ -139,7 +139,8 @@ class CalculatorTest {
 
     @Test
     void stopRunInAPhraseEndsTheRun() throws IOException {
-        SizeErrorPhrases inner = new SizeErrorPhrases(List.of(), List.of(set(5, "C"), new StopRun(1), set(6, "C")));
+        SizeErrorPhrases inner =
+                new SizeErrorPhrases(List.of(), List.of(set(5, "C"), new StopRun(1), set(6, "C")));
         SizeErrorPhrases outer = new SizeErrorPhrases(
                 List.of(new Update(Operator.ADD, number(1, 0), receivers(B), inner, 1), set(7, "C")), List.of());
         assertEquals(
@@ -156,6 +157,43 @@ class CalculatorTest {
         assertEquals(" 01000000", after(values, new Update(Operator.ADD, C, receivers(B), phrases, 1)));
         assertEquals(" 0159y000", after(values, update(Operator.ADD, A, B)));
         assertEquals(" 01001000", after(values, new Update(Operator.ADD, A, receivers(B), phrases, 1)));
+    }
+
+    @Test
+    void multiplyAndDivideReadTheOperandAgain() throws IOException {
+        // The second receiver, B, is the operand itself.
+        assertEquals("010100000", after(update(Operator.MULTIPLY, B, A, B, C)));
+        assertEquals("000001100", after(update(Operator.DIVIDE, B, A, B, C)));
+    }
+
+    private static Statement divide(
+            Expression dividend, Expression divisor, boolean rounded, SizeErrorPhrases phrases) {
+        Receiver quotient = new Receiver(new DataReference("A"), rounded);
+        return new DivideWithRemainder(dividend, divisor, quotient, new DataReference("B"), phrases, 1);
+    }
+
+    @Test
+    void theRemainderBelongsToTheQuotientThatIsCut() throws IOException {
+        assertEquals("005002100", after(divide(number(17, 0), number(3, 0), false, NONE)));
+        assertEquals("006002100", after(divide(number(17, 0), number(3, 0), true, NONE)));
+        // 6.6 - 2 * 2.5 is 1.6, which is cut as well.
+        assertEquals("003001100", after(divide(number(66, 1), number(25, 1), true, NONE)));
+    }
+
+    @Test
+    void aDivisionByZeroIsASizeErrorAndChangesNothing() throws IOException {
+        SizeErrorPhrases phrases = new SizeErrorPhrases(List.of(set(777, "C")), List.of(set(555, "C")));
+        assertEquals("001010100", after(divide(C, number(0, 0), false, NONE)));
+        assertEquals("001010777", after(divide(C, number(0, 0), false, phrases)));
+        assertEquals("001010100", after(update(Operator.DIVIDE, number(0, 0), A, B, C)));
+    }
+
+    /** 98765 / 10 does not fit into A, and the remainder of the whole quotient goes to B. */
+    @Test
+    void theRemainderIsStoredAfterAQuotientThatIsTooLarge() throws IOException {
+        SizeErrorPhrases phrases = new SizeErrorPhrases(List.of(set(777, "C")), List.of(set(555, "C")));
+        assertEquals("876005100", after(divide(number(98765, 0), number(10, 0), false, NONE)));
+        assertEquals("001005777", after(divide(number(98765, 0), number(10, 0), false, phrases)));
     }
 
     @Test

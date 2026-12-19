@@ -4,8 +4,9 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Changes each receiver by the same operand: {@code ADD operand TO receiver...} and
- * {@code SUBTRACT operand FROM receiver...}. The receiver is the left side of the operation.
+ * Changes each receiver by the same operand: {@code ADD operand TO receiver...}, {@code SUBTRACT operand FROM
+ * receiver...}, {@code MULTIPLY operand BY receiver...} and {@code DIVIDE operand INTO receiver...}. The receiver is
+ * the left side of the operation.
  *
  * <p>When the operand is a single item it is read again for each receiver, so a receiver that is also the operand
  * has its new value from then on. When it is an {@link Operation} it is worked out once, before the first receiver

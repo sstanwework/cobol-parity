@@ -75,6 +75,7 @@ private[frontend] object UnreadableNumbers:
   private def calculatesWith(statement: Statement): List[String] = statement match
     case u: Update                     => itemsIn(u.operand) ++ u.receivers.asScala.map(_.item.name)
     case c: Compute                    => itemsIn(c.expression)
+    case d: DivideWithRemainder        => itemsIn(d.dividend) ++ itemsIn(d.divisor)
     case _: (Display | Move | StopRun) => Nil
 
   /** The items of an expression from left to right. A long sum is as deep as it is long, so this does not recurse. */

@@ -116,6 +116,73 @@ class ArithmeticTest extends Checks:
     assertNot("ADD A FROM B.", "ADD with FROM where TO is expected")
     assertNot("SUBTRACT A TO B.", "SUBTRACT with TO where FROM is expected")
 
+  // MULTIPLY and DIVIDE
+
+  private def times(left: Expression, right: Expression) = Operation(Operator.MULTIPLY, left, right)
+  private def over(left: Expression, right: Expression) = Operation(Operator.DIVIDE, left, right)
+
+  @Test def multiplyBy(): Unit =
+    assertUpdates("MULTIPLY A BY B.", Operator.MULTIPLY, a, "B")
+    assertUpdates("MULTIPLY 1.5 BY B ROUNDED C A.", Operator.MULTIPLY, number("1.5"), "BR C A")
+
+  @Test def multiplyGiving(): Unit =
+    assertComputes("MULTIPLY A BY B GIVING C ROUNDED D.", times(b, a), "CR D")
+    assertComputes("MULTIPLY A BY 5 GIVING C.", times(number("5"), a), "C")
+    assertComputes("MULTIPLY 5 BY 0.2 GIVING C.", number("1"), "C")
+
+  @Test def divideInto(): Unit =
+    assertUpdates("DIVIDE A INTO B.", Operator.DIVIDE, a, "B")
+    assertUpdates("DIVIDE 2 INTO B ROUNDED C A.", Operator.DIVIDE, number("2"), "BR C A")
+
+  @Test def divideGiving(): Unit =
+    assertComputes("DIVIDE A INTO B GIVING C D ROUNDED.", over(b, a), "C DR")
+    assertComputes("DIVIDE A BY B GIVING C D ROUNDED.", over(a, b), "C DR")
+    assertComputes("DIVIDE 2 INTO A GIVING C.", over(a, number("2")), "C")
+    assertComputes("DIVIDE A INTO 2 GIVING C.", over(number("2"), a), "C")
+    assertComputes("DIVIDE 2 INTO 6 GIVING C.", number("3"), "C")
+    assertComputes("DIVIDE 6 BY 2 GIVING C.", number("3"), "C")
+    assertComputes("DIVIDE 6 BY 4 GIVING C.", over(number("6"), number("4")), "C")
+
+  private def assertDivides(statement: String, dividend: Expression, divisor: Expression, quotient: String): Unit =
+    assertAccepted(
+      source(statement),
+      DivideWithRemainder(dividend, divisor, receivers(quotient).get(0), d, NONE, 11),
+    )
+
+  @Test def divideWithRemainder(): Unit =
+    assertDivides("DIVIDE A BY B GIVING C REMAINDER D.", a, b, "C")
+    assertDivides("DIVIDE A INTO B GIVING C ROUNDED REMAINDER D.", b, a, "CR")
+    // Literals are not folded here, so they can be as long as they like.
+    assertDivides("DIVIDE 6 BY 2 GIVING C REMAINDER D.", number("6"), number("2"), "C")
+    assertDivides(s"DIVIDE 2 INTO ${"9" * 20} GIVING C REMAINDER D.", number("9" * 20), number("2"), "C")
+    // corpus/m3/accepted/remainder-not-rounded.cbl
+    assertDivides("DIVIDE A BY B GIVING C REMAINDER D ROUNDED.", a, b, "C")
+
+  @Test def multiplyAndDivideFormsGnuCobolRefuses(): Unit =
+    assertNot("MULTIPLY A B BY C.", "MULTIPLY with B where BY is expected")
+    assertNot("MULTIPLY A INTO B.", "MULTIPLY with INTO where BY is expected")
+    assertNot("MULTIPLY A BY B C GIVING D.", "GIVING after the receivers of MULTIPLY")
+    assertNot("MULTIPLY 2 BY 3.", "numeric literal as receiver of MULTIPLY")
+    assertNot("DIVIDE A BY B.", "DIVIDE ... BY without GIVING")
+    assertNot("DIVIDE A BY B C GIVING D.", "DIVIDE ... BY without GIVING")
+    assertNot("DIVIDE A TO B.", "DIVIDE with TO where INTO is expected")
+    assertNot("DIVIDE A INTO B C GIVING D.", "GIVING after the receivers of DIVIDE")
+    assertNot("DIVIDE A INTO B REMAINDER D.", "REMAINDER without GIVING")
+    assertNot("DIVIDE A BY B GIVING C D REMAINDER A.", "REMAINDER after several receivers")
+    assertNot("DIVIDE A BY B GIVING C REMAINDER 5.", "numeric literal as receiver of REMAINDER")
+    assertNot("DIVIDE A BY B GIVING C REMAINDER D A.", "unknown word A")
+    assertNot("MULTIPLY A BY B GIVING C REMAINDER D.", "unknown word REMAINDER")
+
+  @Test def multiplyAndDivideFormsOutsideTheSubset(): Unit =
+    assertNot("MULTIPLY ZERO BY A.", "figurative constant ZERO in MULTIPLY")
+    assertNot("DIVIDE A BY ZERO GIVING B.", "figurative constant ZERO in DIVIDE")
+    assertNot("MULTIPLY X BY A.", "alphanumeric item X as operand of MULTIPLY")
+    assertNot("DIVIDE A INTO X.", "alphanumeric item X as receiver of DIVIDE")
+    assertNot("DIVIDE A BY B GIVING C ROUNDED MODE IS TRUNCATION.", "ROUNDED MODE")
+    assertNot("DIVIDE A BY B GIVING C REMAINDER D ROUNDED MODE IS TRUNCATION.", "ROUNDED MODE")
+    val long = "9" * 10
+    assertNot(s"MULTIPLY $long BY $long GIVING A.", "operation on two literals that takes more than 18 digits")
+
   // SIZE ERROR phrases and END- words
 
   private def show(text: String, line: Int = 11) = Ir.display(line, true, text)
@@ -139,6 +206,8 @@ class ArithmeticTest extends Checks:
       case _: StopRun => StopRun(11)
       case u: Update  => Update(u.operator, u.operand, u.receivers, both(u.phrases), 11)
       case c: Compute => Compute(c.expression, c.receivers, both(c.phrases), 11)
+      case d: DivideWithRemainder =>
+        DivideWithRemainder(d.dividend, d.divisor, d.quotient, d.remainder, both(d.phrases), 11)
 
   @Test def sizeErrorPhrases(): Unit =
     for words <- Seq("ON SIZE ERROR", "SIZE ERROR") do
@@ -156,7 +225,10 @@ class ArithmeticTest extends Checks:
       "SUBTRACT A FROM B SIZE ERROR STOP RUN.",
       Update(Operator.SUBTRACT, a, receivers("B"), stop, 11),
     )
-    assertReads("SUBTRACT A FROM 5 GIVING C SIZE ERROR STOP RUN.", Compute(minus(number("5"), a), receivers("C"), stop, 11))
+    assertReads(
+      "SUBTRACT A FROM 5 GIVING C SIZE ERROR STOP RUN.",
+      Compute(minus(number("5"), a), receivers("C"), stop, 11),
+    )
 
   @Test def aPhraseGoesOnToThePeriod(): Unit =
     assertReads(
@@ -170,6 +242,10 @@ class ArithmeticTest extends Checks:
     assertReads("ADD A TO B ON SIZE ERROR DISPLAY 'E' END-ADD DISPLAY 'Z'.", add("B", phrases(show("E"))()), show("Z"))
     assertReads("SUBTRACT A FROM B END-SUBTRACT.", Update(Operator.SUBTRACT, a, receivers("B"), NONE, 11))
     assertReads("SUBTRACT A FROM B GIVING C END-SUBTRACT.", Compute(minus(b, a), receivers("C"), NONE, 11))
+    assertReads("MULTIPLY A BY B END-MULTIPLY.", Update(Operator.MULTIPLY, a, receivers("B"), NONE, 11))
+    assertReads("DIVIDE A INTO B END-DIVIDE.", Update(Operator.DIVIDE, a, receivers("B"), NONE, 11))
+    val remainder = DivideWithRemainder(a, b, receivers("C").get(0), d, phrases(show("E"))(), 11)
+    assertReads("DIVIDE A BY B GIVING C REMAINDER D SIZE ERROR DISPLAY 'E' END-DIVIDE.", remainder)
 
   @Test def theInnermostStatementTakesWhatItCan(): Unit =
     val inner = add("C", NONE)
@@ -229,6 +305,6 @@ class ArithmeticTest extends Checks:
     assertNot("ADD A TO B ON SIZE ERROR ANYTHING.", "unknown word ANYTHING")
 
   @Test def deepNesting(): Unit =
-    def nested(depth: Int) = source(("ADD A TO B ON SIZE ERROR" +: Seq.fill(depth - 1)("ADD A TO B SIZE ERROR")) :+ "STOP RUN."*)
+    def nested(depth: Int) = source((Seq.fill(depth)("ADD A TO B ON SIZE ERROR") :+ "STOP RUN.")*)
     assertEquals(1, Frontend.compile(nested(100)).statements.size)
     assertRejected(nested(101), "SIZE ERROR phrases nested more than 100 deep", 111)

@@ -3,6 +3,7 @@ package cobolparity.engine;
 import cobolparity.ir.ArithmeticStatement;
 import cobolparity.ir.Compute;
 import cobolparity.ir.DataReference;
+import cobolparity.ir.DivideWithRemainder;
 import cobolparity.ir.Expression;
 import cobolparity.ir.NumericLiteral;
 import cobolparity.ir.NumericType;
@@ -39,6 +40,7 @@ final class Calculator {
         return switch (statement) {
             case Compute compute -> compute(compute, protect);
             case Update update -> update(update, protect);
+            case DivideWithRemainder divide -> divide(divide, protect);
         };
     }
 
@@ -75,6 +77,19 @@ final class Calculator {
             }
         }
         return sizeError;
+    }
+
+    /** Stores the quotient first. The remainder follows even if the quotient was too large for its receiver. */
+    private boolean divide(DivideWithRemainder statement, boolean protect) {
+        BigDecimal dividend = Numbers.read(field(statement.dividend()));
+        BigDecimal divisor = Numbers.read(field(statement.divisor()));
+        Optional<BigDecimal> quotient = Arithmetic.divide(dividend, divisor);
+        NumericType type = (NumericType) storage.field(statement.quotient().item()).type();
+        Optional<BigDecimal> remainder = Arithmetic.remainder(dividend, divisor, quotient, type.scale());
+        boolean quotientError = store(quotient, statement.quotient(), protect);
+        boolean remainderError =
+                Arithmetic.store(remainder, storage.field(statement.remainder()), false, protect);
+        return quotientError || remainderError;
     }
 
     private boolean store(Optional<BigDecimal> result, Receiver receiver, boolean protect) {

@@ -11,14 +11,22 @@ import scala.jdk.CollectionConverters.*
  * Parses the arithmetic statements:
  *
  * {{{
- * ADD      operand... TO receiver...                          size-error [END-ADD]
- * ADD      operand... [TO operand] GIVING receiver...         size-error [END-ADD]
- * SUBTRACT operand... FROM receiver...                        size-error [END-SUBTRACT]
- * SUBTRACT operand... FROM operand GIVING receiver...         size-error [END-SUBTRACT]
+ * ADD      operand... TO receiver...
+ * ADD      operand... [TO operand] GIVING receiver...
+ * SUBTRACT operand... FROM receiver...
+ * SUBTRACT operand... FROM operand GIVING receiver...
+ * MULTIPLY operand BY receiver...
+ * MULTIPLY operand BY operand GIVING receiver...
+ * DIVIDE   operand INTO receiver...
+ * DIVIDE   operand {INTO | BY} operand GIVING receiver...
+ * DIVIDE   operand {INTO | BY} operand GIVING receiver REMAINDER receiver
  *
  * operand  = numeric-literal | numeric-item
  * receiver = numeric-item [ROUNDED]
- * size-error = [[ON] SIZE ERROR statement...] [NOT [ON] SIZE ERROR statement...]    in either order
+ *
+ * Any of them can go on with:
+ * [[ON] SIZE ERROR statement...] [NOT [ON] SIZE ERROR statement...]    in either order
+ * [END-verb]
  * }}}
  *
  * A phrase or an END- word belongs to the last statement that can still take it.
@@ -28,34 +36,74 @@ import scala.jdk.CollectionConverters.*
 private[frontend] final class Arithmetic(tokens: Tokens, items: Items, statements: () => List[Statement]):
   import tokens.*
 
-  def add(): Statement = addOrSubtract("ADD", Operator.ADD, "TO")
-
-  def subtract(): Statement = addOrSubtract("SUBTRACT", Operator.SUBTRACT, "FROM")
-
-  private def addOrSubtract(verb: String, operator: Operator, preposition: String): Statement =
+  def add(): Statement =
     val line = token.line
     advance()
-    val sum = sumOf(verb)
-    if isWord("GIVING") && operator == Operator.ADD then giving(sum, verb, line)
+    val sum = sumOf("ADD")
+    if isWord("GIVING") then
+      advance()
+      Compute(sum, receiverList("ADD").asJava, sizeError("ADD"), line)
     else
-      expectWord(preposition, verb)
-      token match
-        case n: Token.Number =>
-          advance()
-          if !isWord("GIVING") then unsupported(s"numeric literal as receiver of $verb", n.line)
-          giving(operation(operator, n.value, sum, n.line), verb, line)
-        case _ =>
-          val receivers = receiverList(verb)
-          if !isWord("GIVING") then Update(operator, sum, receivers.asJava, sizeError(verb), line)
-          else
-            receivers match
-              case List(only) if !only.rounded => giving(operation(operator, only.item, sum, line), verb, line)
-              case _ => unsupported(s"GIVING after the receivers of $verb", token.line)
+      expectWord("TO", "ADD")
+      change(Operator.ADD, sum, "ADD", line)
 
-  /** Reads GIVING and the receivers that follow it. */
-  private def giving(result: Expression, verb: String, line: Int): Statement =
+  def subtract(): Statement =
+    val line = token.line
     advance()
-    Compute(result, receiverList(verb).asJava, sizeError(verb), line)
+    val sum = sumOf("SUBTRACT")
+    expectWord("FROM", "SUBTRACT")
+    change(Operator.SUBTRACT, sum, "SUBTRACT", line)
+
+  def multiply(): Statement =
+    val line = token.line
+    advance()
+    val factor = operand("MULTIPLY")
+    expectWord("BY", "MULTIPLY")
+    change(Operator.MULTIPLY, factor, "MULTIPLY", line)
+
+  def divide(): Statement =
+    val line = token.line
+    advance()
+    val first = operand("DIVIDE")
+    if isWord("BY") then
+      advance()
+      val divisor = operand("DIVIDE")
+      if !isWord("GIVING") then unsupported("DIVIDE ... BY without GIVING", token.line)
+      giving(Operator.DIVIDE, first, divisor, "DIVIDE", line)
+    else
+      expectWord("INTO", "DIVIDE")
+      change(Operator.DIVIDE, first, "DIVIDE", line)
+
+  /**
+   * Reads what follows TO, FROM, BY or INTO. These are receivers that the operation changes, or with GIVING the
+   * left side of the operation.
+   */
+  private def change(operator: Operator, right: Expression, verb: String, line: Int): Statement =
+    token match
+      case n: Token.Number =>
+        advance()
+        if !isWord("GIVING") then unsupported(s"numeric literal as receiver of $verb", n.line)
+        giving(operator, n.value, right, verb, line)
+      case _ =>
+        val receivers = receiverList(verb)
+        if isWord("REMAINDER") then unsupported("REMAINDER without GIVING", token.line)
+        else if !isWord("GIVING") then Update(operator, right, receivers.asJava, sizeError(verb), line)
+        else
+          receivers match
+            case List(only) if !only.rounded => giving(operator, only.item, right, verb, line)
+            case _ => unsupported(s"GIVING after the receivers of $verb", token.line)
+
+  /** Reads GIVING and what follows it. */
+  private def giving(operator: Operator, left: Expression, right: Expression, verb: String, line: Int): Statement =
+    advance()
+    val receivers = receiverList(verb)
+    if operator == Operator.DIVIDE && isWord("REMAINDER") then
+      if receivers.size > 1 then unsupported("REMAINDER after several receivers", token.line)
+      advance()
+      val remainder = receiver(verb).getOrElse(unsupported(s"${describe(token)} as receiver of REMAINDER", token.line))
+      // GnuCOBOL accepts ROUNDED behind the remainder too, and does not round.
+      DivideWithRemainder(left, right, receivers.head, remainder.item, sizeError(verb), line)
+    else Compute(operation(operator, left, right, line), receivers.asJava, sizeError(verb), line)
 
   /** Reads one or more operands. Several of them are added up from left to right. */
   private def sumOf(verb: String): Expression =
@@ -82,19 +130,22 @@ private[frontend] final class Arithmetic(tokens: Tokens, items: Items, statement
 
   private def receiverList(verb: String): List[Receiver] =
     val receivers = ArrayBuffer[Receiver]()
-    var more = true
-    while more do
-      token match
-        case w: Token.Word if !DataNames.isReserved(w.upper) =>
-          val item = items.numericReference(w, s"receiver of $verb")
-          val rounded = isWord("ROUNDED")
-          if rounded then
-            advance()
-            if isWord("MODE") then unsupported("ROUNDED MODE", token.line)
-          receivers += Receiver(item, rounded)
-        case _ => more = false
+    var next = receiver(verb)
+    while next.nonEmpty do
+      receivers ++= next
+      next = receiver(verb)
     if receivers.isEmpty then unsupported(s"${describe(token)} as receiver of $verb", token.line)
     receivers.toList
+
+  private def receiver(verb: String): Option[Receiver] = token match
+    case w: Token.Word if !DataNames.isReserved(w.upper) =>
+      val item = items.numericReference(w, s"receiver of $verb")
+      val rounded = isWord("ROUNDED")
+      if rounded then
+        advance()
+        if isWord("MODE") then unsupported("ROUNDED MODE", token.line)
+      Some(Receiver(item, rounded))
+    case _ => None
 
   /** Reads the SIZE ERROR phrases and the END- word of `verb`, as far as they are there. */
   private def sizeError(verb: String): SizeErrorPhrases =

@@ -163,6 +163,25 @@ as in the tables above. These rules have no ids yet, because the generator does 
    one has no opposite there. With `ROUNDED` or a `SIZE ERROR` phrase the result is right.
    (`subtract-lowest-integer`) (surprising)
 
+### MULTIPLY and DIVIDE
+
+1. `MULTIPLY A BY B` and `DIVIDE A INTO B` change `B`, which is read again for each receiver like any other
+   operand. With `GIVING` the operands keep their values. Products are exact. (`multiply-by`,
+   `multiply-giving`, `divide-into`, `divide-giving`)
+2. A division keeps 38 decimal places, plus as many as the dividend has more than the divisor. The rest is
+   cut and not rounded. `DIVIDE 2 BY 3` with a `ROUNDED` receiver of 38 decimal places ends in 6, and
+   `DIVIDE 2.0 BY 3` ends in 7. (`divide-precision`) (surprising, open)
+3. A division by zero changes nothing, with or without a phrase. With one it is a size error.
+   (`divide-by-zero`) (open)
+4. `REMAINDER` is the dividend minus the divisor times the quotient, with the quotient cut to the decimal
+   places of its receiver. So 7 / 2 leaves 1 for `PIC 9` and 0 for `PIC 9V9`, and the remainder has the sign
+   of the dividend. (`remainder-signs`, `remainder-decimals`)
+5. When the quotient is `ROUNDED`, the remainder still belongs to the quotient that is cut.
+   (`remainder-rounded`)
+6. When the quotient is too large for its receiver, the remainder is stored all the same, and belongs to the
+   whole quotient. It is stored last. (`remainder-too-large`)
+7. `ROUNDED` behind the remainder compiles and does nothing. (`remainder-not-rounded`) (surprising)
+
 ### SIZE ERROR
 
 1. With `ON SIZE ERROR` or `NOT ON SIZE ERROR`, a receiver keeps its bytes when the result has too many

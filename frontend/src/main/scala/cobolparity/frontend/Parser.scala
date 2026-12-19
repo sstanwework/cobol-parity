@@ -20,7 +20,7 @@ import scala.jdk.CollectionConverters.*
  * sentence  = statement... .
  * statement = DISPLAY operand... [[WITH] NO ADVANCING]
  *           | MOVE sender TO data-name...
- *           | ADD ... | SUBTRACT ...
+ *           | ADD ... | SUBTRACT ... | MULTIPLY ... | DIVIDE ...
  *           | STOP RUN
  * operand   = literal | data-name
  * sender    = literal | data-name | SPACE | SPACES | ZERO | ZEROS | ZEROES
@@ -131,6 +131,8 @@ private[frontend] final class Parser(lexer: Lexer):
     case "MOVE"     => Some(move())
     case "ADD"      => Some(arithmetic.add())
     case "SUBTRACT" => Some(arithmetic.subtract())
+    case "MULTIPLY" => Some(arithmetic.multiply())
+    case "DIVIDE"   => Some(arithmetic.divide())
     case "STOP"     => Some(stopRun())
     case _          => None
 
