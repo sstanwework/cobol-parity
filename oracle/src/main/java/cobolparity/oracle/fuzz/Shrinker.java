@@ -85,10 +85,21 @@ final class Shrinker {
     /** Takes the first candidate that fails as the current program does. Returns whether there was one. */
     private boolean replaceByOneOf(List<SourceProgram> candidates) {
         ProgramSize limit = ProgramSize.of(current);
+        String currentText = text(current);
         List<SourceProgram> group = new ArrayList<>();
         for (SourceProgram candidate : candidates) {
-            if (ProgramSize.of(candidate).compareTo(limit) < 0 && tried.add(text(candidate))) {
-                group.add(candidate);
+            if (ProgramSize.of(candidate).compareTo(limit) < 0) {
+                String text = text(candidate);
+                if (text.equals(currentText)) {
+                    // What went did not show, such as the layout of a token that is not there. So it still fails.
+                    if (group.isEmpty() || !replaceByOneOfGroup(group)) {
+                        current = candidate;
+                    }
+                    return true;
+                }
+                if (tried.add(text)) {
+                    group.add(candidate);
+                }
             }
             if (group.size() == GROUP) {
                 if (replaceByOneOfGroup(group)) {
@@ -142,7 +153,7 @@ final class Shrinker {
     static String describe(SourceProgram program) {
         byte[] source = program.source();
         long lines = text(program).lines().count();
-        return "statements " + program.statements().size() + ", items " + program.items().size() + ", lines "
+        return "statements " + ProgramSize.of(program).statements() + ", items " + program.items().size() + ", lines "
                 + lines + ", bytes " + source.length;
     }
 

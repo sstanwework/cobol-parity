@@ -1,6 +1,7 @@
 package cobolparity.oracle.generator;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * A program before it is written down. It holds everything that decides what the source looks like.
@@ -44,9 +45,7 @@ public record SourceProgram(
                 name,
                 emptyData,
                 items.stream().map(item -> item.withLooks(List.of())).toList(),
-                statements.stream()
-                        .map(statement -> statement.with(statement.period(), List.of()))
-                        .toList(),
+                Statements.changed(statements, statement -> Optional.of(statement.with(statement.period(), List.of()))),
                 List.of(),
                 List.of(),
                 List.of());
@@ -58,8 +57,8 @@ public record SourceProgram(
     }
 
     /**
-     * The source with two additions that are outside the subset: a REDEFINES behind each item, and at the
-     * end of the run a DISPLAY of all of them. Its output is that of {@link #source()} followed by the
+     * The source with two additions that are outside the subset: a REDEFINES behind each item, and a DISPLAY of
+     * all of them wherever the run can end. Its output is that of {@link #source()} followed by the
      * bytes of the items.
      */
     public byte[] sourceWithStorageShown() {

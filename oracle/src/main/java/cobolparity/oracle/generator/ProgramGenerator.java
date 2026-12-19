@@ -1,8 +1,10 @@
 package cobolparity.oracle.generator;
 
 import cobolparity.oracle.generator.SourceProgram.EmptyData;
+import cobolparity.oracle.generator.SourceStatement.Arithmetic;
 import cobolparity.oracle.generator.SourceStatement.Display;
 import cobolparity.oracle.generator.SourceStatement.Move;
+import cobolparity.oracle.generator.SourceStatement.Phrase;
 import cobolparity.oracle.generator.SourceStatement.Stop;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -21,14 +23,16 @@ public final class ProgramGenerator {
      * Changes whenever the same seed and size give another program than before. A test pins the hashes of a
      * few programs, and they are updated together with this number.
      */
-    public static final int VERSION = 1;
+    public static final int VERSION = 2;
 
     /** The size used when none is given. */
     public static final int DEFAULT_SIZE = 60;
 
-    private static final int MAX_DIGITS = 38;
+    private static final int MAX_DIGITS = NumberChoices.MAX_DIGITS;
     private static final int MAX_LITERAL = 8191;
     private static final int MAX_NAME = 63;
+    /** How deep statements in SIZE ERROR phrases can be nested. */
+    private static final int MAX_DEPTH = 100;
 
     private static final String DIGITS = "0123456789";
     private static final String SPECIAL = "+-.,/ \"'()<>=;:*$&%#@!?{}[]|~^_`\\";
@@ -45,16 +49,25 @@ public final class ProgramGenerator {
     private final int size;
     private final String programName;
     private final Layout layout;
+    private final NumberChoices literals;
+    private final Limits limits = new Limits();
     private final List<SourceItem> items = new ArrayList<>();
+    /** Those of the items that are numeric. */
+    private final List<SourceItem> numbers = new ArrayList<>();
+    private final CalculationGenerator calculations;
     private final Set<String> names = new HashSet<>();
     /** The item a statement used last. Using it again makes statements depend on each other. */
     private SourceItem recent;
+    /** How many more statements the program can get, counting those in SIZE ERROR phrases. */
+    private int remaining;
 
     private ProgramGenerator(long seed, int size) {
         this.choices = new Choices(seed);
         this.size = size;
         this.programName = "GENERATED-" + Long.toUnsignedString(seed);
         this.layout = new Layout(choices.split());
+        this.literals = new NumberChoices(choices);
+        this.calculations = new CalculationGenerator(choices, literals, limits, numbers);
     }
 
     /**
@@ -71,20 +84,25 @@ public final class ProgramGenerator {
     private SourceProgram program() {
         int itemCount = choices.oneIn(25) ? 0 : choices.between(1, 2 + size / 3);
         for (int i = 0; i < itemCount; i++) {
-            items.add(item(i));
+            SourceItem item = item(i);
+            items.add(item);
+            limits.add(item);
+            if (!item.picture().text()) {
+                numbers.add(item);
+            }
         }
         List<SourceStatement> statements = new ArrayList<>();
-        int statementCount = choices.between(1, size);
-        for (int i = 0; i < statementCount; i++) {
-            statements.add(statement());
+        remaining = choices.between(1, size);
+        while (remaining > 0) {
+            statements.add(statement(0, 0));
         }
         if (!items.isEmpty() && choices.oneIn(3)) {
             for (SourceItem item : items) {
-                statements.add(display(List.of(new Term.Item(item.name())), ""));
+                statements.add(display(List.of(new Term.Item(item.name())), "", 0));
             }
         }
         if (!choices.oneIn(4)) {
-            statements.add(stop());
+            statements.add(stop(0));
         }
         return new SourceProgram(
                 programName,
@@ -166,13 +184,13 @@ public final class ProgramGenerator {
         if (kind == 0) {
             return figurative(picture.text());
         }
-        if (picture.text() ? kind < 8 : kind < 4) {
+        if (kind < (picture.text() ? 8 : 3)) {
             return valueText(picture.length());
         }
-        if (picture.signed() && kind < 7) {
+        if (picture.signed() && kind < 6) {
             return new Term.Text(storedNumber(picture.length()), '"');
         }
-        return number(picture, picture.text() || picture.signed(), !picture.text());
+        return literals.near(picture, picture.text() || picture.signed(), !picture.text());
     }
 
     /**
@@ -208,7 +226,7 @@ public final class ProgramGenerator {
             };
         };
         String content = switch (choices.below(11)) {
-            case 0 -> digits(length);
+            case 0 -> literals.digits(length);
             case 1 -> " ".repeat(length);
             case 2 -> String.valueOf(choices.pick(choices.oneIn(2) ? "0 9-A" : MEANINGFUL)).repeat(length);
             case 3, 4 -> spelledNumber();
@@ -247,9 +265,9 @@ public final class ProgramGenerator {
     /** A number as a person would write it into a text, sometimes with a mistake in it. */
     private String spelledNumber() {
         StringBuilder text = new StringBuilder(" ".repeat(choices.below(3)));
-        text.append(choices.pick(List.of("", "", "+", "-", "-"))).append(digits(choices.below(6)));
+        text.append(choices.pick(List.of("", "", "+", "-", "-"))).append(literals.digits(choices.below(6)));
         if (choices.oneIn(2)) {
-            text.append('.').append(digits(choices.below(4)));
+            text.append('.').append(literals.digits(choices.below(4)));
         }
         text.repeat(' ', choices.below(3));
         if (!text.isEmpty() && choices.oneIn(3)) {
@@ -258,46 +276,31 @@ public final class ProgramGenerator {
         return text.toString();
     }
 
-    private String digits(int count) {
-        int kind = choices.below(6);
-        StringBuilder digits = new StringBuilder();
-        for (int i = 0; i < count; i++) {
-            digits.append(switch (kind) {
-                case 0 -> '0';
-                case 1 -> '9';
-                // Zeros on one side, where they get cut off or filled in.
-                case 2 -> i < count / 2 ? '0' : choices.pick(DIGITS);
-                case 3 -> i >= count / 2 ? '0' : choices.pick(DIGITS);
-                default -> choices.pick(DIGITS);
-            });
-        }
-        return digits.toString();
-    }
-
-    /** A numeric literal with about as many digits as the picture has. */
-    private Term.Number number(Picture near, boolean signAllowed, boolean decimalsAllowed) {
-        int whole = choices.oneIn(20)
-                ? choices.between(1, MAX_DIGITS)
-                : Math.min(MAX_DIGITS, Math.max(0, near.whole() + choices.between(-2, 2)));
-        int scale = !decimalsAllowed || choices.oneIn(3) ? 0 : Math.max(0, near.scale() + choices.between(-2, 2));
-        scale = Math.min(scale, MAX_DIGITS - whole);
-        if (whole + scale == 0) {
-            whole = 1;
-        }
-        String sign = signAllowed ? choices.pick(List.of("", "", "+", "-", "-")) : "";
-        return new Term.Number(sign + digits(whole) + (scale > 0 ? "." + digits(scale) : ""));
-    }
-
     // Statements
 
-    private SourceStatement statement() {
-        if (items.isEmpty() || choices.below(100) < 35) {
-            return display();
+    /**
+     * @param depth how many SIZE ERROR phrases the statement stands in
+     * @param chain how many more statements are to be nested in each other from here on, if there is room
+     */
+    private SourceStatement statement(int depth, int chain) {
+        remaining--;
+        int kind = choices.below(100);
+        if (items.isEmpty() || chain == 0 && kind < 28) {
+            return display(depth);
         }
-        if (choices.oneIn(150)) {
-            return stop();
+        // In a phrase that may not run, it does less harm.
+        if (chain == 0 && choices.oneIn(depth == 0 ? 150 : 20)) {
+            return stop(depth);
         }
-        return move();
+        if (!numbers.isEmpty() && (chain > 0 || kind < 64)) {
+            return arithmetic(depth, chain);
+        }
+        return move(depth);
+    }
+
+    /** Inside a phrase there is no period. */
+    private boolean period(int depth) {
+        return depth > 0 || !choices.oneIn(6);
     }
 
     /** An item, often the one used last. */
@@ -308,28 +311,38 @@ public final class ProgramGenerator {
         return recent;
     }
 
-    private Display display() {
+    private SourceItem aNumber() {
+        if (recent == null || recent.picture().text() || !choices.oneIn(3)) {
+            recent = choices.pick(numbers);
+        }
+        return recent;
+    }
+
+    private Display display(int depth) {
         List<Term> operands = new ArrayList<>();
         for (int i = choices.oneIn(3) ? choices.between(2, 6) : 1; i > 0; i--) {
             operands.add(switch (items.isEmpty() ? choices.below(2) : choices.below(6)) {
                 case 0 -> text(8);
-                case 1 -> number(choices.oneIn(2) ? Picture.plainNumber(3, 2, true) : Picture.plainNumber(1, 0, true),
-                        true, true);
+                case 1 -> literals.near(
+                        choices.oneIn(2) ? Picture.plainNumber(3, 2, true) : Picture.plainNumber(1, 0, true),
+                        true,
+                        true);
                 default -> new Term.Item(anItem().name());
             });
         }
-        return display(operands, choices.oneIn(6) ? choices.pick(List.of("NO ADVANCING", "WITH NO ADVANCING")) : "");
+        String advancing = choices.oneIn(6) ? choices.pick(List.of("NO ADVANCING", "WITH NO ADVANCING")) : "";
+        return display(operands, advancing, depth);
     }
 
-    private Display display(List<Term> operands, String advancing) {
-        return new Display(operands, advancing, !choices.oneIn(6), layout.looks(operands.size() + 5));
+    private Display display(List<Term> operands, String advancing, int depth) {
+        return new Display(operands, advancing, period(depth), layout.looks(operands.size() + 5));
     }
 
-    private Stop stop() {
-        return new Stop(!choices.oneIn(6), layout.looks(3));
+    private Stop stop(int depth) {
+        return new Stop(period(depth), layout.looks(3));
     }
 
-    private Move move() {
+    private SourceStatement move(int depth) {
         SourceItem first = anItem();
         Term sender;
         boolean toTextAllowed = true;
@@ -342,7 +355,7 @@ public final class ProgramGenerator {
             }
             case 1, 2 -> sender = text(first.picture().length());
             case 3, 4 -> {
-                Term.Number number = number(first.picture(), true, !first.picture().text());
+                Term.Number number = literals.near(first.picture(), true, !first.picture().text());
                 toTextAllowed = !number.hasDecimals();
                 sender = number;
             }
@@ -365,7 +378,57 @@ public final class ProgramGenerator {
             // Every item with decimal places can go to itself.
             receivers.add(((Term.Item) sender).name());
         }
-        return new Move(sender, receivers, !choices.oneIn(6), layout.looks(receivers.size() + 5));
+        if (!limits.allowMove(sender, receivers)) {
+            return display(depth);
+        }
+        return new Move(sender, receivers, period(depth), layout.looks(receivers.size() + 5));
+    }
+
+    private SourceStatement arithmetic(int depth, int chain) {
+        Optional<Arithmetic> drawn = calculations.arithmetic(aNumber());
+        if (drawn.isEmpty()) {
+            return display(depth);
+        }
+        int links = depth == 0 && choices.oneIn(40) ? choices.between(3, MAX_DEPTH - 1) : chain;
+        Arithmetic statement = drawn.get().withPhrases(phrases(depth, links));
+        return new Arithmetic(
+                statement.calculation(),
+                statement.receivers(),
+                statement.phrases(),
+                choices.oneIn(statement.phrases().isEmpty() ? 6 : 2),
+                period(depth),
+                layout.looks(tokens(statement)));
+    }
+
+    private List<Phrase> phrases(int depth, int chain) {
+        List<Phrase> phrases = new ArrayList<>();
+        if (depth == MAX_DEPTH || chain == 0 && choices.below(5) < 3) {
+            return phrases;
+        }
+        boolean negated = choices.oneIn(2);
+        for (int i = choices.oneIn(3) ? 2 : 1; i > 0 && remaining > 0; i--) {
+            List<SourceStatement> statements = new ArrayList<>();
+            do {
+                statements.add(statement(depth + 1, statements.isEmpty() ? Math.max(0, chain - 1) : 0));
+            } while (remaining > 0 && choices.oneIn(3));
+            phrases.add(new Phrase(negated, choices.oneIn(2), statements));
+            negated = !negated;
+        }
+        return phrases;
+    }
+
+    /** At least as many as the statement has itself, without the statements in its phrases. */
+    private static int tokens(Arithmetic statement) {
+        int calculation = switch (statement.calculation()) {
+            case Calculation.Listing listing -> listing.operands().size() + 5;
+            // Each part comes with an operator or with parentheses.
+            case Calculation.Computed computed -> 3 * parts(computed.formula());
+        };
+        return 1 + calculation + 2 * statement.receivers().size() + 4 * statement.phrases().size() + 2;
+    }
+
+    private static int parts(Formula formula) {
+        return 1 + formula.parts().stream().mapToInt(ProgramGenerator::parts).sum();
     }
 
     /** Draws looks. Some programs are plain, some have a few odd places, and some are odd throughout. */
@@ -387,7 +450,9 @@ public final class ProgramGenerator {
             }
             List<Look> looks = new ArrayList<>();
             for (int i = 0; i < count; i++) {
-                looks.add(choices.oneIn(oddOneIn) ? odd() : new Look(0, 0, letters, false, 12, false, List.of(), "", ""));
+                looks.add(choices.oneIn(oddOneIn)
+                        ? odd()
+                        : new Look(0, 0, choices.oneIn(3), letters, false, 12, false, List.of(), "", ""));
             }
             return looks;
         }
@@ -397,6 +462,7 @@ public final class ProgramGenerator {
             return new Look(
                     newLine ? choices.between(8, 72) : 0,
                     choices.oneIn(3) ? choices.between(10, 50) : choices.between(0, 4),
+                    choices.oneIn(3),
                     choices.oneIn(3) ? choices.pick(List.of(Look.Letters.values())) : letters,
                     !choices.oneIn(3),
                     continuationColumn(),

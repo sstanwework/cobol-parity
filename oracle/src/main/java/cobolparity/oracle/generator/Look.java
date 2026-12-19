@@ -9,6 +9,8 @@ import java.util.Locale;
  * @param column the column to start a new line at, or 0 to stay on the line if the token fits
  * @param extraSpaces how many spaces more than necessary stand in front of it on the same line. The first
  *     word of a statement, item or header stays on the line of the one before only if this is above 0
+ * @param tight whether no space stands in front of it on the same line if it is part of a formula and COBOL does not
+ *     need one there
  * @param letters the case of its letters, if it is not a literal
  * @param runsOn whether a literal that does not fit starts here anyway and continues on the next line. If
  *     not, it starts on a new line first
@@ -21,6 +23,7 @@ import java.util.Locale;
 public record Look(
         int column,
         int extraSpaces,
+        boolean tight,
         Letters letters,
         boolean runsOn,
         int continuationColumn,
@@ -56,7 +59,7 @@ public record Look(
     }
 
     /** One space between tokens, capitals, and nothing that is not needed. */
-    public static final Look PLAIN = new Look(0, 0, Letters.UPPER, false, 12, false, List.of(), "", "");
+    public static final Look PLAIN = new Look(0, 0, false, Letters.UPPER, false, 12, false, List.of(), "", "");
 
     public Look {
         linesBefore = List.copyOf(linesBefore);

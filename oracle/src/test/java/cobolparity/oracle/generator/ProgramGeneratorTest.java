@@ -9,6 +9,7 @@ import cobolparity.engine.Interpreter;
 import cobolparity.frontend.Frontend;
 import cobolparity.ir.AlphanumericLiteral;
 import cobolparity.ir.AlphanumericType;
+import cobolparity.ir.ArithmeticStatement;
 import cobolparity.ir.DataItem;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.DataType;
@@ -18,17 +19,22 @@ import cobolparity.ir.NumericLiteral;
 import cobolparity.ir.NumericType;
 import cobolparity.ir.Program;
 import cobolparity.ir.Sender;
+import cobolparity.ir.SizeErrorPhrases;
 import cobolparity.ir.Statement;
+import cobolparity.oracle.generator.SourceStatement.Arithmetic;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.BiConsumer;
@@ -64,15 +70,15 @@ class ProgramGeneratorTest {
      */
     @Test
     void theSourceOfAFewSeedsIsPinned() {
-        assertEquals(1, ProgramGenerator.VERSION);
-        assertEquals("e5e7555e377a2136", hash(1, SIZE));
-        assertEquals("c9b5b166c84c1c91", hash(2, SIZE));
-        assertEquals("bf1b2a902334ed89", hash(3, SIZE));
-        assertEquals("266455039c0e815e", hash(20_000, SIZE));
-        assertEquals("88acc2654e0999bb", hash(Long.MAX_VALUE, SIZE));
-        assertEquals("d9949451a4d966e5", hash(-1, SIZE));
-        assertEquals("2119abb6d0ee330e", hash(7, 5));
-        assertEquals("f517fcd05b0d32d6", hash(7, 300));
+        assertEquals(2, ProgramGenerator.VERSION);
+        assertEquals("81f3df762c499700", hash(1, SIZE));
+        assertEquals("c6cc59d633322a4b", hash(2, SIZE));
+        assertEquals("ef74bc6f13b8802f", hash(3, SIZE));
+        assertEquals("a1a253f1875ec513", hash(20_000, SIZE));
+        assertEquals("a3dab82f60f1893f", hash(Long.MAX_VALUE, SIZE));
+        assertEquals("e1e8f51835d96b26", hash(-1, SIZE));
+        assertEquals("5ab1ed58e633e517", hash(7, 5));
+        assertEquals("927f19ac08d1d7a7", hash(7, 300));
     }
 
     @Test
@@ -123,7 +129,8 @@ class ProgramGeneratorTest {
         for (long seed = 1; seed <= 200; seed++) {
             SourceProgram small = ProgramGenerator.generate(seed, 3);
             // The displays of all items and STOP RUN come on top.
-            assertTrue(small.statements().size() <= 3 + small.items().size() + 1, "seed " + seed);
+            int most = 3 + small.items().size() + 1;
+            assertTrue(Statements.count(small.statements()) <= most, "seed " + seed);
             assertTrue(small.items().size() <= 3, "seed " + seed);
         }
     }
@@ -156,6 +163,19 @@ class ProgramGeneratorTest {
         } + " to " + kind(to);
     }
 
+    /** Every statement, each before those in its SIZE ERROR phrases. */
+    private static List<Statement> withNested(List<Statement> statements) {
+        List<Statement> all = new ArrayList<>();
+        for (Statement statement : statements) {
+            all.add(statement);
+            if (statement instanceof ArithmeticStatement arithmetic) {
+                all.addAll(withNested(arithmetic.phrases().onSizeError()));
+                all.addAll(withNested(arithmetic.phrases().notOnSizeError()));
+            }
+        }
+        return all;
+    }
+
     @Test
     void everyPairingThatGnuCobolCompilesTurnsUpInEverySizeRelation() {
         Set<String> expected = new TreeSet<>(Set.of("SPACE to X"));
@@ -179,7 +199,7 @@ class ProgramGeneratorTest {
             for (DataItem item : compiled.workingStorage()) {
                 types.put(item.name(), item.type());
             }
-            for (Statement statement : compiled.statements()) {
+            for (Statement statement : withNested(compiled.statements())) {
                 if (statement instanceof Move move) {
                     move.receivers().forEach(
                             receiver -> found.add(pairing(move.sender(), types.get(receiver.name()), types)));
@@ -192,6 +212,156 @@ class ProgramGeneratorTest {
         Set<String> unexpected = new TreeSet<>(found);
         unexpected.removeAll(expected);
         assertEquals(Set.of(), unexpected);
+    }
+
+    private static String operand(Term term) {
+        return term instanceof Term.Item ? "item" : "literal";
+    }
+
+    private static String form(Arithmetic statement) {
+        return statement.calculation().verb() + switch (statement.calculation()) {
+            case Calculation.Computed computed -> "";
+            case Calculation.Listing listing -> " "
+                    + listing.link()
+                    + listing.other().map(other -> " " + operand(other)).orElse("")
+                    + (listing.giving() ? " GIVING" : "")
+                    + listing.remainder().map(to -> " REMAINDER" + (to.rounded() ? " ROUNDED" : "")).orElse("");
+        };
+    }
+
+    private static void parts(Formula formula, Set<String> found) {
+        switch (formula) {
+            case Formula.Value value -> {}
+            case Formula.Signed signed -> found.add("sign " + signed.sign());
+            case Formula.Operation operation -> found.add("operator " + operation.operator());
+            case Formula.Grouped grouped -> found.add("parentheses");
+        }
+        formula.parts().forEach(part -> parts(part, found));
+    }
+
+    @Test
+    void everyFormOfArithmeticTurnsUp() {
+        Set<String> expected = new TreeSet<>(Set.of(
+                "COMPUTE", "ADD TO", "SUBTRACT FROM", "MULTIPLY BY", "DIVIDE INTO", "ADD  GIVING",
+                "sign +", "sign -", "operator +", "operator -", "operator *", "operator /", "parentheses"));
+        for (String other : List.of(" item GIVING", " literal GIVING")) {
+            for (String verb : List.of("ADD TO", "SUBTRACT FROM", "MULTIPLY BY", "DIVIDE INTO", "DIVIDE BY")) {
+                expected.add(verb + other);
+            }
+            for (String remainder : List.of(" REMAINDER", " REMAINDER ROUNDED")) {
+                expected.add("DIVIDE INTO" + other + remainder);
+                expected.add("DIVIDE BY" + other + remainder);
+            }
+        }
+        for (String verb : List.of("ADD", "SUBTRACT", "MULTIPLY", "DIVIDE", "COMPUTE")) {
+            expected.add(verb + " to several");
+            expected.add(verb + " ROUNDED");
+            expected.add(verb + " END-" + verb);
+            for (String phrases : List.of("[ON]", "[NOT]", "[ON, NOT]", "[NOT, ON]")) {
+                expected.add(verb + " " + phrases);
+            }
+        }
+        expected.addAll(List.of("ADD of several", "SUBTRACT of several"));
+        expected.addAll(List.of("DISPLAY in a phrase", "MOVE in a phrase", "STOP RUN in a phrase", "20 phrases deep"));
+        Set<String> found = new TreeSet<>();
+        forSeeds(2000, (seed, program) -> {
+            Statements.visit(program.statements(), statement -> forms(statement, found));
+            if (depth(program.statements()) >= 20) {
+                found.add("20 phrases deep");
+            }
+        });
+        assertEquals(expected, found);
+    }
+
+    private static void forms(SourceStatement statement, Set<String> found) {
+        if (!(statement instanceof Arithmetic arithmetic)) {
+            return;
+        }
+        String verb = arithmetic.calculation().verb();
+        found.add(form(arithmetic));
+        if (arithmetic.receivers().size() > 1) {
+            found.add(verb + " to several");
+        }
+        if (arithmetic.receivers().stream().anyMatch(SourceStatement.Receiver::rounded)) {
+            found.add(verb + " ROUNDED");
+        }
+        if (arithmetic.endWord()) {
+            found.add(verb + " END-" + verb);
+        }
+        if (arithmetic.calculation() instanceof Calculation.Listing listing && listing.operands().size() > 1) {
+            found.add(verb + " of several");
+        }
+        if (arithmetic.calculation() instanceof Calculation.Computed computed) {
+            parts(computed.formula(), found);
+        }
+        if (!arithmetic.phrases().isEmpty()) {
+            found.add(verb + " "
+                    + arithmetic.phrases().stream().map(phrase -> phrase.negated() ? "NOT" : "ON").toList());
+        }
+        for (SourceStatement.Phrase phrase : arithmetic.phrases()) {
+            for (SourceStatement nested : phrase.statements()) {
+                switch (nested) {
+                    case SourceStatement.Display display -> found.add("DISPLAY in a phrase");
+                    case SourceStatement.Move move -> found.add("MOVE in a phrase");
+                    case SourceStatement.Stop stop -> found.add("STOP RUN in a phrase");
+                    case Arithmetic inner -> {}
+                }
+            }
+        }
+    }
+
+    /** Which statements stand in which phrase, as the generator means it. */
+    private static String nesting(List<SourceStatement> statements) {
+        StringBuilder text = new StringBuilder();
+        for (SourceStatement statement : statements) {
+            text.append(statement.getClass().getSimpleName().charAt(0));
+            if (statement instanceof Arithmetic arithmetic && !arithmetic.phrases().isEmpty()) {
+                for (boolean negated : List.of(false, true)) {
+                    text.append(negated ? "!(" : "(");
+                    arithmetic.phrases().stream()
+                            .filter(phrase -> phrase.negated() == negated)
+                            .forEach(phrase -> text.append(nesting(phrase.statements())));
+                    text.append(')');
+                }
+            }
+        }
+        return text.toString();
+    }
+
+    /** The same for a compiled program. */
+    private static String compiledNesting(List<Statement> statements) {
+        StringBuilder text = new StringBuilder();
+        for (Statement statement : statements) {
+            if (statement instanceof ArithmeticStatement arithmetic) {
+                text.append('A');
+                if (!arithmetic.phrases().equals(SizeErrorPhrases.NONE)) {
+                    text.append('(').append(compiledNesting(arithmetic.phrases().onSizeError()));
+                    text.append(")!(").append(compiledNesting(arithmetic.phrases().notOnSizeError())).append(')');
+                }
+            } else {
+                text.append(statement.getClass().getSimpleName().charAt(0));
+            }
+        }
+        return text.toString();
+    }
+
+    /** The printer has to write an END- word wherever something would move to another statement without it. */
+    @Test
+    void everyStatementStandsInThePhraseItWasMeantFor() {
+        forSeeds(3000, (seed, program) -> assertEquals(
+                nesting(program.statements()), compiledNesting(Frontend.compile(program.source()).statements())));
+    }
+
+    private static int depth(List<SourceStatement> statements) {
+        int deepest = 0;
+        for (SourceStatement statement : statements) {
+            if (statement instanceof Arithmetic arithmetic) {
+                for (SourceStatement.Phrase phrase : arithmetic.phrases()) {
+                    deepest = Math.max(deepest, 1 + depth(phrase.statements()));
+                }
+            }
+        }
+        return deepest;
     }
 
     @Test
@@ -233,8 +403,82 @@ class ProgramGeneratorTest {
         return source.substring(source.indexOf("           DISPLAY"));
     }
 
+    /** The text of statements in plain layout, from the first one on. */
+    private static String printed(SourceStatement... statements) {
+        SourceProgram program = new SourceProgram("TEST", SourceProgram.EmptyData.NOTHING, List.of(),
+                List.of(statements), List.of(), List.of(), List.of());
+        String source = new String(program.source(), StandardCharsets.US_ASCII);
+        return source.substring(source.indexOf("DIVISION.\n", source.indexOf("PROCEDURE")) + 10);
+    }
+
+    private static Arithmetic addOne(boolean period, SourceStatement.Phrase... phrases) {
+        return new Arithmetic(
+                new Calculation.Listing("ADD", List.of(new Term.Number("1")), "TO", Optional.empty(), Optional.empty()),
+                List.of(new SourceStatement.Receiver("A", false)), List.of(phrases), false, period, List.of());
+    }
+
+    private static SourceStatement.Phrase phrase(boolean negated, SourceStatement... statements) {
+        return new SourceStatement.Phrase(negated, true, List.of(statements));
+    }
+
+    @Test
+    void anEndWordIsWrittenWhereItIsNeeded() {
+        SourceStatement stop = new SourceStatement.Stop(true, List.of());
+        assertEquals(
+                """
+                           ADD 1 TO A
+                               ON SIZE ERROR
+                                   STOP RUN
+                           END-ADD
+                           STOP RUN.
+                """,
+                printed(addOne(false, phrase(false, stop)), stop));
+        // The inner ADD would take the second phrase. After it, the outer one has both.
+        assertEquals(
+                """
+                           ADD 1 TO A
+                               ON SIZE ERROR
+                                   ADD 1 TO A
+                                       ON SIZE ERROR
+                                           STOP RUN
+                                   END-ADD
+                               NOT ON SIZE ERROR
+                                   ADD 1 TO A
+                                       ON SIZE ERROR
+                                           STOP RUN.
+                """,
+                printed(addOne(true, phrase(false, addOne(true, phrase(false, stop))),
+                        phrase(true, addOne(true, phrase(false, stop))))));
+    }
+
+    /** A COMPUTE whose tokens all have the same look. */
+    private static String compute(Formula formula, Look look) {
+        return printed(new Arithmetic(
+                new Calculation.Computed(formula), List.of(new SourceStatement.Receiver("A", false)), List.of(), false,
+                true, Collections.nCopies(50, look)));
+    }
+
+    @Test
+    void aFormulaHasTheParenthesesAndSpacesItNeeds() {
+        Formula b = new Formula.Value(new Term.Item("B"));
+        Formula five = new Formula.Value(new Term.Number("5"));
+        Formula minusFive = new Formula.Value(new Term.Number("-5"));
+        Formula difference = new Formula.Operation('-', b, five);
+        Formula formula = new Formula.Operation(
+                '/',
+                new Formula.Operation('*', difference, new Formula.Signed('-', b)),
+                new Formula.Operation('*', minusFive, new Formula.Signed('-', difference)));
+        Look plain = Look.PLAIN;
+        assertEquals("           COMPUTE A = ( B - 5 ) * - B / ( -5 * - ( B - 5 ) ).\n", compute(formula, plain));
+        Look tight = new Look(0, 0, true, Look.Letters.UPPER, false, 12, false, List.of(), "", "");
+        assertEquals("           COMPUTE A=(B - 5)*-B/(-5*-(B - 5)).\n", compute(formula, tight));
+        Formula sums = new Formula.Operation('-', b, new Formula.Operation('+', new Formula.Signed('-', five), five));
+        assertEquals("           COMPUTE A=B -(- 5+ 5).\n", compute(sums, tight));
+        assertEquals("           COMPUTE A=B - -5.\n", compute(new Formula.Operation('-', b, minusFive), tight));
+    }
+
     private static Look literalLook(int column, int continuationColumn, boolean dropsSpaces) {
-        return new Look(column, 0, Look.Letters.UPPER, true, continuationColumn, dropsSpaces, List.of(), "", "");
+        return new Look(column, 0, false, Look.Letters.UPPER, true, continuationColumn, dropsSpaces, List.of(), "", "");
     }
 
     /** The statement when its literal starts in {@code column}. */
@@ -266,7 +510,7 @@ class ProgramGeneratorTest {
 
     @Test
     void aWordThatDoesNotFitGoesToTheNextLine() {
-        Look farRight = new Look(0, 50, Look.Letters.UPPER, false, 12, false, List.of(), "", "");
+        Look farRight = new Look(0, 50, false, Look.Letters.UPPER, false, 12, false, List.of(), "", "");
         assertEquals(
                 "           DISPLAY\n           \"ABCDEF\".\n", statement(new Term.Text("ABCDEF", '"'), farRight));
     }

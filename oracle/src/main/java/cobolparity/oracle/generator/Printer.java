@@ -1,6 +1,9 @@
 package cobolparity.oracle.generator;
 
 import cobolparity.oracle.generator.SourceProgram.EmptyData;
+import cobolparity.oracle.generator.SourceStatement.Arithmetic;
+import cobolparity.oracle.generator.SourceStatement.Phrase;
+import cobolparity.oracle.generator.SourceStatement.Receiver;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
@@ -14,15 +17,40 @@ final class Printer {
     private static final int LAST_COLUMN = 72;
     private static final int AREA_A = 8;
     private static final int AREA_B = 12;
+    /** Statements in a phrase move this much to the right, up to a limit. */
+    private static final int INDENT = 4;
+    private static final int LAST_INDENT = 32;
     /** Keeps the continuation lines of a very long literal from holding a few characters each. */
     private static final int LONG_LITERAL = 1000;
+
+    // How tightly the parts of a formula hold together.
+    private static final int SUM = 1;
+    private static final int PRODUCT = 2;
+    private static final int SIGNED = 3;
+    private static final int SINGLE = 4;
 
     private final StringBuilder source = new StringBuilder();
     /** The line being written, or null before the first one. */
     private StringBuilder line;
     private String beyond = "";
+    /** How many items a STOP RUN has to display. It is 0 when storage is not shown, or was shown for good. */
+    private int itemsToShow;
 
     private Printer() {}
+
+    /** What stands behind a statement, as far as the statement could take it for a part of itself. */
+    private sealed interface Next {
+        /** The end of the sentence. */
+        record Nothing() implements Next {}
+
+        record Statement() implements Next {}
+
+        /** A SIZE ERROR phrase of a statement further out. */
+        record OtherPhrase(boolean negated) implements Next {}
+
+        /** The END- word of a statement further out. */
+        record EndWord(String verb) implements Next {}
+    }
 
     static byte[] print(SourceProgram program, boolean showStorage) {
         Printer printer = new Printer();
@@ -34,19 +62,20 @@ final class Printer {
             }
         }
         printer.sentence(AREA_A, List.of("PROCEDURE", "DIVISION"), program.procedureLooks());
-        boolean shown = !showStorage;
+        printer.itemsToShow = showStorage ? program.items().size() : 0;
         for (int i = 0; i < program.statements().size(); i++) {
             SourceStatement statement = program.statements().get(i);
-            boolean last = i == program.statements().size() - 1;
-            if (statement instanceof SourceStatement.Stop && !shown) {
-                printer.showStorage(program.items().size(), false);
-                shown = true;
+            boolean period = statement.period() || i == program.statements().size() - 1;
+            Tokens tokens = printer.statement(statement, AREA_B, period ? new Next.Nothing() : new Next.Statement());
+            if (period) {
+                tokens.period();
             }
-            printer.statement(statement, last);
+            if (statement instanceof SourceStatement.Stop) {
+                // Nothing behind it runs.
+                printer.itemsToShow = 0;
+            }
         }
-        if (!shown) {
-            printer.showStorage(program.items().size(), true);
-        }
+        printer.showStorage(true);
         printer.endLine();
         printer.wholeLines(program.linesAtEnd());
         return printer.source.toString().getBytes(StandardCharsets.US_ASCII);
@@ -99,8 +128,8 @@ final class Printer {
                 List.of());
     }
 
-    private void showStorage(int items, boolean period) {
-        for (int i = 0; i < items; i++) {
+    private void showStorage(boolean period) {
+        for (int i = 0; i < itemsToShow; i++) {
             Tokens tokens = new Tokens(List.of());
             tokens.word("DISPLAY", AREA_B).word(storageName(i)).words("NO ADVANCING");
             if (period) {
@@ -109,23 +138,116 @@ final class Printer {
         }
     }
 
-    private void statement(SourceStatement statement, boolean last) {
+    /**
+     * Returns the tokens of the statement, for a period behind it.
+     *
+     * @param indent the column to start in. A statement with a layout of its own starts in area B instead, so that
+     *     nothing in it moves when the shrinker takes it out of a phrase
+     */
+    private Tokens statement(SourceStatement statement, int indent, Next next) {
+        int column = statement.looks().isEmpty() ? indent : AREA_B;
         Tokens tokens = new Tokens(statement.looks());
         switch (statement) {
             case SourceStatement.Display display -> {
-                tokens.word("DISPLAY", AREA_B);
+                tokens.word("DISPLAY", column);
                 display.operands().forEach(tokens::term);
                 tokens.words(display.advancing());
             }
             case SourceStatement.Move move -> {
-                tokens.word("MOVE", AREA_B).term(move.sender()).word("TO");
+                tokens.word("MOVE", column).term(move.sender()).word("TO");
                 move.receivers().forEach(tokens::word);
             }
-            case SourceStatement.Stop stop -> tokens.word("STOP", AREA_B).word("RUN");
+            case Arithmetic arithmetic -> {
+                calculation(arithmetic, tokens, column);
+                phrases(arithmetic, tokens, column, next);
+            }
+            case SourceStatement.Stop stop -> {
+                showStorage(false);
+                tokens.word("STOP", column).word("RUN");
+            }
         }
-        if (last || statement.period()) {
-            tokens.period();
+        return tokens;
+    }
+
+    private static void calculation(Arithmetic arithmetic, Tokens tokens, int column) {
+        tokens.word(arithmetic.calculation().verb(), column);
+        switch (arithmetic.calculation()) {
+            case Calculation.Listing listing -> {
+                listing.operands().forEach(tokens::term);
+                tokens.words(listing.link());
+                listing.other().ifPresent(tokens::term);
+                if (listing.giving()) {
+                    tokens.word("GIVING");
+                }
+                arithmetic.receivers().forEach(tokens::receiver);
+                listing.remainder().ifPresent(remainder -> tokens.word("REMAINDER").receiver(remainder));
+            }
+            case Calculation.Computed computed -> {
+                arithmetic.receivers().forEach(tokens::receiver);
+                tokens.inFormula("=").formula(computed.formula(), SUM);
+            }
         }
+    }
+
+    private void phrases(Arithmetic arithmetic, Tokens tokens, int column, Next next) {
+        String verb = arithmetic.calculation().verb();
+        boolean end = arithmetic.endWord() || wouldTake(arithmetic, next);
+        int inner = Math.min(column + INDENT, LAST_INDENT);
+        for (int i = 0; i < arithmetic.phrases().size(); i++) {
+            Phrase phrase = arithmetic.phrases().get(i);
+            String[] words = phrase.words().split(" ");
+            tokens.word(words[0], inner);
+            for (int j = 1; j < words.length; j++) {
+                tokens.word(words[j]);
+            }
+            Next behindPhrase = i + 1 < arithmetic.phrases().size()
+                    ? new Next.OtherPhrase(arithmetic.phrases().get(i + 1).negated())
+                    : end ? new Next.EndWord(verb) : next;
+            for (int j = 0; j < phrase.statements().size(); j++) {
+                boolean last = j == phrase.statements().size() - 1;
+                statement(
+                        phrase.statements().get(j),
+                        Math.min(inner + INDENT, LAST_INDENT),
+                        last ? behindPhrase : new Next.Statement());
+            }
+        }
+        if (end) {
+            tokens.word("END-" + verb, column);
+        }
+    }
+
+    /**
+     * Whether a statement without its END- word would take what stands behind it. GnuCOBOL gives a phrase or an END-
+     * word to the last statement that can take it, and every statement behind a phrase belongs to that phrase.
+     */
+    private static boolean wouldTake(Arithmetic arithmetic, Next next) {
+        return switch (next) {
+            case Next.Nothing nothing -> false;
+            case Next.Statement statement -> !arithmetic.phrases().isEmpty();
+            case Next.OtherPhrase other ->
+                    arithmetic.phrases().stream().noneMatch(phrase -> phrase.negated() == other.negated());
+            case Next.EndWord end -> end.verb().equals(arithmetic.calculation().verb());
+        };
+    }
+
+    private static int rank(Formula formula) {
+        return switch (formula) {
+            case Formula.Operation operation -> "+-".indexOf(operation.operator()) >= 0 ? SUM : PRODUCT;
+            case Formula.Signed signed -> SIGNED;
+            case Formula.Value value -> SINGLE;
+            case Formula.Grouped grouped -> SINGLE;
+        };
+    }
+
+    /** Whether a token of a formula means the same without a space in front of it. */
+    private static boolean canTouch(char before, String token) {
+        char first = token.charAt(0);
+        if (before == '+' || before == '-') {
+            // A sign belongs to the number behind it, and two signs need not be two operators.
+            return !Character.isDigit(first) && ".+-".indexOf(first) < 0;
+        }
+        // Behind a name or number, a hyphen would be the next character of a name.
+        return !Character.isLetterOrDigit(before) || "+*/=()".indexOf(first) >= 0;
     }
 
     /** Writes tokens one after the other, each with the next look of a list. */
@@ -179,6 +301,36 @@ final class Printer {
                 case Term.Item item -> word(item.name());
             }
             return this;
+        }
+
+        Tokens receiver(Receiver receiver) {
+            return word(receiver.item()).words(receiver.rounded() ? "ROUNDED" : "");
+        }
+
+        /** A token that can stand directly behind the one before it, because one of them is an operator. */
+        Tokens inFormula(String token) {
+            Look look = look();
+            boolean tight = look.tight() && canTouch(line.charAt(line.length() - 1), token);
+            place(look.letters().apply(token), tight ? 0 : 1, look);
+            return this;
+        }
+
+        /** Writes a formula, in parentheses if it has a lower rank than its place needs. */
+        Tokens formula(Formula formula, int rankNeeded) {
+            int rank = rank(formula);
+            if (rank < rankNeeded) {
+                return inFormula("(").formula(formula, SUM).inFormula(")");
+            }
+            return switch (formula) {
+                case Formula.Value value -> inFormula(value.term().written());
+                case Formula.Grouped grouped -> inFormula("(").formula(grouped.inner(), SUM).inFormula(")");
+                case Formula.Signed signed ->
+                        inFormula(String.valueOf(signed.sign())).formula(signed.operand(), SINGLE);
+                // Operations of the same rank go from left to right.
+                case Formula.Operation operation -> formula(operation.left(), rank)
+                        .inFormula(String.valueOf(operation.operator()))
+                        .formula(operation.right(), rank + 1);
+            };
         }
 
         Tokens period() {

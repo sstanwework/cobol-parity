@@ -75,7 +75,7 @@ reported.
   and prints it. Each program is valid by construction. Nothing asks the front end first, so a program
   that either side refuses is a finding.
 - `fuzz` runs a program on both sides. GnuCOBOL builds it twice, once as it is and once with its storage
-  shown at the end. `SideBySide` compares exit code, output and stored bytes, and reads the compiler's
+  shown wherever the run can end. `SideBySide` compares exit code, output and stored bytes, and reads the compiler's
   warnings. `FailureFolder` keeps what a finding needs. `Shrinker` makes the model smaller, step by step,
   while the program fails in the same way and the front end accepts it.
 - `coverage` counts the programs that exercise each rule. `Rule` lists the ids that

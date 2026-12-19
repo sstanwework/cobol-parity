@@ -7,10 +7,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import cobolparity.frontend.Frontend;
 import cobolparity.frontend.UnsupportedFeatureException;
 import cobolparity.oracle.fuzz.Finding.Kind;
+import cobolparity.oracle.generator.Calculation;
+import cobolparity.oracle.generator.Formula;
 import cobolparity.oracle.generator.ProgramGenerator;
 import cobolparity.oracle.generator.SourceItem;
 import cobolparity.oracle.generator.SourceProgram;
 import cobolparity.oracle.generator.SourceStatement;
+import cobolparity.oracle.generator.SourceStatement.Arithmetic;
+import cobolparity.oracle.generator.Statements;
 import cobolparity.oracle.generator.Term;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -105,6 +109,69 @@ class ShrinkerTest {
                                MOVE -# TO A.
                     """,
                     shrunk.replaceAll("-[0-9]", "-#"));
+        }
+    }
+
+    private static boolean anyStatement(SourceProgram program, Predicate<SourceStatement> test) {
+        List<SourceStatement> found = new ArrayList<>();
+        Statements.visit(program.statements(), statement -> {
+            if (test.test(statement)) {
+                found.add(statement);
+            }
+        });
+        return !found.isEmpty();
+    }
+
+    /** As if a STOP RUN in a phrase inside a phrase went wrong. */
+    private static boolean stopsTwoPhrasesDeep(SourceProgram program) {
+        return anyStatement(program, outer -> outer instanceof Arithmetic a && a.phrases().stream()
+                .flatMap(phrase -> phrase.statements().stream())
+                .anyMatch(inner -> inner instanceof Arithmetic b && b.phrases().stream()
+                        .flatMap(phrase -> phrase.statements().stream())
+                        .anyMatch(SourceStatement.Stop.class::isInstance)));
+    }
+
+    /** As if a division were rounded in a wrong way, wherever it stands. */
+    private static boolean roundsADivision(SourceProgram program) {
+        return anyStatement(program, statement -> statement instanceof Arithmetic a
+                && a.receivers().stream().anyMatch(SourceStatement.Receiver::rounded)
+                && a.calculation() instanceof Calculation.Computed computed
+                && divides(computed.formula()));
+    }
+
+    private static boolean divides(Formula formula) {
+        return formula instanceof Formula.Operation operation && operation.operator() == '/'
+                || formula.parts().stream().anyMatch(ShrinkerTest::divides);
+    }
+
+    /** The statements of the shrunk program, without line breaks and with every digit as #. */
+    private static List<String> shrunkStatements(Predicate<SourceProgram> error) {
+        List<String> results = new ArrayList<>();
+        for (SourceProgram program : failing(error, 10)) {
+            SourceProgram shrunk = shrink(new InventedError(error), program).program();
+            assertEquals(1, shrunk.items().size());
+            String source = text(shrunk);
+            results.add(source.substring(source.indexOf("PROCEDURE DIVISION.") + 19)
+                    .strip().replaceAll("\\s+", " ").replaceAll("[0-9]", "#"));
+        }
+        assertEquals(10, results.size());
+        return results;
+    }
+
+    @Test
+    void phrasesAreTakenApart() {
+        for (String shrunk : shrunkStatements(ShrinkerTest::stopsTwoPhrasesDeep)) {
+            String verb = "((ADD [#A] (TO|GIVING)|SUBTRACT [#A] FROM|MULTIPLY [#A] BY|DIVIDE [#A] INTO) A"
+                    + "|COMPUTE A = [#A])";
+            String phrase = " (NOT )?ON SIZE ERROR ";
+            assertTrue(shrunk.matches(verb + phrase + verb + phrase + "STOP RUN\\."), shrunk);
+        }
+    }
+
+    @Test
+    void formulasGetShorter() {
+        for (String shrunk : shrunkStatements(ShrinkerTest::roundsADivision)) {
+            assertTrue(shrunk.matches("COMPUTE A ROUNDED = [#A] / [#A]\\."), shrunk);
         }
     }
 
