@@ -1,6 +1,7 @@
 package cobolparity.oracle.coverage;
 
 import cobolparity.engine.Interpreter;
+import cobolparity.engine.RunObserver;
 import cobolparity.frontend.Frontend;
 import cobolparity.ir.Program;
 import java.io.IOException;
@@ -23,14 +24,19 @@ public final class RuleCoverage {
         Program program = Frontend.compile(source);
         Set<Rule> rules = EnumSet.noneOf(Rule.class);
         SourceRules.find(source, program, rules);
-        RunRules run = new RunRules(rules);
+        RunRules runRules = new RunRules(rules);
+        run(program, runRules);
+        runRules.finished(program);
+        run(program, new ArithmeticRules(program, rules));
+        return rules;
+    }
+
+    private static void run(Program program, RunObserver observer) {
         try {
-            Interpreter.observe(program, OutputStream.nullOutputStream(), run);
+            Interpreter.observe(program, OutputStream.nullOutputStream(), observer);
         } catch (IOException e) {
             throw new UncheckedIOException("writing to nowhere failed", e);
         }
-        run.finished(program);
-        return rules;
     }
 
     public void add(Set<Rule> rulesOfOneProgram) {

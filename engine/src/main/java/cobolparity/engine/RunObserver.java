@@ -1,11 +1,16 @@
 package cobolparity.engine;
 
+import cobolparity.ir.ArithmeticStatement;
 import cobolparity.ir.DataItem;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.Operand;
+import cobolparity.ir.Operator;
+import cobolparity.ir.Receiver;
 import cobolparity.ir.Sender;
 import cobolparity.ir.Statement;
 import cobolparity.runtime.Field;
+import java.math.BigDecimal;
+import java.util.Optional;
 
 /**
  * Watches a run. It sees what happens in the order it happens, and cannot change it: a {@link Field} can
@@ -30,6 +35,35 @@ public interface RunObserver {
 
     /** {@code sender} has been stored into {@code receiver}. */
     default void afterMove(Sender sender, DataReference receiver) {}
+
+    /** The number in an item or a literal is about to be read for a calculation. */
+    default void beforeRead(Field field) {}
+
+    /**
+     * A small whole number is about to be added to a receiver, or subtracted from it, through GnuCOBOL's shortcut.
+     * None of the other events about results is reported for that receiver.
+     *
+     * @param field the receiver in storage
+     * @param operand the number
+     */
+    default void beforeShortcut(Operator operator, Receiver receiver, Field field, Field operand) {}
+
+    /** A division has been carried out. {@code quotient} is empty if the divisor is zero. */
+    default void divided(BigDecimal dividend, BigDecimal divisor, Optional<BigDecimal> quotient) {}
+
+    /**
+     * A result is about to be stored.
+     *
+     * @param field the receiver in storage
+     * @param result empty after a division by zero. The receiver keeps its bytes then
+     */
+    default void beforeStore(Receiver receiver, Field field, Optional<BigDecimal> result) {}
+
+    /** @param sizeError whether there was no result, or one with too many digits for the receiver */
+    default void afterStore(Receiver receiver, Field field, boolean sizeError) {}
+
+    /** An arithmetic statement is done with all its receivers. The phrase that applies comes next, if there is one. */
+    default void calculated(ArithmeticStatement statement, boolean sizeError) {}
 
     /** {@code operand} is about to be displayed. {@code field} holds its bytes as they are stored. */
     default void beforeDisplay(Operand operand, Field field) {}

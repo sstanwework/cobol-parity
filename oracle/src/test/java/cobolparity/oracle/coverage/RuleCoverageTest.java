@@ -14,6 +14,7 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -148,11 +149,47 @@ class RuleCoverageTest {
                         Rule.END_AFTER_STOP_RUN, Rule.DISPLAY_NUMBER_LITERAL),
                 RuleCoverage.rulesIn(program("9", "DISPLAY 1 NO ADVANCING STOP RUN DISPLAY 2")));
         assertEquals(
-                EnumSet.of(Rule.VALUE_NONE, Rule.OUTPUT_LINE, Rule.DISPLAY_NUMBER_LITERAL, Rule.END_STOP_RUN),
+                EnumSet.of(Rule.VALUE_NONE, Rule.OUTPUT_LINE, Rule.DISPLAY_NUMBER_LITERAL, Rule.END_STOP_RUN,
+                        Rule.RECEIVER_AS_OPERAND, Rule.SIZE_ERROR_KEEPS_BYTES, Rule.SIZE_ERROR_PHRASES,
+                        Rule.SIZE_ERROR_STOP_RUN),
                 RuleCoverage.rulesIn(program("9", "ADD 10 TO A SIZE ERROR DISPLAY 1 STOP RUN END-ADD STOP RUN")));
         assertEquals(
-                EnumSet.of(Rule.VALUE_NONE, Rule.END_NO_STOP_RUN),
+                EnumSet.of(Rule.VALUE_NONE, Rule.END_NO_STOP_RUN, Rule.RECEIVER_AS_OPERAND),
                 RuleCoverage.rulesIn(program("9", "ADD 1 TO A ON SIZE ERROR DISPLAY 1 STOP RUN")));
+    }
+
+    /** The rules about arithmetic that a statement with the item A exercises, when A is PIC S9(3) and holds 7. */
+    private static Set<Rule> arithmetic(String statement) {
+        Set<Rule> found = RuleCoverage.rulesIn(program("S9(3) VALUE 7", statement));
+        found.removeIf(rule -> rule.compareTo(Rule.RECEIVER_AS_OPERAND) < 0
+                || rule.compareTo(Rule.OPERAND_SIGN_REPAIR) > 0);
+        return found;
+    }
+
+    /** A rule counts only where it makes a difference. */
+    @Test
+    void nothingElseIsFoundInArithmetic() {
+        assertEquals(EnumSet.of(Rule.RECEIVER_AS_OPERAND), arithmetic("ADD 1 TO A"));
+        assertEquals(EnumSet.of(Rule.RECEIVER_AS_OPERAND), arithmetic("ADD 0 TO A"));
+        assertEquals(EnumSet.of(Rule.RECEIVER_AS_OPERAND), arithmetic("ADD 0.4 TO A"));
+        assertEquals(EnumSet.of(Rule.RECEIVER_AS_OPERAND, Rule.RESULT_CUT), arithmetic("ADD 0.5 TO A"));
+        assertEquals(EnumSet.of(Rule.RECEIVER_AS_OPERAND, Rule.RESULT_ROUNDED), arithmetic("ADD 0.5 TO A ROUNDED"));
+        assertEquals(EnumSet.of(Rule.RECEIVER_AS_OPERAND, Rule.RESULT_TOO_LARGE), arithmetic("ADD 999.0 TO A"));
+        assertEquals(EnumSet.of(Rule.GIVING), arithmetic("DIVIDE 8 BY 2 GIVING A REMAINDER A"));
+        assertEquals(
+                EnumSet.of(Rule.GIVING, Rule.RESULT_CUT, Rule.REMAINDER),
+                arithmetic("DIVIDE 9 BY 2 GIVING A REMAINDER A"));
+        assertEquals(EnumSet.noneOf(Rule.class), arithmetic("COMPUTE A = ( A + 5 ) * 2 - A"));
+        assertEquals(EnumSet.of(Rule.COMPUTE_ORDER), arithmetic("COMPUTE A = A + 5 * A"));
+        assertEquals(EnumSet.of(Rule.COMPUTE_CONSTANTS), arithmetic("COMPUTE A = A + ( 5 + 2 )"));
+        assertEquals(EnumSet.of(Rule.COMPUTE_SPACING), arithmetic("COMPUTE A = A* 5"));
+        assertEquals(EnumSet.of(Rule.DIVISION_PLACES), arithmetic("COMPUTE A = ( A - 6 ) / 3"));
+        assertEquals(
+                EnumSet.of(Rule.DIVISION_PLACES, Rule.COMPUTE_PRECISION, Rule.RESULT_CUT),
+                arithmetic("COMPUTE A = 2 / 3 * 3"));
+        assertEquals(EnumSet.of(Rule.DIVISION_BY_ZERO), arithmetic("COMPUTE A = A / 0"));
+        assertEquals(
+                EnumSet.of(Rule.DIVISION_BY_ZERO, Rule.COMPUTE_SIZE_ERROR), arithmetic("COMPUTE A = A / 0 * 2"));
     }
 
     @Test

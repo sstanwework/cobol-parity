@@ -29,7 +29,7 @@ public final class Interpreter {
 
     private Interpreter(Program program, OutputStream stdout, RunObserver observer) {
         this.storage = new WorkingStorage(program.workingStorage());
-        this.calculator = new Calculator(storage);
+        this.calculator = new Calculator(storage, observer);
         this.stdout = stdout;
         this.observer = observer;
     }

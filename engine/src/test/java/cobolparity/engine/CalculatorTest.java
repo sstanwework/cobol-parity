@@ -4,6 +4,7 @@ import static cobolparity.ir.SizeErrorPhrases.NONE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import cobolparity.ir.AlphanumericLiteral;
+import cobolparity.ir.ArithmeticStatement;
 import cobolparity.ir.Compute;
 import cobolparity.ir.DataItem;
 import cobolparity.ir.DataReference;
@@ -21,9 +22,13 @@ import cobolparity.ir.SizeErrorPhrases;
 import cobolparity.ir.Statement;
 import cobolparity.ir.StopRun;
 import cobolparity.ir.Update;
+import cobolparity.runtime.Field;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -226,5 +231,70 @@ class CalculatorTest {
             sum = plus(sum, new NumericLiteral(NumericLiteral.Sign.NONE, "001", 2));
         }
         assertEquals("001011100", after(new Compute(plus(sum, B), receivers(B), NONE, 1)));
+    }
+
+    /** Notes what happens, with the bytes of the fields at that moment. */
+    private static List<String> events(Statement statement) throws IOException {
+        List<String> events = new ArrayList<>();
+        RunObserver observer = new RunObserver() {
+            private String bytes(Field field) {
+                return new String(field.bytes(), StandardCharsets.ISO_8859_1);
+            }
+
+            private String value(Optional<BigDecimal> result) {
+                return result.map(BigDecimal::toPlainString).orElse("nothing");
+            }
+
+            @Override
+            public void beforeRead(Field field) {
+                events.add("read " + bytes(field));
+            }
+
+            @Override
+            public void beforeShortcut(Operator operator, Receiver receiver, Field field, Field operand) {
+                events.add(operator + " " + bytes(operand) + " to " + receiver.item().name() + " " + bytes(field));
+            }
+
+            @Override
+            public void divided(BigDecimal dividend, BigDecimal divisor, Optional<BigDecimal> quotient) {
+                events.add(dividend + " / " + divisor + " is "
+                        + value(quotient.map(number -> number.setScale(2, RoundingMode.DOWN))));
+            }
+
+            @Override
+            public void beforeStore(Receiver receiver, Field field, Optional<BigDecimal> result) {
+                String rounded = result.map(number -> number.setScale(2, RoundingMode.DOWN)).toString();
+                events.add(receiver.item().name() + " " + bytes(field) + " gets " + rounded);
+            }
+
+            @Override
+            public void afterStore(Receiver receiver, Field field, boolean sizeError) {
+                events.add(receiver.item().name() + " " + bytes(field) + (sizeError ? " size error" : ""));
+            }
+
+            @Override
+            public void calculated(ArithmeticStatement done, boolean sizeError) {
+                events.add("done" + (sizeError ? " with a size error" : ""));
+            }
+        };
+        List<DataItem> items = List.of(item("A", "001"), item("B", "010"), item("C", "100"));
+        Interpreter.observe(new Program("TEST", items, List.of(statement)), new ByteArrayOutputStream(), observer);
+        return events;
+    }
+
+    @Test
+    void anObserverSeesEachStepOfACalculation() throws IOException {
+        assertEquals(
+                List.of("ADD 001 to B 010", "ADD 001 to C 100", "done"), events(update(Operator.ADD, A, B, C)));
+        assertEquals(
+                List.of("read 010", "read 100", "read 3", "100 / 3 is 33.33", "B 010 gets Optional[43.33]", "B 043",
+                        "done"),
+                events(new Compute(
+                        plus(B, new Operation(Operator.DIVIDE, C, number(3, 0))), receivers(B), NONE, 1)));
+        assertEquals(
+                List.of("read 100", "read 0", "100 / 0 is nothing", "A 001 gets Optional.empty", "A 001 size error",
+                        "B 010 gets Optional.empty", "B 010 size error", "done with a size error"),
+                events(new DivideWithRemainder(
+                        C, number(0, 0), receivers(A).getFirst(), (DataReference) B, NONE, 1)));
     }
 }

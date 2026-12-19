@@ -134,106 +134,73 @@ places, literal or item, to an alphanumeric item. `1.0` counts as having decimal
 
 ## Arithmetic
 
-[ADR-0005](adr/0005-exact-decimal-arithmetic.md) says how results are calculated. The marks are the same
-as in the tables above. These rules have no ids yet, because the generator does not write arithmetic.
+[ADR-0005](adr/0005-exact-decimal-arithmetic.md) says how results are calculated. The tables and marks are
+the same as in the section above.
 
 ### Results and receivers
 
-1. Decimal places that do not fit into the receiver are cut off, towards zero. (`result-cut`)
-2. `ROUNDED` goes to the nearest value that fits, and an exact half goes away from zero. Each receiver
-   has its own `ROUNDED`. (`result-rounded`)
-3. A result with too many digits loses the high-order ones. Rounding can make a result too large: 99.5
-   rounded into `PIC 9(2)` stores `00`. (`result-too-large`) (open)
-4. A negative result that loses digits keeps its sign, also when only zeros are left. -99 minus 1 in
-   `PIC S9(2)` stores a negative zero. (`result-negative-zero`) (surprising, open)
-5. An unsigned receiver gets a negative result without its sign. (`result-to-unsigned-item`)
-6. A single operand is read again for each receiver. `ADD A TO A B` adds the new value of `A` to `B`.
-   Several operands are added up once, before the first receiver changes. (`operand-read-again`)
-   (surprising)
+| Id | Rule | Program | Note |
+|----|------|---------|------|
+| `receiver-as-operand` | `ADD A TO B`, `SUBTRACT A FROM B`, `MULTIPLY A BY B` and `DIVIDE A INTO B` change `B`. With several receivers, each one is calculated with its own old value | `add-to`, `subtract-from`, `multiply-by`, `divide-into` | |
+| `giving` | With `GIVING`, the receivers only get the result, and the operands keep their values. `ADD A GIVING B` works with one operand | `add-giving`, `subtract-giving`, `multiply-giving`, `divide-giving` | |
+| `result-cut` | Decimal places that do not fit into the receiver are cut off, towards zero | `result-cut` | |
+| `result-rounded` | `ROUNDED` goes to the nearest value that fits, and an exact half goes away from zero. Each receiver has its own `ROUNDED` | `result-rounded` | |
+| `result-too-large` | A result with too many digits loses the high-order ones. Rounding can make a result too large: 99.5 rounded into `PIC 9(2)` stores `00` | `result-too-large` | open |
+| `result-negative-zero` | A negative result that loses digits keeps its sign, also when only zeros are left. -99 minus 1 in `PIC S9(2)` stores a negative zero | `result-negative-zero` | surprising, open |
+| `result-unsigned` | An unsigned receiver gets a negative result without its sign. This is not a size error | `result-to-unsigned-item` | |
+| `operand-read-again` | A single operand is read again for each receiver. `ADD A TO A B` adds the new value of `A` to `B`. Several operands are added up once, before the first receiver changes | `operand-read-again` | surprising |
 
 ### ADD and SUBTRACT
 
-1. `ADD ... TO` and `SUBTRACT ... FROM` change each receiver, and with `GIVING` the receivers only get the
-   result. `ADD A GIVING B` works with one operand. (`add-to`, `add-giving`, `subtract-from`,
-   `subtract-giving`)
-2. Adding or subtracting a whole zero, literal or item, does nothing at all: a negative zero and bytes
-   that are not digits stay as they are. Adding `0.0` goes through a calculation and stores a clean
-   number. (`add-zero`) (surprising)
-3. `SUBTRACT -2147483648 FROM A` adds -2147483648. GnuCOBOL turns the number around in 32 bits, and this
-   one has no opposite there. With `ROUNDED` or a `SIZE ERROR` phrase the result is right.
-   (`subtract-lowest-integer`) (surprising)
-4. `SUBTRACT A B FROM C GIVING D` subtracts one operand after the other. Without `GIVING`, the operands are
-   added up first. The difference shows when `cobc` works out an operation on two literals: with `GIVING`
-   that is the literal after `FROM` minus the operand that comes first. (`subtract-one-by-one`)
+| Id | Rule | Program | Note |
+|----|------|---------|------|
+| `add-zero` | Adding or subtracting a whole zero, literal or item, does nothing at all: a negative zero and bytes that are not digits stay as they are. Adding `0.0` goes through a calculation and stores a clean number | `add-zero` | surprising |
+| `subtract-lowest-integer` | `SUBTRACT -2147483648 FROM A` adds -2147483648. GnuCOBOL turns the number around in 32 bits, and this one has no opposite there. With `ROUNDED` or a `SIZE ERROR` phrase the result is right | `subtract-lowest-integer` | surprising |
+| `subtract-one-by-one` | `SUBTRACT A B FROM C GIVING D` subtracts one operand after the other. Without `GIVING`, the operands are added up first. The difference shows when `cobc` works out an operation on two literals: with `GIVING` that is the literal after `FROM` minus the operand that comes first | `subtract-one-by-one` | |
 
 ### MULTIPLY and DIVIDE
 
-1. `MULTIPLY A BY B` and `DIVIDE A INTO B` change `B`, which is read again for each receiver like any other
-   operand. With `GIVING` the operands keep their values. Products are exact. (`multiply-by`,
-   `multiply-giving`, `divide-into`, `divide-giving`)
-2. A division keeps 38 decimal places, plus as many as the dividend has more than the divisor. The rest is
-   cut and not rounded. `DIVIDE 2 BY 3` with a `ROUNDED` receiver of 38 decimal places ends in 6, and
-   `DIVIDE 2.0 BY 3` ends in 7. (`divide-precision`) (surprising, open)
-3. A division by zero changes nothing, with or without a phrase. With one it is a size error.
-   (`divide-by-zero`) (open)
-4. `REMAINDER` is the dividend minus the divisor times the quotient, with the quotient cut to the decimal
-   places of its receiver. So 7 / 2 leaves 1 for `PIC 9` and 0 for `PIC 9V9`, and the remainder has the sign
-   of the dividend. (`remainder-signs`, `remainder-decimals`)
-5. When the quotient is `ROUNDED`, the remainder still belongs to the quotient that is cut.
-   (`remainder-rounded`)
-6. When the quotient is too large for its receiver, the remainder is stored all the same, and belongs to the
-   whole quotient. It is stored last. (`remainder-too-large`)
-7. `ROUNDED` behind the remainder compiles and does nothing. (`remainder-not-rounded`) (surprising)
+| Id | Rule | Program | Note |
+|----|------|---------|------|
+| `division-places` | A division keeps 38 decimal places, plus as many as the dividend has more than the divisor. The rest is cut and not rounded. `DIVIDE 2 BY 3` with a `ROUNDED` receiver of 38 decimal places ends in 6, and `DIVIDE 2.0 BY 3` ends in 7 | `divide-precision` | surprising, open |
+| `division-by-zero` | A division by zero changes nothing, with or without a phrase. With one it is a size error | `divide-by-zero` | open |
+| `remainder` | `REMAINDER` is the dividend minus the divisor times the quotient, with the quotient cut to the decimal places of its receiver. So 7 / 2 leaves 1 for `PIC 9` and 0 for `PIC 9V9`, and the remainder has the sign of the dividend | `remainder-signs`, `remainder-decimals` | |
+| `remainder-of-rounded` | When the quotient is `ROUNDED`, the remainder still belongs to the quotient that is cut | `remainder-rounded` | |
+| `remainder-of-too-large` | When the quotient is too large for its receiver, the remainder is stored all the same, and belongs to the whole quotient. It is stored last | `remainder-too-large` | |
+| `remainder-not-rounded` | `ROUNDED` behind the remainder compiles and does nothing | `remainder-not-rounded` | surprising |
 
 ### COMPUTE
 
-1. `*` and `/` come before `+` and `-`, and operations of the same rank go from left to right. A sign in front
-   counts for the next operand alone. Several receivers get the same result. (`compute`)
-2. Operators need no spaces around them, except that a hyphen directly behind a name or number belongs to it.
-   A sign with a digit behind it always is part of the number, so `A +5` does not compile and `A + 5` does.
-   (`compute-spacing`) (surprising)
-3. Only divisions lose digits on the way. So `(10 / 3) * 3` in `PIC 9(5)` gives 9 and `10 * 3 / 3` gives 10. A
-   dividend of zero gives a zero without decimal places, and that can take places away from a later
-   division. (`compute-precision`) (surprising, open)
-4. `cobc` works out an operation on two literals itself, and drops zeros at the end of the decimal places. So
-   `(0.7 + 1.3) / 3` can have a last digit that differs from the same calculation with items. A division is
-   left to the program if it does not come out even, and a minus sign in front of a literal that has a space
-   behind it is left as well. (`compute-constants`) (surprising)
-5. A division by zero anywhere in the formula leaves all receivers as they are, and is one size error.
-   (`compute-size-error`)
-6. `COMPUTE` never takes the shortcut of `ADD` for small whole numbers. With bytes that are not digits,
-   `ADD A TO R` and `COMPUTE R = R + A` can differ. (`compute-bad-bytes`) (surprising)
+| Id | Rule | Program | Note |
+|----|------|---------|------|
+| `compute-order` | `*` and `/` come before `+` and `-`, and operations of the same rank go from left to right. A sign in front counts for the next operand alone. Several receivers get the same result | `compute` | |
+| `compute-spacing` | Operators need no spaces around them, except that a hyphen directly behind a name or number belongs to it. A sign with a digit behind it always is part of the number, so `A +5` does not compile and `A + 5` does | `compute-spacing` | surprising |
+| `compute-precision` | Only divisions lose digits on the way. So `(10 / 3) * 3` in `PIC 9(5)` gives 9 and `10 * 3 / 3` gives 10. A dividend of zero gives a zero without decimal places, and that can take places away from a later division | `compute-precision` | surprising, open |
+| `compute-constants` | `cobc` works out an operation on two literals itself, and drops zeros at the end of the decimal places. So `(0.7 + 1.3) / 3` can have a last digit that differs from the same calculation with items. A division is left to the program if it does not come out even, and a minus sign in front of a literal that has a space behind it is left as well | `compute-constants` | surprising |
+| `compute-size-error` | A division by zero anywhere in the formula leaves all receivers as they are, and is one size error | `compute-size-error` | |
+| `compute-bad-bytes` | `COMPUTE` never takes the shortcut of `ADD` for small whole numbers, and neither does a statement with `GIVING`. With bytes that are not digits, `ADD A TO R` and `COMPUTE R = R + A` can differ | `compute-bad-bytes` | surprising |
 
 ### SIZE ERROR
 
-1. With `ON SIZE ERROR` or `NOT ON SIZE ERROR`, a receiver keeps its bytes when the result has too many
-   digits for it. Either phrase is enough. The digits are counted after rounding. (`size-error-keeps-bytes`)
-2. `ON SIZE ERROR` runs after a size error and `NOT ON SIZE ERROR` when there was none. They can come in
-   either order, and `ON` can be left out. (`size-error`)
-3. With several receivers each one is judged on its own, and the others get their results. The phrase runs
-   once, after the last receiver. (`size-error-several-receivers`)
-4. A phrase or an `END-` word belongs to the last statement that can still take it. Without an `END-` word
-   the statements of a phrase go on to the period. (`size-error-nested`)
-5. `STOP RUN` in a phrase ends the run. (`size-error-stop-run`)
-6. A statement with a phrase does not take the shortcut for small whole numbers. So `ADD 0 TO A` cleans up
-   bytes that are not digits, and `SUBTRACT -2147483648` gives the right result.
-   (`size-error-without-shortcut`) (surprising)
+| Id | Rule | Program | Note |
+|----|------|---------|------|
+| `size-error-keeps-bytes` | With `ON SIZE ERROR` or `NOT ON SIZE ERROR`, a receiver keeps its bytes when the result has too many digits for it. Either phrase is enough. The digits are counted after rounding | `size-error-keeps-bytes` | |
+| `size-error-phrases` | `ON SIZE ERROR` runs after a size error and `NOT ON SIZE ERROR` when there was none. They can come in either order, and `ON` can be left out | `size-error` | |
+| `size-error-several-receivers` | With several receivers each one is judged on its own, and the others get their results. The phrase runs once, after the last receiver | `size-error-several-receivers` | |
+| `size-error-nested` | A phrase or an `END-` word belongs to the last statement that can still take it. Without an `END-` word the statements of a phrase go on to the period | `size-error-nested` | |
+| `size-error-stop-run` | `STOP RUN` in a phrase ends the run | `size-error-stop-run` | |
+| `size-error-without-shortcut` | A statement with a phrase does not take the shortcut for small whole numbers. So `ADD 0 TO A` cleans up bytes that are not digits, and `SUBTRACT -2147483648` gives the right result | `size-error-without-shortcut` | surprising |
 
 ### Operands with bytes that are not digits
 
 Standard COBOL leaves all of these open. GnuCOBOL reads numbers in three ways.
 
-1. In general a byte counts as its distance from the character `0`: `A` is 17 and a space is -16. Spaces,
-   zeros and other bytes with a lower half of zero are skipped in front. A number below zero wraps around
-   in 64 bits. (`operand-bad-bytes`) (surprising)
-2. When 20 or more digits are left after that, only the lower half of each byte counts: `A` is 1, and a
-   space is 0. (`operand-bad-bytes-long`) (surprising)
-3. `ADD` and `SUBTRACT` read a whole item of up to 9 digits in a third way, when it is the only operand, the
-   receiver is not `ROUNDED` and the statement has no `SIZE ERROR` phrase. In an unsigned item a byte that is not a digit counts as 0. In a signed
-   one it counts as its distance from `0`, also in front, in 32 bits. (`operand-bad-bytes-shortcut`)
-   (surprising)
-4. Reading a signed item repairs a last byte that can be no digit, as `DISPLAY` does.
-   (`operand-sign-repair`)
+| Id | Rule | Program | Note |
+|----|------|---------|------|
+| `operand-bad-bytes` | In general a byte counts as its distance from the character `0`: `A` is 17 and a space is -16. Spaces, zeros and other bytes with a lower half of zero are skipped in front. A number below zero wraps around in 64 bits | `operand-bad-bytes` | surprising, open |
+| `operand-bad-bytes-long` | When 20 or more digits are left after that, only the lower half of each byte counts: `A` is 1, and a space is 0 | `operand-bad-bytes-long` | surprising, open |
+| `operand-bad-bytes-shortcut` | `ADD` and `SUBTRACT` read a whole item of up to 9 digits in a third way, when it is the only operand, the receiver is not `ROUNDED` and the statement has no `GIVING` and no `SIZE ERROR` phrase. In an unsigned item a byte that is not a digit counts as 0. In a signed one it counts as its distance from `0`, also in front, in 32 bits | `operand-bad-bytes-shortcut` | surprising, open |
+| `operand-sign-repair` | Reading a signed item repairs a last byte that can be no digit, as `DISPLAY` does | `operand-sign-repair` | open |
 
 ### Arithmetic that is rejected
 

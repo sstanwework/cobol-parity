@@ -11,7 +11,9 @@ import cobolparity.ir.FigurativeConstant;
 import cobolparity.ir.NumericLiteral;
 import cobolparity.ir.NumericType;
 import cobolparity.ir.Operand;
+import cobolparity.ir.Operator;
 import cobolparity.ir.Program;
+import cobolparity.ir.Receiver;
 import cobolparity.ir.Sender;
 import cobolparity.ir.Statement;
 import cobolparity.ir.StopRun;
@@ -25,7 +27,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-/** Finds the rules that show while a program runs. Call {@link #finished} after the run. */
+/**
+ * Finds the rules that show while a program runs, apart from those about arithmetic. Call {@link #finished} after
+ * the run.
+ */
 final class RunRules implements RunObserver {
     /** Text that MOVE reads as a number from its first to its last character. */
     private static final Pattern NUMBER = Pattern.compile(" *[+-]?[0-9 ,]*(\\.[0-9 ,]*)?");
@@ -109,7 +114,7 @@ final class RunRules implements RunObserver {
     }
 
     private void noteStoredSign(Field field) {
-        addIf(isSigned(field) && isNegativeDigit(last(field.bytes())), Rule.STORED_SIGN);
+        addIf(Bytes.isSigned(field) && Bytes.isNegativeDigit(Bytes.last(field.bytes())), Rule.STORED_SIGN);
     }
 
     // MOVE
@@ -143,60 +148,62 @@ final class RunRules implements RunObserver {
         boolean itself = sender.name().equals(receiver.name());
         addIf(itself, Rule.MOVE_TO_ITSELF);
         addIf(cut.contains(sender.name()) && to.type().length() > from.type().length(), Rule.MOVE_CHAIN);
-        addIf(!itself && last(before) != last(from.bytes()), Rule.STORED_SIGN_REPAIR);
+        addIf(!itself && Bytes.last(before) != Bytes.last(from.bytes()), Rule.STORED_SIGN_REPAIR);
         if (from.type() instanceof NumericType fromType) {
             if (to.type() instanceof NumericType toType) {
                 return numberToNumber(fromType, to, toType);
             }
-            boolean negative = fromType.signed() && isNegativeDigit(last(before));
+            boolean negative = fromType.signed() && Bytes.isNegativeDigit(Bytes.last(before));
             rules.add(negative ? Rule.MOVE_SIGNED_TO_TEXT : Rule.MOVE_NUMBER_TO_TEXT);
             return to.type().length() < before.length;
         }
         if (to.type() instanceof NumericType) {
-            textToNumber(ascii(before), to);
+            textToNumber(Bytes.ascii(before), to);
             return false;
         }
         addIf(before.length != to.type().length(), Rule.MOVE_TEXT_TO_TEXT);
-        return !ascii(before).stripTrailing().equals(ascii(to.bytes()).stripTrailing());
+        return !Bytes.ascii(before).stripTrailing().equals(Bytes.ascii(to.bytes()).stripTrailing());
     }
 
     private boolean numberToNumber(NumericType from, Field to, NumericType toType) {
-        boolean negative = from.signed() && isNegativeDigit(last(before));
+        boolean negative = from.signed() && Bytes.isNegativeDigit(Bytes.last(before));
         byte[] digits = before.clone();
         if (negative) {
             digits[digits.length - 1] -= 0x40;
         }
-        boolean bad = !ascii(digits).matches("[0-9]+");
+        boolean bad = !Bytes.ascii(digits).matches("[0-9]+");
         if (from.equals(toType)) {
             addIf(bad, Rule.MOVE_EQUAL_PICTURES);
             return false;
         }
         int wholeFrom = from.digits() - from.scale();
         int wholeTo = toType.digits() - toType.scale();
-        boolean highLost = !isZero(digits, 0, wholeFrom - wholeTo);
-        boolean decimalsLost = !isZero(digits, wholeFrom + toType.scale(), digits.length);
+        boolean highLost = !Bytes.isZero(digits, 0, wholeFrom - wholeTo);
+        boolean decimalsLost = !Bytes.isZero(digits, wholeFrom + toType.scale(), digits.length);
         addIf(highLost && !bad, Rule.MOVE_HIGH_DIGITS_LOST);
         // A cut-off 5 or more is what rounding would show.
         addIf(decimalsLost && !bad && digits[wholeFrom + toType.scale()] >= '5', Rule.MOVE_DECIMALS_CUT);
         byte[] after = to.bytes();
         if (negative && toType.signed()) {
             rules.add(Rule.MOVE_SIGN_ALONG);
-            addIf(isZero(after, 0, after.length - 1) && last(after) == 'p' && !isZero(digits, 0, digits.length),
+            addIf(Bytes.isZero(after, 0, after.length - 1)
+                            && Bytes.last(after) == 'p'
+                            && !Bytes.isZero(digits, 0, digits.length),
                     Rule.MOVE_NEGATIVE_TO_ZERO);
-            addIf(!isNegativeDigit(last(after)), Rule.MOVE_SIGN_BIT);
+            addIf(!Bytes.isNegativeDigit(Bytes.last(after)), Rule.MOVE_SIGN_BIT);
         }
         addIf(negative && !toType.signed(), Rule.MOVE_SIGN_DROPPED);
-        addIf(from.signed() && canBeNoDigit(last(before)), Rule.MOVE_BAD_SIGN);
+        addIf(from.signed() && Bytes.canBeNoDigit(Bytes.last(before)), Rule.MOVE_BAD_SIGN);
         for (int i = Math.max(0, wholeFrom - wholeTo); i < Math.min(digits.length, wholeFrom + toType.scale()); i++) {
             boolean signPlace = from.signed() && i == digits.length - 1;
-            addIf(!isDigit(digits[i]) && !signPlace, Rule.MOVE_BAD_DIGIT);
+            addIf(!Bytes.isDigit(digits[i]) && !signPlace, Rule.MOVE_BAD_DIGIT);
         }
         return highLost || decimalsLost;
     }
 
     private void textToNumber(String text, Field to) {
         boolean readable = NUMBER.matcher(text).matches();
-        boolean zero = ascii(to.bytes()).matches("0+");
+        boolean zero = Bytes.ascii(to.bytes()).matches("0+");
         boolean hasDigit = text.matches(".*[1-9].*");
         if (readable) {
             addIf(hasDigit, text.matches("[0-9]+") ? Rule.MOVE_DIGITS_IN_TEXT : Rule.MOVE_SPELLED_NUMBER);
@@ -229,8 +236,22 @@ final class RunRules implements RunObserver {
         }
         rules.add(Rule.LITERAL_NUMBER);
         byte[] after = to.bytes();
-        boolean zero = isZero(after, 0, after.length - 1) && (last(after) == '0' || last(after) == 'p');
+        boolean zero = Bytes.isZero(after, 0, after.length - 1)
+                && (Bytes.last(after) == '0' || Bytes.last(after) == 'p');
         addIf(zero && type.signed() && number.sign() == NumericLiteral.Sign.MINUS, Rule.STORED_NEGATIVE_ZERO);
+    }
+
+    // Arithmetic
+
+    @Override
+    public void beforeShortcut(Operator operator, Receiver receiver, Field field, Field operand) {
+        cut.remove(receiver.item().name());
+    }
+
+    @Override
+    public void afterStore(Receiver receiver, Field field, boolean sizeError) {
+        cut.remove(receiver.item().name());
+        noteStoredSign(field);
     }
 
     // DISPLAY
@@ -250,9 +271,9 @@ final class RunRules implements RunObserver {
                         Rule.DISPLAY_NEGATIVE_ZERO);
             }
             case DataReference item -> {
-                addIf(last(before) != last(field.bytes()), Rule.STORED_SIGN_REPAIR);
+                addIf(Bytes.last(before) != Bytes.last(field.bytes()), Rule.STORED_SIGN_REPAIR);
                 switch (field.type()) {
-                    case AlphanumericType type -> addIf(last(before) == ' ', Rule.DISPLAY_TEXT);
+                    case AlphanumericType type -> addIf(Bytes.last(before) == ' ', Rule.DISPLAY_TEXT);
                     case NumericType type -> numberDisplayed(type);
                 }
             }
@@ -262,63 +283,27 @@ final class RunRules implements RunObserver {
     private void numberDisplayed(NumericType type) {
         rules.add(type.signed() ? Rule.DISPLAY_SIGNED : Rule.DISPLAY_UNSIGNED);
         addIf(type.scale() > 0, Rule.DISPLAY_POINT);
-        addIf(type.signed() && canBeNoDigit(last(before)), Rule.DISPLAY_BAD_SIGN);
+        addIf(type.signed() && Bytes.canBeNoDigit(Bytes.last(before)), Rule.DISPLAY_BAD_SIGN);
         int point = type.digits() - type.scale();
         for (int i = 0; i < before.length; i++) {
             boolean signPlace = type.signed() && i == before.length - 1 && before[i] != ' ';
-            if (isDigit(before[i]) || signPlace) {
+            if (Bytes.isDigit(before[i]) || signPlace) {
                 continue;
             }
             addIf(i < point, Rule.DISPLAY_BAD_BYTE);
             addIf(i >= point && KEPT_IN_FRACTION.indexOf(before[i]) < 0, Rule.DISPLAY_BAD_FRACTION);
         }
-        addIf(type.signed() && ascii(before).matches("[^1-9]*[^0-9][^1-9]*p"), Rule.DISPLAY_BAD_ZERO);
+        addIf(type.signed() && Bytes.ascii(before).matches("[^1-9]*[^0-9][^1-9]*p"), Rule.DISPLAY_BAD_ZERO);
     }
-
-    // Bytes
 
     /** Whether lining up at the decimal point loses a digit that is not zero. */
     private static boolean digitsLost(byte[] bytes, int digits, int scale, NumericType to) {
         byte[] plain = bytes.clone();
-        if (isNegativeDigit(last(plain))) {
+        if (Bytes.isNegativeDigit(Bytes.last(plain))) {
             plain[digits - 1] -= 0x40;
         }
         int whole = digits - scale;
-        return !isZero(plain, 0, whole - (to.digits() - to.scale())) || !isZero(plain, whole + to.scale(), digits);
-    }
-
-    /** Whether there is nothing but the digit zero from {@code from} up to {@code to}. */
-    private static boolean isZero(byte[] bytes, int from, int to) {
-        for (int i = Math.max(0, from); i < Math.min(to, bytes.length); i++) {
-            if (bytes[i] != '0') {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static boolean isSigned(Field field) {
-        return field.type() instanceof NumericType type && type.signed();
-    }
-
-    private static boolean isDigit(byte b) {
-        return b >= '0' && b <= '9';
-    }
-
-    private static boolean isNegativeDigit(byte b) {
-        return b >= 'p' && b <= 'y';
-    }
-
-    /** Whether the last byte of a signed item counts as 0 because it can be no digit. */
-    private static boolean canBeNoDigit(byte b) {
-        return !isDigit(b) && !isNegativeDigit(b) && b != ' ';
-    }
-
-    private static byte last(byte[] bytes) {
-        return bytes[bytes.length - 1];
-    }
-
-    private static String ascii(byte[] bytes) {
-        return new String(bytes, java.nio.charset.StandardCharsets.ISO_8859_1);
+        return !Bytes.isZero(plain, 0, whole - (to.digits() - to.scale()))
+                || !Bytes.isZero(plain, whole + to.scale(), digits);
     }
 }

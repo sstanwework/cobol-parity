@@ -1,7 +1,20 @@
 package cobolparity.oracle.coverage;
 
+import cobolparity.ir.ArithmeticStatement;
+import cobolparity.ir.Compute;
 import cobolparity.ir.DataItem;
+import cobolparity.ir.DataReference;
+import cobolparity.ir.Display;
+import cobolparity.ir.DivideWithRemainder;
+import cobolparity.ir.Expression;
+import cobolparity.ir.Move;
+import cobolparity.ir.Negation;
+import cobolparity.ir.NumericLiteral;
+import cobolparity.ir.Operation;
 import cobolparity.ir.Program;
+import cobolparity.ir.Statement;
+import cobolparity.ir.StopRun;
+import cobolparity.ir.Update;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
@@ -18,6 +31,16 @@ final class SourceRules {
     private static final List<String> FREE_WORDS = List.of("CONSOLE", "PRINTER", "MAX");
     /** A count with a zero in front, or a count behind a run of symbols. */
     private static final Pattern PICTURE_COUNT = Pattern.compile("[X9]\\(0|XX\\(|99\\(", Pattern.CASE_INSENSITIVE);
+    private static final Pattern GIVING = word("GIVING");
+    private static final Pattern REMAINDER_ROUNDED = word("REMAINDER\\s+\\S+\\s+ROUNDED");
+    /** Two or more operands, then one more behind FROM. */
+    private static final Pattern SUBTRACT_SEVERAL =
+            word("SUBTRACT(\\s+(?!FROM\\b)\\S+){2,}\\s+FROM\\s+\\S+\\s+GIVING");
+    /** An operator or parenthesis right beside something else. These characters only occur in formulas. */
+    private static final Pattern TIGHT_FORMULA = Pattern.compile("[*/=(][^ ]|[^ ][*/=)]");
+    /** Between the parts of a formula, and between words. A sign can also be a part of a number. */
+    private static final Pattern BETWEEN_TOKENS = Pattern.compile("[ +*/=()]+");
+    private static final Pattern NUMBER = Pattern.compile("-?[0-9]*\\.?[0-9]+\\.?");
     private static final Pattern WORD = Pattern.compile("[A-Za-z0-9-]+");
 
     private final Set<Rule> rules;
@@ -38,6 +61,51 @@ final class SourceRules {
             rules.add(Rule.PICTURE_COUNT);
         }
         found.names(program);
+        found.arithmetic(program);
+    }
+
+    private static Pattern word(String words) {
+        return Pattern.compile("(?<![A-Z0-9-])" + words + "(?![A-Z0-9-])", Pattern.CASE_INSENSITIVE);
+    }
+
+    private void arithmetic(Program program) {
+        String statements = code.substring(upper(code.toString()).indexOf("PROCEDURE"));
+        addIf(GIVING.matcher(statements).find(), Rule.GIVING);
+        addIf(SUBTRACT_SEVERAL.matcher(statements).find(), Rule.SUBTRACT_ONE_BY_ONE);
+        addIf(REMAINDER_ROUNDED.matcher(statements).find(), Rule.REMAINDER_NOT_ROUNDED);
+        addIf(TIGHT_FORMULA.matcher(statements).find(), Rule.COMPUTE_SPACING);
+        // The compiler puts one number in the place of two.
+        long written = BETWEEN_TOKENS.splitAsStream(statements).filter(NUMBER.asMatchPredicate()).count();
+        addIf(written > literals(program.statements()), Rule.COMPUTE_CONSTANTS);
+    }
+
+    /** How many numeric literals the statements have, counting those in SIZE ERROR phrases. */
+    private static long literals(List<Statement> statements) {
+        return statements.stream().mapToLong(statement -> switch (statement) {
+            case Display display -> display.operands().stream().filter(NumericLiteral.class::isInstance).count();
+            case Move move -> move.sender() instanceof NumericLiteral ? 1 : 0;
+            case ArithmeticStatement arithmetic -> literalsIn(arithmetic)
+                    + literals(arithmetic.phrases().onSizeError())
+                    + literals(arithmetic.phrases().notOnSizeError());
+            case StopRun stop -> 0;
+        }).sum();
+    }
+
+    private static long literalsIn(ArithmeticStatement statement) {
+        return switch (statement) {
+            case Compute compute -> literalsIn(compute.expression());
+            case Update update -> literalsIn(update.operand());
+            case DivideWithRemainder divide -> literalsIn(divide.dividend()) + literalsIn(divide.divisor());
+        };
+    }
+
+    private static long literalsIn(Expression expression) {
+        return switch (expression) {
+            case NumericLiteral literal -> 1;
+            case DataReference item -> 0;
+            case Negation negation -> literalsIn(negation.operand());
+            case Operation operation -> literalsIn(operation.left()) + literalsIn(operation.right());
+        };
     }
 
     private void line(String raw) {

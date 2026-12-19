@@ -25,9 +25,11 @@ import java.util.Optional;
 /** Carries out the arithmetic statements of one run. An empty result is that of a division by zero. */
 final class Calculator {
     private final WorkingStorage storage;
+    private final RunObserver observer;
 
-    Calculator(WorkingStorage storage) {
+    Calculator(WorkingStorage storage, RunObserver observer) {
         this.storage = storage;
+        this.observer = observer;
     }
 
     /**
@@ -38,11 +40,13 @@ final class Calculator {
     boolean execute(ArithmeticStatement statement) {
         // With a phrase, a receiver keeps its bytes when the result is too large for it.
         boolean protect = !statement.phrases().equals(SizeErrorPhrases.NONE);
-        return switch (statement) {
+        boolean sizeError = switch (statement) {
             case Compute compute -> compute(compute, protect);
             case Update update -> update(update, protect);
             case DivideWithRemainder divide -> divide(divide, protect);
         };
+        observer.calculated(statement, sizeError);
+        return sizeError;
     }
 
     private boolean compute(Compute statement, boolean protect) {
@@ -65,13 +69,14 @@ final class Calculator {
         for (Receiver receiver : statement.receivers()) {
             Field field = storage.field(receiver.item());
             if (shortcut && !receiver.rounded()) {
+                observer.beforeShortcut(statement.operator(), receiver, field, field(operand));
                 if (statement.operator() == Operator.ADD) {
                     Arithmetic.addWhole(field, field(operand));
                 } else {
                     Arithmetic.subtractWhole(field, field(operand));
                 }
             } else {
-                Optional<BigDecimal> old = Optional.of(Numbers.read(field));
+                Optional<BigDecimal> old = Optional.of(read(field));
                 Optional<BigDecimal> result =
                         apply(statement.operator(), old, sum.orElseGet(() -> evaluate(operand)));
                 sizeError |= store(result, receiver, protect);
@@ -82,19 +87,33 @@ final class Calculator {
 
     /** Stores the quotient first. The remainder follows even if the quotient was too large for its receiver. */
     private boolean divide(DivideWithRemainder statement, boolean protect) {
-        BigDecimal dividend = Numbers.read(field(statement.dividend()));
-        BigDecimal divisor = Numbers.read(field(statement.divisor()));
-        Optional<BigDecimal> quotient = Arithmetic.divide(dividend, divisor);
+        BigDecimal dividend = read(field(statement.dividend()));
+        BigDecimal divisor = read(field(statement.divisor()));
+        Optional<BigDecimal> quotient = divide(dividend, divisor);
         NumericType type = (NumericType) storage.field(statement.quotient().item()).type();
         Optional<BigDecimal> remainder = Arithmetic.remainder(dividend, divisor, quotient, type.scale());
         boolean quotientError = store(quotient, statement.quotient(), protect);
-        boolean remainderError =
-                Arithmetic.store(remainder, storage.field(statement.remainder()), false, protect);
+        boolean remainderError = store(remainder, new Receiver(statement.remainder(), false), protect);
         return quotientError || remainderError;
     }
 
     private boolean store(Optional<BigDecimal> result, Receiver receiver, boolean protect) {
-        return Arithmetic.store(result, storage.field(receiver.item()), receiver.rounded(), protect);
+        Field field = storage.field(receiver.item());
+        observer.beforeStore(receiver, field, result);
+        boolean sizeError = Arithmetic.store(result, field, receiver.rounded(), protect);
+        observer.afterStore(receiver, field, sizeError);
+        return sizeError;
+    }
+
+    private BigDecimal read(Field field) {
+        observer.beforeRead(field);
+        return Numbers.read(field);
+    }
+
+    private Optional<BigDecimal> divide(BigDecimal dividend, BigDecimal divisor) {
+        Optional<BigDecimal> quotient = Arithmetic.divide(dividend, divisor);
+        observer.divided(dividend, divisor, quotient);
+        return quotient;
     }
 
     /** Whether GnuCOBOL has its shortcut for this operand. A SIZE ERROR phrase and ROUNDED rule it out as well. */
@@ -132,7 +151,7 @@ final class Calculator {
         }
         Optional<BigDecimal> result = first instanceof Negation negation
                 ? evaluate(negation.operand()).map(BigDecimal::negate)
-                : Optional.of(Numbers.read(field(first)));
+                : Optional.of(read(field(first)));
         while (!waiting.isEmpty()) {
             Operation operation = waiting.pop();
             result = apply(operation.operator(), result, evaluate(operation.right()));
@@ -140,7 +159,7 @@ final class Calculator {
         return result;
     }
 
-    private static Optional<BigDecimal> apply(
+    private Optional<BigDecimal> apply(
             Operator operator, Optional<BigDecimal> left, Optional<BigDecimal> right) {
         if (left.isEmpty() || right.isEmpty()) {
             return Optional.empty();
@@ -151,7 +170,7 @@ final class Calculator {
             case ADD -> Optional.of(a.add(b));
             case SUBTRACT -> Optional.of(a.subtract(b));
             case MULTIPLY -> Optional.of(a.multiply(b));
-            case DIVIDE -> Arithmetic.divide(a, b);
+            case DIVIDE -> divide(a, b);
         };
     }
 }
