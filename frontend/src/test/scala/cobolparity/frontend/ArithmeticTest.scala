@@ -59,7 +59,7 @@ class ArithmeticTest extends Checks:
 
   @Test def subtractGiving(): Unit =
     assertComputes("SUBTRACT A FROM B GIVING C.", minus(b, a), "C")
-    assertComputes("SUBTRACT A B FROM C GIVING D ROUNDED.", minus(c, plus(a, b)), "DR")
+    assertComputes("SUBTRACT A B FROM C GIVING D ROUNDED.", minus(minus(c, a), b), "DR")
     assertComputes("SUBTRACT A FROM 5 GIVING C.", minus(number("5"), a), "C")
 
   @Test def constantsAreAddedUpFromTheLeft(): Unit =
@@ -68,6 +68,9 @@ class ArithmeticTest extends Checks:
     assertUpdates("SUBTRACT 1.5 0.5 FROM B.", Operator.SUBTRACT, number("2"), "B")
     assertComputes("ADD 1.5 TO 2 GIVING B.", number("3.5"), "B")
     assertComputes("SUBTRACT 1 2 FROM 10 GIVING B.", number("7"), "B")
+    // With GIVING the operands are subtracted one by one, so only literals directly behind FROM meet its literal.
+    assertComputes("SUBTRACT 1 A 2 FROM 10 GIVING B.", minus(minus(number("9"), a), number("2")), "B")
+    assertComputes("SUBTRACT 1 2 FROM A GIVING B.", minus(minus(a, number("1")), number("2")), "B")
 
   @Test def overSeveralLinesAndInTheMiddleOfASentence(): Unit =
     assertAccepted(

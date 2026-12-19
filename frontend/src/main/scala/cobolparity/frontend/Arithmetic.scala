@@ -36,6 +36,7 @@ import scala.jdk.CollectionConverters.*
  * @param statements reads the statements of a SIZE ERROR phrase
  */
 private[frontend] final class Arithmetic(tokens: Tokens, items: Items, statements: () => List[Statement]):
+  import Arithmetic.*
   import tokens.*
 
   private val operands = Operands(tokens, items)
@@ -44,40 +45,40 @@ private[frontend] final class Arithmetic(tokens: Tokens, items: Items, statement
   def add(): Statement =
     val line = token.line
     advance()
-    val sum = sumOf("ADD")
+    val summands = operandList("ADD")
     if isWord("GIVING") then
       advance()
-      Compute(sum, receiverList("ADD").asJava, sizeError("ADD"), line)
+      Compute(sum(summands), receiverList("ADD").asJava, sizeError("ADD"), line)
     else
       expectWord("TO", "ADD")
-      change(Operator.ADD, sum, "ADD", line)
+      change(Operator.ADD, summands, "ADD", line)
 
   def subtract(): Statement =
     val line = token.line
     advance()
-    val sum = sumOf("SUBTRACT")
+    val subtrahends = operandList("SUBTRACT")
     expectWord("FROM", "SUBTRACT")
-    change(Operator.SUBTRACT, sum, "SUBTRACT", line)
+    change(Operator.SUBTRACT, subtrahends, "SUBTRACT", line)
 
   def multiply(): Statement =
     val line = token.line
     advance()
-    val factor = operand("MULTIPLY")
+    val factor = singleOperand("MULTIPLY")
     expectWord("BY", "MULTIPLY")
-    change(Operator.MULTIPLY, factor, "MULTIPLY", line)
+    change(Operator.MULTIPLY, List(factor), "MULTIPLY", line)
 
   def divide(): Statement =
     val line = token.line
     advance()
-    val first = operand("DIVIDE")
+    val first = singleOperand("DIVIDE")
     if isWord("BY") then
       advance()
-      val divisor = operand("DIVIDE")
+      val divisor = singleOperand("DIVIDE")
       if !isWord("GIVING") then unsupported("DIVIDE ... BY without GIVING", token.line)
-      giving(Operator.DIVIDE, first, divisor, "DIVIDE", line)
+      giving(Operator.DIVIDE, first.value, List(divisor), "DIVIDE", line)
     else
       expectWord("INTO", "DIVIDE")
-      change(Operator.DIVIDE, first, "DIVIDE", line)
+      change(Operator.DIVIDE, List(first), "DIVIDE", line)
 
   def compute(): Statement =
     val line = token.line
@@ -94,7 +95,7 @@ private[frontend] final class Arithmetic(tokens: Tokens, items: Items, statement
    * Reads what follows TO, FROM, BY or INTO. These are receivers that the operation changes, or with GIVING the
    * left side of the operation.
    */
-  private def change(operator: Operator, right: Expression, verb: String, line: Int): Statement =
+  private def change(operator: Operator, right: List[Operand], verb: String, line: Int): Statement =
     token match
       case n: Token.Number =>
         advance()
@@ -103,14 +104,14 @@ private[frontend] final class Arithmetic(tokens: Tokens, items: Items, statement
       case _ =>
         val receivers = receiverList(verb)
         if isWord("REMAINDER") then unsupported("REMAINDER without GIVING", token.line)
-        else if !isWord("GIVING") then Update(operator, right, receivers.asJava, sizeError(verb), line)
+        else if !isWord("GIVING") then Update(operator, sum(right), receivers.asJava, sizeError(verb), line)
         else
           receivers match
             case List(only) if !only.rounded => giving(operator, only.item, right, verb, line)
             case _ => unsupported(s"GIVING after the receivers of $verb", token.line)
 
   /** Reads GIVING and what follows it. */
-  private def giving(operator: Operator, left: Expression, right: Expression, verb: String, line: Int): Statement =
+  private def giving(operator: Operator, left: Expression, right: List[Operand], verb: String, line: Int): Statement =
     advance()
     val receivers = receiverList(verb)
     if operator == Operator.DIVIDE && isWord("REMAINDER") then
@@ -118,16 +119,26 @@ private[frontend] final class Arithmetic(tokens: Tokens, items: Items, statement
       advance()
       val remainder = receiver(verb).getOrElse(unsupported(s"${describe(token)} as receiver of REMAINDER", token.line))
       // GnuCOBOL accepts ROUNDED behind the remainder too, and does not round.
-      DivideWithRemainder(left, right, receivers.head, remainder.item, sizeError(verb), line)
-    else Compute(operation(operator, left, right, line), receivers.asJava, sizeError(verb), line)
+      DivideWithRemainder(left, right.head.value, receivers.head, remainder.item, sizeError(verb), line)
+    else
+      val result = operator match
+        case Operator.ADD => operation(operator, left, sum(right), line)
+        // Several operands are subtracted one after the other. It shows when GnuCOBOL's compiler works out the first.
+        case _ => right.foldLeft(left)((result, next) => operation(operator, result, next.value, next.line))
+      Compute(result, receivers.asJava, sizeError(verb), line)
 
-  /** Reads one or more operands. Several of them are added up from left to right. */
-  private def sumOf(verb: String): Expression =
-    var sum = operand(verb)
-    while startsOperand do
-      val line = token.line
-      sum = operation(Operator.ADD, sum, operand(verb), line)
-    sum
+  private def operandList(verb: String): List[Operand] =
+    val found = ArrayBuffer(singleOperand(verb))
+    while startsOperand do found += singleOperand(verb)
+    found.toList
+
+  private def singleOperand(verb: String): Operand =
+    val line = token.line
+    Operand(operand(verb), line)
+
+  /** Operands added up from left to right. */
+  private def sum(summands: List[Operand]): Expression =
+    summands.tail.foldLeft(summands.head.value)((sum, next) => operation(Operator.ADD, sum, next.value, next.line))
 
   private def startsOperand: Boolean = token match
     case w: Token.Word => !DataNames.isReserved(w.upper) || Vocabulary.figurativeConstants(w.upper)
@@ -165,3 +176,7 @@ private[frontend] final class Arithmetic(tokens: Tokens, items: Items, statement
   private def expectWord(word: String, verb: String): Unit =
     if !isWord(word) then unsupported(s"$verb with ${describe(token)} where $word is expected", token.line)
     advance()
+
+private[frontend] object Arithmetic:
+  /** An operand in front of TO, FROM, BY or INTO, or behind BY. */
+  private final case class Operand(value: Expression, line: Int)

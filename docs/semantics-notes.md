@@ -162,6 +162,9 @@ as in the tables above. These rules have no ids yet, because the generator does 
 3. `SUBTRACT -2147483648 FROM A` adds -2147483648. GnuCOBOL turns the number around in 32 bits, and this
    one has no opposite there. With `ROUNDED` or a `SIZE ERROR` phrase the result is right.
    (`subtract-lowest-integer`) (surprising)
+4. `SUBTRACT A B FROM C GIVING D` subtracts one operand after the other. Without `GIVING`, the operands are
+   added up first. The difference shows when `cobc` works out an operation on two literals: with `GIVING`
+   that is the literal after `FROM` minus the operand that comes first. (`subtract-one-by-one`)
 
 ### MULTIPLY and DIVIDE
 
@@ -240,7 +243,8 @@ Standard COBOL leaves all of these open. GnuCOBOL reads numbers in three ways.
   rejects a calculation with an item of 20 or more digits that can hold such a byte. (surprising)
 - **rejected** An operation on two literals is worked out by `cobc`, in 64 bits. An overflow goes unnoticed:
   `corpus/m3/rejected/constants-too-long.cbl` adds 1 to a literal of twenty nines and displays
-  `-09223372036854775808`. The front end rejects operations on two literals that take more than 18 digits.
+  `-09223372036854775808`, and `corpus/m3/rejected/constants-too-long-subtracted.cbl` ends a difference in 5
+  where it should be 7. The front end rejects operations on two literals that take more than 18 digits.
   (surprising)
 - **rejected** GnuCOBOL can hold 31 intermediate results at once. `A + (A + (A + ...` with more items than that
   does not compile. The front end counts in the same way. (`compute-nested` needs all 31.)
