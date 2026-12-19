@@ -86,6 +86,7 @@ private[frontend] object UnreadableNumbers:
       open.pop() match
         case _: NumericLiteral   => ()
         case item: DataReference => names += item.name
+        case n: Negation         => open.push(n.operand)
         case o: Operation =>
           open.push(o.right)
           open.push(o.left)

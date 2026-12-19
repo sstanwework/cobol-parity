@@ -45,6 +45,10 @@ class RejectedCorpusTest:
       UnsupportedFeature("VALUE of one repeated character that is longer than item A", 8),
     "m1/rejected/value-quote.cbl" -> UnsupportedFeature("figurative constant QUOTE in VALUE", 6),
     "m3/rejected/add-zero-constant.cbl" -> UnsupportedFeature("figurative constant ZERO in ADD", 9),
+    "m3/rejected/compute-equal.cbl" -> UnsupportedFeature("COMPUTE with EQUAL where = is expected", 8),
+    "m3/rejected/compute-exponentiation.cbl" -> UnsupportedFeature("exponentiation (**)", 8),
+    "m3/rejected/compute-function.cbl" -> UnsupportedFeature("FUNCTION as operand of COMPUTE", 8),
+    "m3/rejected/compute-hyphen-behind-name.cbl" -> UnsupportedFeature("word ending in a hyphen (A-)", 9),
     "m3/rejected/constants-too-long.cbl" ->
       UnsupportedFeature("operation on two literals that takes more than 18 digits", 10),
     "m3/rejected/rounded-mode.cbl" -> UnsupportedFeature("ROUNDED MODE", 9),

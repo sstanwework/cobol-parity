@@ -20,7 +20,7 @@ import scala.jdk.CollectionConverters.*
  * sentence  = statement... .
  * statement = DISPLAY operand... [[WITH] NO ADVANCING]
  *           | MOVE sender TO data-name...
- *           | ADD ... | SUBTRACT ... | MULTIPLY ... | DIVIDE ...
+ *           | ADD ... | SUBTRACT ... | MULTIPLY ... | DIVIDE ... | COMPUTE ...
  *           | STOP RUN
  * operand   = literal | data-name
  * sender    = literal | data-name | SPACE | SPACES | ZERO | ZEROS | ZEROES
@@ -119,7 +119,7 @@ private[frontend] final class Parser(lexer: Lexer):
         case w: Token.Word =>
           statements += statement().getOrElse(unsupported(statementPosition(w, sentenceOpen), w.line))
           sentenceOpen = true
-        case t: (Token.Literal | Token.Number | Token.Picture) =>
+        case t: (Token.Literal | Token.Number | Token.Picture | Token.Symbol) =>
           unsupported(s"${describe(t)} where a statement is expected", t.line)
     if statements.isEmpty then unsupported("PROCEDURE DIVISION with no statements", token.line)
     if sentenceOpen then unsupported("last sentence without a closing period", previousLine)
@@ -133,6 +133,7 @@ private[frontend] final class Parser(lexer: Lexer):
     case "SUBTRACT" => Some(arithmetic.subtract())
     case "MULTIPLY" => Some(arithmetic.multiply())
     case "DIVIDE"   => Some(arithmetic.divide())
+    case "COMPUTE"  => Some(arithmetic.compute())
     case "STOP"     => Some(stopRun())
     case _          => None
 

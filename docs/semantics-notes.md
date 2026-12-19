@@ -182,6 +182,25 @@ as in the tables above. These rules have no ids yet, because the generator does 
    whole quotient. It is stored last. (`remainder-too-large`)
 7. `ROUNDED` behind the remainder compiles and does nothing. (`remainder-not-rounded`) (surprising)
 
+### COMPUTE
+
+1. `*` and `/` come before `+` and `-`, and operations of the same rank go from left to right. A sign in front
+   counts for the next operand alone. Several receivers get the same result. (`compute`)
+2. Operators need no spaces around them, except that a hyphen directly behind a name or number belongs to it.
+   A sign with a digit behind it always is part of the number, so `A +5` does not compile and `A + 5` does.
+   (`compute-spacing`) (surprising)
+3. Only divisions lose digits on the way. So `(10 / 3) * 3` in `PIC 9(5)` gives 9 and `10 * 3 / 3` gives 10. A
+   dividend of zero gives a zero without decimal places, and that can take places away from a later
+   division. (`compute-precision`) (surprising, open)
+4. `cobc` works out an operation on two literals itself, and drops zeros at the end of the decimal places. So
+   `(0.7 + 1.3) / 3` can have a last digit that differs from the same calculation with items. A division is
+   left to the program if it does not come out even, and a minus sign in front of a literal that has a space
+   behind it is left as well. (`compute-constants`) (surprising)
+5. A division by zero anywhere in the formula leaves all receivers as they are, and is one size error.
+   (`compute-size-error`)
+6. `COMPUTE` never takes the shortcut of `ADD` for small whole numbers. With bytes that are not digits,
+   `ADD A TO R` and `COMPUTE R = R + A` can differ. (`compute-bad-bytes`) (surprising)
+
 ### SIZE ERROR
 
 1. With `ON SIZE ERROR` or `NOT ON SIZE ERROR`, a receiver keeps its bytes when the result has too many
@@ -223,6 +242,8 @@ Standard COBOL leaves all of these open. GnuCOBOL reads numbers in three ways.
   `corpus/m3/rejected/constants-too-long.cbl` adds 1 to a literal of twenty nines and displays
   `-09223372036854775808`. The front end rejects operations on two literals that take more than 18 digits.
   (surprising)
+- **rejected** GnuCOBOL can hold 31 intermediate results at once. `A + (A + (A + ...` with more items than that
+  does not compile. The front end counts in the same way. (`compute-nested` needs all 31.)
 
 ## End of the run
 

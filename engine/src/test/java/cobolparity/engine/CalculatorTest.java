@@ -9,9 +9,10 @@ import cobolparity.ir.DataItem;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.DivideWithRemainder;
 import cobolparity.ir.Expression;
+import cobolparity.ir.Move;
+import cobolparity.ir.Negation;
 import cobolparity.ir.NumericLiteral;
 import cobolparity.ir.NumericType;
-import cobolparity.ir.Move;
 import cobolparity.ir.Operation;
 import cobolparity.ir.Operator;
 import cobolparity.ir.Program;
@@ -194,6 +195,28 @@ class CalculatorTest {
         SizeErrorPhrases phrases = new SizeErrorPhrases(List.of(set(777, "C")), List.of(set(555, "C")));
         assertEquals("876005100", after(divide(number(98765, 0), number(10, 0), false, NONE)));
         assertEquals("001005777", after(divide(number(98765, 0), number(10, 0), false, phrases)));
+    }
+
+    @Test
+    void aMinusSignCountsForTheNextOperandAlone() throws IOException {
+        Expression negative = new Negation(B);
+        Expression product = new Operation(Operator.MULTIPLY, negative, A);
+        Expression difference = new Operation(Operator.SUBTRACT, plus(product, A), C);
+        assertEquals("00110y100", after(new Compute(difference, receivers(B), NONE, 1)));
+    }
+
+    @Test
+    void aDivisionByZeroAnywhereLeavesNoResult() throws IOException {
+        Expression nothing = new Operation(Operator.DIVIDE, C, number(0, 0));
+        for (Expression expression : List.of(
+                nothing,
+                plus(nothing, A),
+                plus(A, nothing),
+                new Negation(nothing),
+                new Operation(Operator.DIVIDE, number(0, 0), nothing),
+                new Operation(Operator.MULTIPLY, number(0, 0), nothing))) {
+            assertEquals("001010100", after(new Compute(expression, receivers(A, B), NONE, 1)));
+        }
     }
 
     @Test

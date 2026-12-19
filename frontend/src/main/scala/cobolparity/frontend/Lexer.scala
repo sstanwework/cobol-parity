@@ -37,6 +37,12 @@ private[frontend] final class Lexer(source: Array[Byte]):
   /** True once that IS has been read. */
   private var isAfterIs = false
 
+  /**
+   * Whether operators, equals signs and parentheses are tokens, as they are in COMPUTE. A number can then stand
+   * directly beside them. Everywhere else they are rejected.
+   */
+  var readsFormula = false
+
   def next(): Token =
     skipSpaces()
     while pos >= text.length do
@@ -133,13 +139,17 @@ private[frontend] final class Lexer(source: Array[Byte]):
 
   /**
    * Whether a numeric literal starts at `pos`. Digits that run on into letters or a hyphen, as in
-   * `1ST-ITEM`, are a word. A literal that opens with its sign or decimal point needs a space in front.
+   * `1ST-ITEM`, are a word. A literal that opens with its sign or decimal point needs a space in front. In a
+   * formula a decimal point can also follow an operator or a parenthesis, and a sign with a digit behind it
+   * always opens a literal.
    */
   private def startsNumber: Boolean =
-    val afterSpace = pos == 0 || text.charAt(pos - 1) == ' '
+    val before = if pos == 0 then ' ' else text.charAt(pos - 1)
+    val afterSpace = before == ' '
+    def numberFollows = digitAt(pos + 1) || (charAt(pos + 1) == '.' && digitAt(pos + 2))
     text.charAt(pos) match
-      case '+' | '-' => afterSpace && (digitAt(pos + 1) || (charAt(pos + 1) == '.' && digitAt(pos + 2)))
-      case '.'       => afterSpace && digitAt(pos + 1)
+      case '+' | '-' => (afterSpace || readsFormula) && numberFollows
+      case '.'       => (afterSpace || (readsFormula && "(*/=".contains(before))) && digitAt(pos + 1)
       case _         => digitAt(pos) && !isWordPart(charAt(endOfDigits(pos)))
 
   private def number(line: Int): Token =
@@ -153,7 +163,7 @@ private[frontend] final class Lexer(source: Array[Byte]):
     // A point with no digit after it is the period that ends the sentence.
     val fraction = if charAt(pos) == '.' then text.substring(pos + 1, endOfDigits(pos + 1)) else ""
     if fraction.nonEmpty then pos += 1 + fraction.length
-    if !" .,;".contains(charAt(pos)) then
+    if !(if readsFormula then " .,;+*/)" else " .,;").contains(charAt(pos)) then
       unsupported("numeric literal not followed by a space or period", line)
     val digits = integerPart + fraction
     if digits.length > MaxDigits then unsupported(s"numeric literal longer than $MaxDigits digits", line)
@@ -200,10 +210,14 @@ private[frontend] final class Lexer(source: Array[Byte]):
       pos += string.length
       if string.isEmpty then next() else Token.Picture(string, line)
 
-  private def symbol(c: Char, line: Int): Nothing =
+  private def symbol(c: Char, line: Int): Token =
     val following = charAt(pos + 1)
+    if readsFormula && "+-*/=()".contains(c) && !(c == '*' && "*>".contains(following)) then
+      pos += 1
+      return Token.Symbol(c, line)
     val construct = c match
       case '*' if following == '>'              => "inline comment (*>)"
+      case '*' if following == '*'              => "exponentiation (**)"
       case '>' if following == '>'              => "compiler directive (>>)"
       case '+' | '-' if isAsciiDigit(following) => "sign not preceded by a space"
       case ','                                  => "separator comma"

@@ -5,6 +5,7 @@ import cobolparity.ir.Compute;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.DivideWithRemainder;
 import cobolparity.ir.Expression;
+import cobolparity.ir.Negation;
 import cobolparity.ir.NumericLiteral;
 import cobolparity.ir.NumericType;
 import cobolparity.ir.Operation;
@@ -104,6 +105,7 @@ final class Calculator {
         return switch (statement.operand()) {
             case NumericLiteral literal -> Arithmetic.hasShortcut(Numbers.read(Field.of(literal)));
             case DataReference item -> Arithmetic.hasShortcut((NumericType) storage.field(item).type());
+            case Negation negation -> false;
             case Operation sum -> false;
         };
     }
@@ -112,6 +114,7 @@ final class Calculator {
         return switch (operand) {
             case NumericLiteral literal -> Field.of(literal);
             case DataReference item -> storage.field(item);
+            case Negation negation -> throw new IllegalArgumentException("not a single operand: " + negation);
             case Operation operation -> throw new IllegalArgumentException("not a single operand: " + operation);
         };
     }
@@ -127,7 +130,9 @@ final class Calculator {
             waiting.push(operation);
             first = operation.left();
         }
-        Optional<BigDecimal> result = Optional.of(Numbers.read(field(first)));
+        Optional<BigDecimal> result = first instanceof Negation negation
+                ? evaluate(negation.operand()).map(BigDecimal::negate)
+                : Optional.of(Numbers.read(field(first)));
         while (!waiting.isEmpty()) {
             Operation operation = waiting.pop();
             result = apply(operation.operator(), result, evaluate(operation.right()));

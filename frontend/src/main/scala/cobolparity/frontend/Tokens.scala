@@ -45,3 +45,17 @@ private[frontend] final class Tokens(lexer: Lexer):
     val not = if isWord("NOT") then 1 else 0
     val on = if isWord("ON", not) then 1 else 0
     if isWord("SIZE", not + on) && isWord("ERROR", not + on + 1) then not + on + 2 else 0
+
+  def isSymbol(char: Char): Boolean = current match
+    case s: Token.Symbol => s.char == char
+    case _               => false
+
+  /**
+   * Runs `read` with operators and parentheses as tokens. The current token has been read before that, and the
+   * one after the formula is read in the same way.
+   */
+  def inFormula[T](read: => T): T =
+    lexer.readsFormula = true
+    val result = read
+    lexer.readsFormula = false
+    result

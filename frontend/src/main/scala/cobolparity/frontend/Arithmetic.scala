@@ -1,5 +1,6 @@
 package cobolparity.frontend
 
+import cobolparity.frontend.Operands.operation
 import cobolparity.frontend.Token.describe
 import cobolparity.ir.*
 
@@ -18,7 +19,9 @@ import scala.jdk.CollectionConverters.*
  * MULTIPLY operand BY receiver...
  * MULTIPLY operand BY operand GIVING receiver...
  * DIVIDE   operand INTO receiver...
- * DIVIDE   operand {INTO | BY} operand GIVING receiver...
+ * DIVIDE   operand {INTO | BY} operand GIVING receiver REMAINDER receiver
+ * COMPUTE  receiver... = expression
+| BY} operand GIVING receiver...
  * DIVIDE   operand {INTO | BY} operand GIVING receiver REMAINDER receiver
  *
  * operand  = numeric-literal | numeric-item
@@ -29,12 +32,15 @@ import scala.jdk.CollectionConverters.*
  * [END-verb]
  * }}}
  *
- * A phrase or an END- word belongs to the last statement that can still take it.
+ * [[Formula]] reads the expression. A phrase or an END- word belongs to the last statement that can still take it.
  *
  * @param statements reads the statements of a SIZE ERROR phrase
  */
 private[frontend] final class Arithmetic(tokens: Tokens, items: Items, statements: () => List[Statement]):
   import tokens.*
+
+  private val operands = Operands(tokens, items)
+  import operands.operand
 
   def add(): Statement =
     val line = token.line
@@ -73,6 +79,17 @@ private[frontend] final class Arithmetic(tokens: Tokens, items: Items, statement
     else
       expectWord("INTO", "DIVIDE")
       change(Operator.DIVIDE, first, "DIVIDE", line)
+
+  def compute(): Statement =
+    val line = token.line
+    val (receivers, expression) = inFormula {
+      advance()
+      val receivers = receiverList("COMPUTE")
+      if !isSymbol('=') then unsupported(s"COMPUTE with ${describe(token)} where = is expected", token.line)
+      advance()
+      (receivers, Formula(tokens, operands).parse())
+    }
+    Compute(expression, receivers.asJava, sizeError("COMPUTE"), line)
 
   /**
    * Reads what follows TO, FROM, BY or INTO. These are receivers that the operation changes, or with GIVING the
@@ -117,17 +134,6 @@ private[frontend] final class Arithmetic(tokens: Tokens, items: Items, statement
     case w: Token.Word => !DataNames.isReserved(w.upper) || Vocabulary.figurativeConstants(w.upper)
     case t             => t.isInstanceOf[Token.Number] || t.isInstanceOf[Token.Literal]
 
-  private def operand(verb: String): Expression = token match
-    case n: Token.Number =>
-      advance()
-      n.value
-    case w: Token.Word if !DataNames.isReserved(w.upper) => items.numericReference(w, s"operand of $verb")
-    case w: Token.Word if w.upper == "CORRESPONDING" || w.upper == "CORR" =>
-      unsupported(s"$verb CORRESPONDING", w.line)
-    case w: Token.Word if Vocabulary.figurativeConstants(w.upper) =>
-      unsupported(s"figurative constant ${w.upper} in $verb", w.line)
-    case t => unsupported(s"${describe(t)} as operand of $verb", t.line)
-
   private def receiverList(verb: String): List[Receiver] =
     val receivers = ArrayBuffer[Receiver]()
     var next = receiver(verb)
@@ -160,10 +166,3 @@ private[frontend] final class Arithmetic(tokens: Tokens, items: Items, statement
   private def expectWord(word: String, verb: String): Unit =
     if !isWord(word) then unsupported(s"$verb with ${describe(token)} where $word is expected", token.line)
     advance()
-
-  /** An operation, or its result if both sides are literals and GnuCOBOL's compiler works it out. */
-  private def operation(operator: Operator, left: Expression, right: Expression, line: Int): Expression =
-    (left, right) match
-      case (a: NumericLiteral, b: NumericLiteral) =>
-        Constants.fold(operator, a, b, line).getOrElse(Operation(operator, a, b))
-      case _ => Operation(operator, left, right)

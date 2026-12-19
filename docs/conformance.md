@@ -50,10 +50,13 @@ code must be byte-identical to GnuCOBOL's. Everything else is rejected at compil
 | `MULTIPLY ... BY` and `DIVIDE ... INTO`, with several receivers | Supported |
 | `MULTIPLY ... BY ... GIVING`, `DIVIDE ... INTO ... GIVING` and `DIVIDE ... BY ... GIVING`, with several receivers | Supported |
 | `REMAINDER` after one quotient | Supported |
+| `COMPUTE` with `+`, `-`, `*`, `/`, signs in front and parentheses, with or without spaces around them | Supported |
 | `ROUNDED`, for each receiver on its own. Behind a remainder it has no effect, as in GnuCOBOL | Supported |
-| `ON SIZE ERROR` and `NOT ON SIZE ERROR` with any supported statements inside, `END-ADD`, `END-SUBTRACT`, `END-MULTIPLY`, `END-DIVIDE` | Supported |
-| `SIZE ERROR` phrases nested more than 100 deep, which GnuCOBOL allows | Rejected |
-| `ROUNDED MODE`, `CORRESPONDING` | Rejected |
+| `ON SIZE ERROR` and `NOT ON SIZE ERROR` with any supported statements inside, `END-ADD`, `END-SUBTRACT`, `END-MULTIPLY`, `END-DIVIDE`, `END-COMPUTE` | Supported |
+| `SIZE ERROR` phrases or parentheses nested more than 100 deep, which GnuCOBOL allows | Rejected |
+| Expressions that need more than 31 intermediate results at once | Rejected, as GnuCOBOL does |
+| `ROUNDED MODE`, `CORRESPONDING`, exponentiation (`**`), functions | Rejected |
+| `EQUAL` in place of `=`, and a hyphen directly behind a name or number, as in `A- 1` | Rejected, although GnuCOBOL allows it |
 | `ZERO` as an operand, which GnuCOBOL allows | Rejected |
 | A calculation with an item of 20 or more digits that can hold a byte GnuCOBOL cannot read there, such as `-`, through `VALUE` or `MOVE` | Rejected |
 | An operation on two literals that takes more than 18 digits, for which GnuCOBOL gives wrong results | Rejected |
