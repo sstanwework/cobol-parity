@@ -70,15 +70,15 @@ class ProgramGeneratorTest {
      */
     @Test
     void theSourceOfAFewSeedsIsPinned() {
-        assertEquals(4, ProgramGenerator.VERSION);
-        assertEquals("355f4104bc1b9b90", hash(1, SIZE));
-        assertEquals("e88b44fd71262237", hash(2, SIZE));
+        assertEquals(5, ProgramGenerator.VERSION);
+        assertEquals("4f89e2c855d36add", hash(1, SIZE));
+        assertEquals("5e7782d9ce772fbc", hash(2, SIZE));
         assertEquals("ef74bc6f13b8802f", hash(3, SIZE));
-        assertEquals("564ba423c3f3d448", hash(20_000, SIZE));
-        assertEquals("bbea0e3bb4878c54", hash(Long.MAX_VALUE, SIZE));
+        assertEquals("9161898e5db620d7", hash(20_000, SIZE));
+        assertEquals("7b79ce3e4871f745", hash(Long.MAX_VALUE, SIZE));
         assertEquals("e1e8f51835d96b26", hash(-1, SIZE));
         assertEquals("5ab1ed58e633e517", hash(7, 5));
-        assertEquals("e8d4a0c7cadd938b", hash(7, 300));
+        assertEquals("9d76390ba7359554", hash(7, 300));
     }
 
     @Test

@@ -22,6 +22,8 @@ final class CalculationGenerator {
     private final Limits limits;
     /** The numeric items of the program. */
     private final List<SourceItem> numbers;
+    /** Literals that some formula adds, to divide by them later. There is always one. */
+    private final List<Term> added = new ArrayList<>(List.of(new Term.Number("3")));
 
     CalculationGenerator(Choices choices, NumberChoices literals, Limits limits, List<SourceItem> numbers) {
         this.choices = choices;
@@ -182,7 +184,9 @@ final class CalculationGenerator {
      * How many places there are depends on those of the dividend and the divisor.
      */
     private Formula magnifiedQuotient(Picture receiver) {
-        Formula formula = new Formula.Operation('/', dividend(receiver), divisor(receiver));
+        Formula formula = choices.oneIn(3)
+                ? quotientWithLiteralTwice(receiver)
+                : new Formula.Operation('/', dividend(receiver), divisor(receiver));
         int zeros = Math.max(0, DIVISION_PLACES + choices.below(3) - receiver.scale());
         while (zeros > 0) {
             int some = Math.min(zeros, NumberChoices.MAX_DIGITS - 1);
@@ -204,7 +208,20 @@ final class CalculationGenerator {
     }
 
     private Formula divisor(Picture near) {
-        return choices.oneIn(3) ? roundConstant() : new Formula.Value(operand(near));
+        return switch (choices.below(6)) {
+            case 0, 1 -> roundConstant();
+            case 2 -> new Formula.Value(choices.pick(added));
+            default -> new Formula.Value(operand(near));
+        };
+    }
+
+    /** {@code (A + 3) / 3}. Adding a literal can give it more decimal places, and the division sees them. */
+    private Formula quotientWithLiteralTwice(Picture near) {
+        Term literal = choices.oneIn(2) ? choices.pick(added) : literals.endless();
+        added.add(literal);
+        Formula sum = new Formula.Operation(
+                choices.pick("+-"), new Formula.Value(operand(near)), new Formula.Value(literal));
+        return new Formula.Operation('/', sum, new Formula.Value(literal));
     }
 
     /** Two literals that give a number with a zero behind the decimal point. The compiler drops that zero. */

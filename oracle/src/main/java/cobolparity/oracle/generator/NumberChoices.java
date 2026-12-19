@@ -21,6 +21,9 @@ final class NumberChoices {
     private static final List<String> WHOLE = List.of(
             "0", "0", "1", "-1", "5", "100", "-999999999", "2147483647", "-2147483648", "-2147483648");
 
+    /** Numbers that leave an endless fraction when they divide most others. */
+    private static final List<String> ENDLESS = List.of("3", "3", "7", "-6", "9", "11", "0.3", "1.2", "-.7");
+
     private final Choices choices;
 
     NumberChoices(Choices choices) {
@@ -67,6 +70,11 @@ final class NumberChoices {
             case 6 -> new Term.Number(sign() + half(receiver));
             default -> near(receiver, true, true);
         };
+    }
+
+    /** A divisor whose quotients mostly have more decimal places than a division keeps. */
+    Term.Number endless() {
+        return new Term.Number(choices.pick(ENDLESS));
     }
 
     /** A whole number that fits into 32 bits. */

@@ -31,6 +31,19 @@ There is no limit to the digits in front of the point. The only place where a ca
 is a division, and how much it loses depends on the scales. That is why `(A / B) * C` and `A * C / B` can
 differ, and why a scale has to be kept even when it does not change the number.
 
+### A literal can get more decimal places during a run
+
+GnuCOBOL keeps every literal that stands behind an operator in a register. To add or subtract, it gives both
+sides the same scale, and the register keeps the larger one for the rest of the run. The value is the same,
+but a later division by this literal, or of a number it went into, keeps other places. So the result of a
+statement can depend on the statements that ran before it.
+
+This is predictable, and the engine does the same: `LiteralRegisters` remembers the largest scale of each
+literal. Rejecting the programs in which it matters would take away ordinary ones, such as any that adds 3 to
+something and divides by 3 later.
+
+### No binary floating point
+
 Nothing uses binary floating point. A test looks through the sources of `runtime` for it.
 
 ### A division by zero has no result

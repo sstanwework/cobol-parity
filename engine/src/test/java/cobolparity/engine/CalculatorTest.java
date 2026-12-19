@@ -251,6 +251,13 @@ class CalculatorTest {
             }
 
             @Override
+            public void literalRead(NumericLiteral literal, BigDecimal number) {
+                if (number.scale() > literal.scale()) {
+                    events.add("literal " + number);
+                }
+            }
+
+            @Override
             public void beforeShortcut(Operator operator, Receiver receiver, Field field, Field operand) {
                 events.add(operator + " " + bytes(operand) + " to " + receiver.item().name() + " " + bytes(field));
             }
@@ -296,5 +303,46 @@ class CalculatorTest {
                         "B 010 gets Optional.empty", "B 010 size error", "done with a size error"),
                 events(new DivideWithRemainder(
                         C, number(0, 0), receivers(A).getFirst(), (DataReference) B, NONE, 1)));
+    }
+
+    private static Optional<BigDecimal> lastQuotient(Statement... statements) throws IOException {
+        List<Optional<BigDecimal>> quotients = new ArrayList<>();
+        RunObserver observer = new RunObserver() {
+            @Override
+            public void divided(BigDecimal dividend, BigDecimal divisor, Optional<BigDecimal> quotient) {
+                quotients.add(quotient);
+            }
+        };
+        List<DataItem> items = List.of(item("A", "001"), item("B", "010"), item("C", "100"));
+        Interpreter.observe(new Program("TEST", items, List.of(statements)), new ByteArrayOutputStream(), observer);
+        return quotients.getLast();
+    }
+
+    private static Compute compute(Expression expression) {
+        return new Compute(expression, receivers(A), NONE, 1);
+    }
+
+    /** 1.00 / 3 keeps 40 places. It is 38 once the 3 was added to a number with two or more. */
+    @Test
+    void aLiteralKeepsTheDecimalPlacesItWasAddedWith() throws IOException {
+        Expression three = number(3, 0);
+        Expression fine = new NumericLiteral(NumericLiteral.Sign.NONE, "100", 2);
+        Statement division = compute(new Operation(Operator.DIVIDE, fine, three));
+        assertEquals(40, lastQuotient(division).orElseThrow().scale());
+        assertEquals(38, lastQuotient(compute(plus(fine, three)), division).orElseThrow().scale());
+        assertEquals(38, lastQuotient(
+                compute(new Operation(Operator.SUBTRACT, fine, three)), division).orElseThrow().scale());
+        // Not on the left, not in a product, not behind nothing, and not if it is another literal.
+        assertEquals(40, lastQuotient(compute(plus(three, fine)), division).orElseThrow().scale());
+        assertEquals(40, lastQuotient(
+                compute(new Operation(Operator.MULTIPLY, fine, three)), division).orElseThrow().scale());
+        assertEquals(40, lastQuotient(
+                compute(plus(new Operation(Operator.DIVIDE, fine, number(0, 0)), three)), division)
+                .orElseThrow().scale());
+        Expression other = new NumericLiteral(NumericLiteral.Sign.PLUS, "3", 0);
+        assertEquals(40, lastQuotient(compute(plus(fine, other)), division).orElseThrow().scale());
+        // A later addition of a number with fewer places takes nothing away.
+        assertEquals(38, lastQuotient(
+                compute(plus(fine, three)), compute(plus(A, three)), division).orElseThrow().scale());
     }
 }

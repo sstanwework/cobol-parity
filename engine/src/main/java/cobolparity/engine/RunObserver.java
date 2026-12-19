@@ -3,6 +3,7 @@ package cobolparity.engine;
 import cobolparity.ir.ArithmeticStatement;
 import cobolparity.ir.DataItem;
 import cobolparity.ir.DataReference;
+import cobolparity.ir.NumericLiteral;
 import cobolparity.ir.Operand;
 import cobolparity.ir.Operator;
 import cobolparity.ir.Receiver;
@@ -38,6 +39,13 @@ public interface RunObserver {
 
     /** The number in an item or a literal is about to be read for a calculation. */
     default void beforeRead(Field field) {}
+
+    /**
+     * A literal behind an operator has been read. This comes after {@link #beforeRead}.
+     *
+     * @param number its value. It has more decimal places than the literal if an earlier addition gave it some
+     */
+    default void literalRead(NumericLiteral literal, BigDecimal number) {}
 
     /**
      * A small whole number is about to be added to a receiver, or subtracted from it, through GnuCOBOL's shortcut.

@@ -25,6 +25,7 @@ import java.util.Optional;
 /** Carries out the arithmetic statements of one run. An empty result is that of a division by zero. */
 final class Calculator {
     private final WorkingStorage storage;
+    private final LiteralRegisters literals = new LiteralRegisters();
     private final RunObserver observer;
 
     Calculator(WorkingStorage storage, RunObserver observer) {
@@ -150,13 +151,31 @@ final class Calculator {
             first = operation.left();
         }
         Optional<BigDecimal> result = first instanceof Negation negation
-                ? evaluate(negation.operand()).map(BigDecimal::negate)
+                ? rightSide(negation.operand()).map(BigDecimal::negate)
                 : Optional.of(read(field(first)));
         while (!waiting.isEmpty()) {
             Operation operation = waiting.pop();
-            result = apply(operation.operator(), result, evaluate(operation.right()));
+            Optional<BigDecimal> right = rightSide(operation.right());
+            if (isSum(operation) && operation.right() instanceof NumericLiteral literal) {
+                result.ifPresent(left -> literals.linedUpWith(literal, left.scale()));
+            }
+            result = apply(operation.operator(), result, right);
         }
         return result;
+    }
+
+    /** The value of what stands behind an operator. A literal has a register there. */
+    private Optional<BigDecimal> rightSide(Expression expression) {
+        if (!(expression instanceof NumericLiteral literal)) {
+            return evaluate(expression);
+        }
+        BigDecimal number = literals.withPlaces(literal, read(Field.of(literal)));
+        observer.literalRead(literal, number);
+        return Optional.of(number);
+    }
+
+    private static boolean isSum(Operation operation) {
+        return operation.operator() == Operator.ADD || operation.operator() == Operator.SUBTRACT;
     }
 
     private Optional<BigDecimal> apply(

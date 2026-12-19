@@ -205,6 +205,19 @@ class RuleCoverageTest {
                 .contains(Rule.DIVISION_PLACES));
     }
 
+    /** The places that a literal got from an addition count only if they change what a division gives. */
+    @Test
+    void theNewPlacesOfALiteralHaveToShow() {
+        String times = " *\n           1" + "0".repeat(37);
+        assertTrue(arithmetic("COMPUTE A = ( A * .1 + 3 ) / 3" + times + " * 100")
+                .contains(Rule.LITERAL_KEEPS_PLACES));
+        assertTrue(arithmetic("COMPUTE A = A * .1 + 3\n           COMPUTE A = .7 / 3" + times + " * 100")
+                .contains(Rule.LITERAL_KEEPS_PLACES));
+        assertFalse(arithmetic("COMPUTE A = ( A * .1 + 3 ) / 3").contains(Rule.LITERAL_KEEPS_PLACES));
+        assertFalse(arithmetic("COMPUTE A = ( A * .1 + 3 ) / 7" + times + " * 100")
+                .contains(Rule.LITERAL_KEEPS_PLACES));
+    }
+
     @Test
     void theReportCountsProgramsAndNamesWhatIsMissing() {
         int all = Rule.values().length;
