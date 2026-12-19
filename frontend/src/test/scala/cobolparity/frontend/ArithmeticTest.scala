@@ -3,6 +3,7 @@ package cobolparity.frontend
 import cobolparity.frontend.Ir.number
 import cobolparity.frontend.Src.withData
 import cobolparity.ir.*
+import cobolparity.ir.SizeErrorPhrases.NONE
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
@@ -30,10 +31,10 @@ class ArithmeticTest extends Checks:
     names.split(' ').map(n => Receiver(DataReference(n.take(1)), n.endsWith("R"))).toSeq.asJava
 
   private def assertUpdates(statement: String, operator: Operator, operand: Expression, names: String): Unit =
-    assertAccepted(source(statement), Update(operator, operand, receivers(names), 11))
+    assertAccepted(source(statement), Update(operator, operand, receivers(names), NONE, 11))
 
   private def assertComputes(statement: String, expression: Expression, names: String): Unit =
-    assertAccepted(source(statement), Compute(expression, receivers(names), 11))
+    assertAccepted(source(statement), Compute(expression, receivers(names), NONE, 11))
 
   private def assertNot(statement: String, construct: String): Unit = assertRejected(source(statement), construct, 11)
 
@@ -71,8 +72,8 @@ class ArithmeticTest extends Checks:
   @Test def overSeveralLinesAndInTheMiddleOfASentence(): Unit =
     assertAccepted(
       source("    ADD", "      A", "      TO B", "      C SUBTRACT A FROM", "      B ROUNDED STOP RUN."),
-      Update(Operator.ADD, a, receivers("B C"), 11),
-      Update(Operator.SUBTRACT, a, receivers("BR"), 14),
+      Update(Operator.ADD, a, receivers("B C"), NONE, 11),
+      Update(Operator.SUBTRACT, a, receivers("BR"), NONE, 14),
       StopRun(15),
     )
 
@@ -115,8 +116,119 @@ class ArithmeticTest extends Checks:
     assertNot("ADD A FROM B.", "ADD with FROM where TO is expected")
     assertNot("SUBTRACT A TO B.", "SUBTRACT with TO where FROM is expected")
 
+  // SIZE ERROR phrases and END- words
+
+  private def show(text: String, line: Int = 11) = Ir.display(line, true, text)
+
+  private def phrases(onError: Statement*)(notOnError: Statement*) = SizeErrorPhrases(onError.asJava, notOnError.asJava)
+
+  /** ADD A TO the item called `to`, with these phrases. */
+  private def add(to: String, phrases: SizeErrorPhrases) = Update(Operator.ADD, a, receivers(to), phrases, 11)
+
+  /** Compiles `text`, broken into lines that end before column 72, and compares it without the line numbers. */
+  private def assertReads(text: String, statements: Statement*): Unit =
+    val lines = text.split(" (?=SIZE|ON SIZE|NOT|DISPLAY|END)").toSeq
+    assertEquals(statements, Frontend.compile(source(lines*)).statements.asScala.map(onLine11).toSeq)
+
+  private def onLine11(statement: Statement): Statement =
+    def all(statements: java.util.List[Statement]) = statements.asScala.map(onLine11).asJava
+    def both(phrases: SizeErrorPhrases) = SizeErrorPhrases(all(phrases.onSizeError), all(phrases.notOnSizeError))
+    statement match
+      case d: Display => Display(d.operands, d.advancing, 11)
+      case m: Move    => Move(m.sender, m.receivers, 11)
+      case _: StopRun => StopRun(11)
+      case u: Update  => Update(u.operator, u.operand, u.receivers, both(u.phrases), 11)
+      case c: Compute => Compute(c.expression, c.receivers, both(c.phrases), 11)
+
   @Test def sizeErrorPhrases(): Unit =
-    assertNot("ADD A TO B ON SIZE ERROR STOP RUN.", "SIZE ERROR phrase of ADD")
-    assertNot("SUBTRACT A FROM B GIVING C SIZE ERROR STOP RUN.", "SIZE ERROR phrase of SUBTRACT")
-    assertNot("ADD A TO B NOT ON SIZE ERROR STOP RUN.", "SIZE ERROR phrase of ADD")
-    assertNot("ADD A TO B END-ADD.", "END-ADD")
+    for words <- Seq("ON SIZE ERROR", "SIZE ERROR") do
+      assertReads(s"ADD A TO B $words DISPLAY 'E'.", add("B", phrases(show("E"))()))
+      assertReads(s"ADD A TO B NOT $words DISPLAY 'N'.", add("B", phrases()(show("N"))))
+      val both = add("B", phrases(show("E"))(show("N")))
+      assertReads(s"ADD A TO B $words DISPLAY 'E' NOT $words DISPLAY 'N'.", both)
+      assertReads(s"ADD A TO B NOT $words DISPLAY 'N' $words DISPLAY 'E'.", both)
+
+  @Test def phrasesOfEveryForm(): Unit =
+    val stop = phrases(StopRun(11))()
+    assertReads("ADD A TO B ROUNDED ON SIZE ERROR STOP RUN.", add("BR", stop))
+    assertReads("ADD A GIVING C ON SIZE ERROR STOP RUN.", Compute(a, receivers("C"), stop, 11))
+    assertReads(
+      "SUBTRACT A FROM B SIZE ERROR STOP RUN.",
+      Update(Operator.SUBTRACT, a, receivers("B"), stop, 11),
+    )
+    assertReads("SUBTRACT A FROM 5 GIVING C SIZE ERROR STOP RUN.", Compute(minus(number("5"), a), receivers("C"), stop, 11))
+
+  @Test def aPhraseGoesOnToThePeriod(): Unit =
+    assertReads(
+      "ADD A TO B ON SIZE ERROR DISPLAY 'E' MOVE A TO C STOP RUN. DISPLAY 'Z'.",
+      add("B", phrases(show("E"), Move(a, Seq(c).asJava, 11), StopRun(11))()),
+      show("Z"),
+    )
+
+  @Test def endWords(): Unit =
+    assertReads("ADD A TO B END-ADD DISPLAY 'Z'.", add("B", NONE), show("Z"))
+    assertReads("ADD A TO B ON SIZE ERROR DISPLAY 'E' END-ADD DISPLAY 'Z'.", add("B", phrases(show("E"))()), show("Z"))
+    assertReads("SUBTRACT A FROM B END-SUBTRACT.", Update(Operator.SUBTRACT, a, receivers("B"), NONE, 11))
+    assertReads("SUBTRACT A FROM B GIVING C END-SUBTRACT.", Compute(minus(b, a), receivers("C"), NONE, 11))
+
+  @Test def theInnermostStatementTakesWhatItCan(): Unit =
+    val inner = add("C", NONE)
+    assertReads("ADD A TO B ON SIZE ERROR ADD A TO C END-ADD.", add("B", phrases(inner)()))
+    assertReads("ADD A TO B ON SIZE ERROR ADD A TO C END-ADD END-ADD.", add("B", phrases(inner)()))
+    assertReads(
+      "ADD A TO B ON SIZE ERROR ADD A TO C NOT ON SIZE ERROR DISPLAY 'N'.",
+      add("B", phrases(add("C", phrases()(show("N"))))()),
+    )
+    assertReads(
+      "ADD A TO B ON SIZE ERROR ADD A TO C END-ADD NOT ON SIZE ERROR DISPLAY 'N'.",
+      add("B", phrases(inner)(show("N"))),
+    )
+
+  @Test def otherwiseAnOuterStatementTakesIt(): Unit =
+    // Another statement in between ends the inner ADD.
+    assertReads(
+      "ADD A TO B ON SIZE ERROR ADD A TO C DISPLAY 'K' NOT ON SIZE ERROR DISPLAY 'N'.",
+      add("B", phrases(add("C", NONE), show("K"))(show("N"))),
+    )
+    // END-ADD does not fit SUBTRACT.
+    assertReads(
+      "ADD A TO B ON SIZE ERROR SUBTRACT A FROM C END-ADD DISPLAY 'Z'.",
+      add("B", phrases(Update(Operator.SUBTRACT, a, receivers("C"), NONE, 11))()),
+      show("Z"),
+    )
+    // The inner ADD has its NOT phrase already.
+    assertReads(
+      "ADD A TO B ON SIZE ERROR ADD A TO C NOT SIZE ERROR DISPLAY 'I' NOT SIZE ERROR DISPLAY 'O'.",
+      add("B", phrases(add("C", phrases()(show("I"))))(show("O"))),
+    )
+
+  @Test def wordsOfAPhraseOnSeveralLines(): Unit =
+    assertAccepted(
+      source("ADD A TO B NOT", "ON", "SIZE", "ERROR", "DISPLAY 'N'."),
+      add("B", phrases()(show("N", 15))),
+    )
+
+  @Test def sizeErrorFormsGnuCobolRefuses(): Unit =
+    val alone = "SIZE ERROR phrase without an arithmetic statement"
+    assertNot("DISPLAY 'X' ON SIZE ERROR DISPLAY 'E'.", alone)
+    assertNot("MOVE A TO B SIZE ERROR DISPLAY 'E'.", alone)
+    assertNot("ADD A TO B. NOT ON SIZE ERROR DISPLAY 'E'.", alone)
+    assertNot("ADD A TO B ON SIZE ERROR DISPLAY 'E' ON SIZE ERROR DISPLAY 'E'.", alone)
+    assertNot("ADD A TO B ON SIZE DISPLAY 'E'.", "unknown word ON")
+    assertNot("ADD A TO B END-ADD END-ADD.", "END-ADD")
+    assertNot("ADD A TO B END-SUBTRACT.", "END-SUBTRACT")
+    val nothing = "where a statement is expected"
+    assertNot("ADD A TO B ON SIZE ERROR.", s"SIZE ERROR phrase with period $nothing")
+    assertNot("ADD A TO B ON SIZE ERROR END-ADD.", s"SIZE ERROR phrase with END-ADD $nothing")
+    assertNot("ADD A TO B ON SIZE ERROR NOT ON SIZE ERROR STOP RUN.", s"SIZE ERROR phrase with NOT $nothing")
+
+  @Test def statementsInAPhraseOutsideTheSubset(): Unit =
+    assertNot("ADD A TO B ON SIZE ERROR CONTINUE.", "CONTINUE statement")
+    assertNot("ADD A TO B ON SIZE ERROR DISPLAY 'E' IF A = B STOP RUN.", "IF statement")
+    assertNot("ADD A TO B ON SIZE ERROR PERFORM P END-ADD.", "PERFORM statement")
+    assertNot("ADD A TO B ON SIZE ERROR ANYTHING.", "unknown word ANYTHING")
+
+  @Test def deepNesting(): Unit =
+    def nested(depth: Int) = source(("ADD A TO B ON SIZE ERROR" +: Seq.fill(depth - 1)("ADD A TO B SIZE ERROR")) :+ "STOP RUN."*)
+    assertEquals(1, Frontend.compile(nested(100)).statements.size)
+    assertRejected(nested(101), "SIZE ERROR phrases nested more than 100 deep", 111)

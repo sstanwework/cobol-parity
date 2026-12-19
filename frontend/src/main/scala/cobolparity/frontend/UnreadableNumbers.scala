@@ -19,6 +19,8 @@ import scala.jdk.OptionConverters.*
 private[frontend] final class UnreadableNumbers(items: List[DataItem], statements: List[Statement]):
   import UnreadableNumbers.*
 
+  private val all = withNested(statements)
+
   private val numbers: Map[String, NumericType] = items.flatMap { item =>
     item.`type` match
       case n: NumericType => Some(item.name -> n)
@@ -29,7 +31,7 @@ private[frontend] final class UnreadableNumbers(items: List[DataItem], statement
   def reject(): Unit =
     if numbers.values.exists(_.digits > MaxReadableDigits) then
       val suspects = itemsWithRefusedBytes().filter(numbers(_).digits > MaxReadableDigits)
-      for statement <- statements; name <- calculatesWith(statement).find(suspects) do
+      for statement <- all; name <- calculatesWith(statement).find(suspects) do
         unsupported(s"calculation with item $name of 20 or more digits, which can hold text", statement.line)
 
   /** The numeric items that can get a byte GnuCOBOL refuses, from a literal or from each other. */
@@ -39,7 +41,7 @@ private[frontend] final class UnreadableNumbers(items: List[DataItem], statement
       item.value.toScala match
         case Some(text: AlphanumericLiteral) if hasRefusedByte(text.value.take(number.digits)) => found += item.name
         case _                                                                                 => ()
-    val moves = statements.collect { case m: Move => m }
+    val moves = all.collect { case m: Move => m }
     for move <- moves; receiver <- move.receivers.asScala; number <- numbers.get(receiver.name) do
       move.sender match
         // Only a whole number gets the characters of a literal. With decimal places they are read as a number.
@@ -61,6 +63,13 @@ private[frontend] object UnreadableNumbers:
 
   /** Whether the lower half of some byte is more than 9. The sign of a number does not change that half. */
   private def hasRefusedByte(text: String): Boolean = text.exists(c => (c & 0x0f) > 9)
+
+  /** These statements, each followed by those in its SIZE ERROR phrases. */
+  private def withNested(statements: List[Statement]): List[Statement] = statements.flatMap {
+    case a: ArithmeticStatement =>
+      a :: withNested(a.phrases.onSizeError.asScala.toList ++ a.phrases.notOnSizeError.asScala)
+    case other => List(other)
+  }
 
   /** The items whose number a statement reads in order to calculate. */
   private def calculatesWith(statement: Statement): List[String] = statement match

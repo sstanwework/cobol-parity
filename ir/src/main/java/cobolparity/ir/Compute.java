@@ -9,9 +9,11 @@ import java.util.Objects;
  * @param receivers the receiving items in source order, at least one
  * @param line the 1-based source line of the verb
  */
-public record Compute(Expression expression, List<Receiver> receivers, int line) implements Statement {
+public record Compute(Expression expression, List<Receiver> receivers, SizeErrorPhrases phrases, int line)
+        implements ArithmeticStatement {
     public Compute {
         Objects.requireNonNull(expression, "expression");
         receivers = List.copyOf(receivers);
+        Objects.requireNonNull(phrases, "phrases");
     }
 }

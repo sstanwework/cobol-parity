@@ -160,7 +160,23 @@ as in the tables above. These rules have no ids yet, because the generator does 
    that are not digits stay as they are. Adding `0.0` goes through a calculation and stores a clean
    number. (`add-zero`) (surprising)
 3. `SUBTRACT -2147483648 FROM A` adds -2147483648. GnuCOBOL turns the number around in 32 bits, and this
-   one has no opposite there. With `ROUNDED` the result is right. (`subtract-lowest-integer`) (surprising)
+   one has no opposite there. With `ROUNDED` or a `SIZE ERROR` phrase the result is right.
+   (`subtract-lowest-integer`) (surprising)
+
+### SIZE ERROR
+
+1. With `ON SIZE ERROR` or `NOT ON SIZE ERROR`, a receiver keeps its bytes when the result has too many
+   digits for it. Either phrase is enough. The digits are counted after rounding. (`size-error-keeps-bytes`)
+2. `ON SIZE ERROR` runs after a size error and `NOT ON SIZE ERROR` when there was none. They can come in
+   either order, and `ON` can be left out. (`size-error`)
+3. With several receivers each one is judged on its own, and the others get their results. The phrase runs
+   once, after the last receiver. (`size-error-several-receivers`)
+4. A phrase or an `END-` word belongs to the last statement that can still take it. Without an `END-` word
+   the statements of a phrase go on to the period. (`size-error-nested`)
+5. `STOP RUN` in a phrase ends the run. (`size-error-stop-run`)
+6. A statement with a phrase does not take the shortcut for small whole numbers. So `ADD 0 TO A` cleans up
+   bytes that are not digits, and `SUBTRACT -2147483648` gives the right result.
+   (`size-error-without-shortcut`) (surprising)
 
 ### Operands with bytes that are not digits
 
@@ -171,8 +187,8 @@ Standard COBOL leaves all of these open. GnuCOBOL reads numbers in three ways.
    in 64 bits. (`operand-bad-bytes`) (surprising)
 2. When 20 or more digits are left after that, only the lower half of each byte counts: `A` is 1, and a
    space is 0. (`operand-bad-bytes-long`) (surprising)
-3. `ADD` and `SUBTRACT` read a whole item of up to 9 digits in a third way, when it is the only operand and
-   the receiver is not `ROUNDED`. In an unsigned item a byte that is not a digit counts as 0. In a signed
+3. `ADD` and `SUBTRACT` read a whole item of up to 9 digits in a third way, when it is the only operand, the
+   receiver is not `ROUNDED` and the statement has no `SIZE ERROR` phrase. In an unsigned item a byte that is not a digit counts as 0. In a signed
    one it counts as its distance from `0`, also in front, in 32 bits. (`operand-bad-bytes-shortcut`)
    (surprising)
 4. Reading a signed item repairs a last byte that can be no digit, as `DISPLAY` does.

@@ -1,5 +1,6 @@
 package cobolparity.engine;
 
+import cobolparity.ir.ArithmeticStatement;
 import cobolparity.ir.Compute;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.Expression;
@@ -8,6 +9,7 @@ import cobolparity.ir.NumericType;
 import cobolparity.ir.Operation;
 import cobolparity.ir.Operator;
 import cobolparity.ir.Receiver;
+import cobolparity.ir.SizeErrorPhrases;
 import cobolparity.ir.Update;
 import cobolparity.runtime.Arithmetic;
 import cobolparity.runtime.Field;
@@ -26,22 +28,37 @@ final class Calculator {
         this.storage = storage;
     }
 
-    /** Works out one result and stores it in the receivers from left to right. */
-    void compute(Compute statement) {
-        Optional<BigDecimal> result = evaluate(statement.expression());
-        for (Receiver receiver : statement.receivers()) {
-            store(result, receiver);
-        }
+    /**
+     * Calculates and stores, from the left receiver to the right one.
+     *
+     * @return whether there was a size error in any receiver
+     */
+    boolean execute(ArithmeticStatement statement) {
+        // With a phrase, a receiver keeps its bytes when the result is too large for it.
+        boolean protect = !statement.phrases().equals(SizeErrorPhrases.NONE);
+        return switch (statement) {
+            case Compute compute -> compute(compute, protect);
+            case Update update -> update(update, protect);
+        };
     }
 
-    /** Changes the receivers from left to right. */
-    void update(Update statement) {
+    private boolean compute(Compute statement, boolean protect) {
+        Optional<BigDecimal> result = evaluate(statement.expression());
+        boolean sizeError = false;
+        for (Receiver receiver : statement.receivers()) {
+            sizeError |= store(result, receiver, protect);
+        }
+        return sizeError;
+    }
+
+    private boolean update(Update statement, boolean protect) {
         Expression operand = statement.operand();
         // A sum is worked out once. A single operand is read again for each receiver, and one of them can be the
         // operand itself.
         Optional<Optional<BigDecimal>> sum =
                 operand instanceof Operation ? Optional.of(evaluate(operand)) : Optional.empty();
-        boolean shortcut = takesShortcut(statement);
+        boolean shortcut = !protect && takesShortcut(statement);
+        boolean sizeError = false;
         for (Receiver receiver : statement.receivers()) {
             Field field = storage.field(receiver.item());
             if (shortcut && !receiver.rounded()) {
@@ -52,16 +69,19 @@ final class Calculator {
                 }
             } else {
                 Optional<BigDecimal> old = Optional.of(Numbers.read(field));
-                store(apply(statement.operator(), old, sum.orElseGet(() -> evaluate(operand))), receiver);
+                Optional<BigDecimal> result =
+                        apply(statement.operator(), old, sum.orElseGet(() -> evaluate(operand)));
+                sizeError |= store(result, receiver, protect);
             }
         }
+        return sizeError;
     }
 
-    private void store(Optional<BigDecimal> result, Receiver receiver) {
-        Arithmetic.store(result, storage.field(receiver.item()), receiver.rounded(), false);
+    private boolean store(Optional<BigDecimal> result, Receiver receiver, boolean protect) {
+        return Arithmetic.store(result, storage.field(receiver.item()), receiver.rounded(), protect);
     }
 
-    /** Whether GnuCOBOL adds or subtracts the operand through its shortcut for small whole numbers. */
+    /** Whether GnuCOBOL has its shortcut for this operand. A SIZE ERROR phrase and ROUNDED rule it out as well. */
     private boolean takesShortcut(Update statement) {
         if (!List.of(Operator.ADD, Operator.SUBTRACT).contains(statement.operator())) {
             return false;
@@ -100,7 +120,8 @@ final class Calculator {
         return result;
     }
 
-    private static Optional<BigDecimal> apply(Operator operator, Optional<BigDecimal> left, Optional<BigDecimal> right) {
+    private static Optional<BigDecimal> apply(
+            Operator operator, Optional<BigDecimal> left, Optional<BigDecimal> right) {
         if (left.isEmpty() || right.isEmpty()) {
             return Optional.empty();
         }

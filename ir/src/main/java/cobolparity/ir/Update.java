@@ -15,10 +15,13 @@ import java.util.Objects;
  * @param receivers the changed items in source order, at least one
  * @param line the 1-based source line of the verb
  */
-public record Update(Operator operator, Expression operand, List<Receiver> receivers, int line) implements Statement {
+public record Update(
+        Operator operator, Expression operand, List<Receiver> receivers, SizeErrorPhrases phrases, int line)
+        implements ArithmeticStatement {
     public Update {
         Objects.requireNonNull(operator, "operator");
         Objects.requireNonNull(operand, "operand");
         receivers = List.copyOf(receivers);
+        Objects.requireNonNull(phrases, "phrases");
     }
 }

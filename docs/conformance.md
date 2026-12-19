@@ -48,7 +48,9 @@ code must be byte-identical to GnuCOBOL's. Everything else is rejected at compil
 | `MOVE` of another figurative constant or an `ALL` literal, `MOVE CORRESPONDING`, special registers, functions | Rejected |
 | `ADD ... TO`, `ADD ... GIVING`, `SUBTRACT ... FROM` and `SUBTRACT ... FROM ... GIVING`, with several operands and receivers | Supported |
 | `ROUNDED`, for each receiver on its own | Supported |
-| `ROUNDED MODE`, `CORRESPONDING`, `ON SIZE ERROR`, `END-ADD`, `END-SUBTRACT` | Rejected |
+| `ON SIZE ERROR` and `NOT ON SIZE ERROR` with any supported statements inside, `END-ADD`, `END-SUBTRACT` | Supported |
+| `SIZE ERROR` phrases nested more than 100 deep, which GnuCOBOL allows | Rejected |
+| `ROUNDED MODE`, `CORRESPONDING` | Rejected |
 | `ZERO` as an operand, which GnuCOBOL allows | Rejected |
 | A calculation with an item of 20 or more digits that can hold a byte GnuCOBOL cannot read there, such as `-`, through `VALUE` or `MOVE` | Rejected |
 | An operation on two literals that takes more than 18 digits, for which GnuCOBOL gives wrong results | Rejected |

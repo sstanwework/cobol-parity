@@ -57,5 +57,9 @@ class UnreadableNumbersTest extends Checks:
     val data = withData("01  A PIC 9(18)V99.")("MOVE \"1-\" TO A.", "ADD A GIVING A.")
     assertTrue(Frontend.compile(data).statements.size == 2)
 
+  @Test def inSizeErrorPhrases(): Unit =
+    assertRejects("A", 11, "", s"ADD 1 TO C SIZE ERROR MOVE \"$hyphen\" TO A.", "ADD A TO C.")
+    assertRejects("A", 11, s" VALUE \"$hyphen\"", "ADD 1 TO C NOT SIZE ERROR DISPLAY A SIZE ERROR", "ADD 1 TO C SIZE ERROR ADD A TO C.")
+
   @Test def upTo19DigitsEveryByteCounts(): Unit =
     assertFine("", "MOVE \"1-2\" TO C.", "ADD C TO C.")

@@ -1,7 +1,7 @@
 package cobolparity.engine;
 
 import cobolparity.ir.AlphanumericLiteral;
-import cobolparity.ir.Compute;
+import cobolparity.ir.ArithmeticStatement;
 import cobolparity.ir.DataItem;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.Display;
@@ -11,25 +11,23 @@ import cobolparity.ir.Operand;
 import cobolparity.ir.Program;
 import cobolparity.ir.Statement;
 import cobolparity.ir.StopRun;
-import cobolparity.ir.Update;
 import cobolparity.runtime.DisplayText;
 import cobolparity.runtime.Field;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.List;
 
 /** Runs a program by walking its statements in order. */
 public final class Interpreter {
     /** The exit code of a run that ends normally, with or without STOP RUN. */
     private static final int NORMAL_EXIT = 0;
 
-    private final Program program;
     private final WorkingStorage storage;
     private final Calculator calculator;
     private final OutputStream stdout;
     private final RunObserver observer;
 
     private Interpreter(Program program, OutputStream stdout, RunObserver observer) {
-        this.program = program;
         this.storage = new WorkingStorage(program.workingStorage());
         this.calculator = new Calculator(storage);
         this.stdout = stdout;
@@ -58,24 +56,37 @@ public final class Interpreter {
         for (DataItem item : program.workingStorage()) {
             observer.started(item, run.storage.field(new DataReference(item.name())));
         }
-        int exitCode = run.execute();
+        run.execute(program.statements());
         stdout.flush();
-        return new FinishedRun(exitCode, run.storage.bytes());
+        return new FinishedRun(NORMAL_EXIT, run.storage.bytes());
     }
 
-    private int execute() throws IOException {
-        for (Statement statement : program.statements()) {
-            switch (statement) {
-                case Display display -> display(display);
-                case Move move -> move(move);
-                case Compute compute -> calculator.compute(compute);
-                case Update update -> calculator.update(update);
-                case StopRun stop -> {
-                    return NORMAL_EXIT;
+    /** Runs statements one after the other. Returns whether a STOP RUN ended the run on the way. */
+    private boolean execute(List<Statement> statements) throws IOException {
+        for (Statement statement : statements) {
+            boolean stopped = switch (statement) {
+                case Display display -> {
+                    display(display);
+                    yield false;
                 }
+                case Move move -> {
+                    move(move);
+                    yield false;
+                }
+                case ArithmeticStatement arithmetic -> execute(arithmetic);
+                case StopRun stop -> true;
+            };
+            if (stopped) {
+                return true;
             }
         }
-        return NORMAL_EXIT;
+        return false;
+    }
+
+    /** Calculates, then runs the SIZE ERROR phrase that applies, if there is one. */
+    private boolean execute(ArithmeticStatement statement) throws IOException {
+        boolean sizeError = calculator.execute(statement);
+        return execute(sizeError ? statement.phrases().onSizeError() : statement.phrases().notOnSizeError());
     }
 
     /** Writes the operands with nothing between them, then a line feed unless NO ADVANCING. */

@@ -3,6 +3,7 @@ package cobolparity.frontend
 import cobolparity.frontend.Token.describe
 import cobolparity.ir.*
 
+import scala.collection.mutable
 import scala.collection.mutable.ArrayBuffer
 import scala.jdk.CollectionConverters.*
 
@@ -10,16 +11,21 @@ import scala.jdk.CollectionConverters.*
  * Parses the arithmetic statements:
  *
  * {{{
- * ADD      operand... TO receiver...
- * ADD      operand... [TO operand] GIVING receiver...
- * SUBTRACT operand... FROM receiver...
- * SUBTRACT operand... FROM operand GIVING receiver...
+ * ADD      operand... TO receiver...                          size-error [END-ADD]
+ * ADD      operand... [TO operand] GIVING receiver...         size-error [END-ADD]
+ * SUBTRACT operand... FROM receiver...                        size-error [END-SUBTRACT]
+ * SUBTRACT operand... FROM operand GIVING receiver...         size-error [END-SUBTRACT]
  *
  * operand  = numeric-literal | numeric-item
  * receiver = numeric-item [ROUNDED]
+ * size-error = [[ON] SIZE ERROR statement...] [NOT [ON] SIZE ERROR statement...]    in either order
  * }}}
+ *
+ * A phrase or an END- word belongs to the last statement that can still take it.
+ *
+ * @param statements reads the statements of a SIZE ERROR phrase
  */
-private[frontend] final class Arithmetic(tokens: Tokens, items: Items):
+private[frontend] final class Arithmetic(tokens: Tokens, items: Items, statements: () => List[Statement]):
   import tokens.*
 
   def add(): Statement = addOrSubtract("ADD", Operator.ADD, "TO")
@@ -40,9 +46,7 @@ private[frontend] final class Arithmetic(tokens: Tokens, items: Items):
           giving(operation(operator, n.value, sum, n.line), verb, line)
         case _ =>
           val receivers = receiverList(verb)
-          if !isWord("GIVING") then
-            rejectSizeError(verb)
-            Update(operator, sum, receivers.asJava, line)
+          if !isWord("GIVING") then Update(operator, sum, receivers.asJava, sizeError(verb), line)
           else
             receivers match
               case List(only) if !only.rounded => giving(operation(operator, only.item, sum, line), verb, line)
@@ -51,9 +55,7 @@ private[frontend] final class Arithmetic(tokens: Tokens, items: Items):
   /** Reads GIVING and the receivers that follow it. */
   private def giving(result: Expression, verb: String, line: Int): Statement =
     advance()
-    val receivers = receiverList(verb)
-    rejectSizeError(verb)
-    Compute(result, receivers.asJava, line)
+    Compute(result, receiverList(verb).asJava, sizeError(verb), line)
 
   /** Reads one or more operands. Several of them are added up from left to right. */
   private def sumOf(verb: String): Expression =
@@ -94,8 +96,15 @@ private[frontend] final class Arithmetic(tokens: Tokens, items: Items):
     if receivers.isEmpty then unsupported(s"${describe(token)} as receiver of $verb", token.line)
     receivers.toList
 
-  private def rejectSizeError(verb: String): Unit =
-    if isWord("ON") || isWord("SIZE") || isWord("NOT") then unsupported(s"SIZE ERROR phrase of $verb", token.line)
+  /** Reads the SIZE ERROR phrases and the END- word of `verb`, as far as they are there. */
+  private def sizeError(verb: String): SizeErrorPhrases =
+    val phrases = mutable.Map[Boolean, List[Statement]]()
+    // GnuCOBOL takes each phrase once. A second one belongs to a statement further out.
+    while startsSizeError && !phrases.contains(isWord("NOT")) do
+      val negated = skipSizeError()
+      phrases(negated) = statements()
+    if isWord(s"END-$verb") then advance()
+    SizeErrorPhrases(phrases.getOrElse(false, Nil).asJava, phrases.getOrElse(true, Nil).asJava)
 
   private def expectWord(word: String, verb: String): Unit =
     if !isWord(word) then unsupported(s"$verb with ${describe(token)} where $word is expected", token.line)

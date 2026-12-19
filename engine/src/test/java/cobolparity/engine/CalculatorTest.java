@@ -1,5 +1,6 @@
 package cobolparity.engine;
 
+import static cobolparity.ir.SizeErrorPhrases.NONE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import cobolparity.ir.AlphanumericLiteral;
@@ -9,11 +10,14 @@ import cobolparity.ir.DataReference;
 import cobolparity.ir.Expression;
 import cobolparity.ir.NumericLiteral;
 import cobolparity.ir.NumericType;
+import cobolparity.ir.Move;
 import cobolparity.ir.Operation;
 import cobolparity.ir.Operator;
 import cobolparity.ir.Program;
 import cobolparity.ir.Receiver;
+import cobolparity.ir.SizeErrorPhrases;
 import cobolparity.ir.Statement;
+import cobolparity.ir.StopRun;
 import cobolparity.ir.Update;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -58,12 +62,12 @@ class CalculatorTest {
     }
 
     private static Update update(Operator operator, Expression operand, Expression... items) {
-        return new Update(operator, operand, receivers(items), 1);
+        return new Update(operator, operand, receivers(items), NONE, 1);
     }
 
     @Test
     void aResultIsWorkedOutOnceForAllReceivers() throws IOException {
-        assertEquals("011011011", after(new Compute(plus(A, B), receivers(A, B, C), 1)));
+        assertEquals("011011011", after(new Compute(plus(A, B), receivers(A, B, C), NONE, 1)));
     }
 
     @Test
@@ -81,8 +85,8 @@ class CalculatorTest {
     void eachReceiverHasItsOwnRounded() throws IOException {
         List<Receiver> receivers = List.of(
                 new Receiver(new DataReference("A"), true), new Receiver(new DataReference("B"), false));
-        assertEquals("002010100", after(new Update(Operator.ADD, number(5, 1), receivers, 1)));
-        assertEquals("003002100", after(new Compute(number(25, 1), receivers, 1)));
+        assertEquals("002010100", after(new Update(Operator.ADD, number(5, 1), receivers, NONE, 1)));
+        assertEquals("003002100", after(new Compute(number(25, 1), receivers, NONE, 1)));
     }
 
     @Test
@@ -92,7 +96,7 @@ class CalculatorTest {
         assertEquals(" 1 60v000", after(values, update(Operator.ADD, A, B)));
         assertEquals(
                 " 1 610000",
-                after(values, new Update(Operator.ADD, A, List.of(new Receiver(new DataReference("B"), true)), 1)));
+                after(values, new Update(Operator.ADD, A, List.of(new Receiver(new DataReference("B"), true)), NONE, 1)));
     }
 
     @Test
@@ -103,12 +107,63 @@ class CalculatorTest {
         assertEquals("000000100", after(values, update(Operator.ADD, number(0, 1), A)));
     }
 
+    private static Statement set(int number, String item) {
+        return new Move(number(number, 0), List.of(new DataReference(item)), 1);
+    }
+
+    /** ADD 990 TO the items, then 777 to C on a size error, or 555 to C if there was none. */
+    private static Statement add990(Expression... items) {
+        SizeErrorPhrases phrases = new SizeErrorPhrases(List.of(set(777, "C")), List.of(set(555, "C")));
+        return new Update(Operator.ADD, number(990, 0), receivers(items), phrases, 1);
+    }
+
+    @Test
+    void oneSizeErrorPhraseRunsAfterAllReceivers() throws IOException {
+        assertEquals("991010555", after(add990(A)));
+        assertEquals("001010777", after(add990(B)));
+        // B keeps its bytes and A gets its result, in either order.
+        assertEquals("991010777", after(add990(A, B)));
+        assertEquals("991010777", after(add990(B, A)));
+        assertEquals("001010777", after(add990(B, B)));
+    }
+
+    @Test
+    void onePhraseIsEnoughToKeepTheBytes() throws IOException {
+        for (SizeErrorPhrases phrases : List.of(
+                new SizeErrorPhrases(List.of(set(1, "A")), List.of()),
+                new SizeErrorPhrases(List.of(), List.of(set(2, "A"))))) {
+            assertEquals("001010100", after(new Compute(number(1000, 0), receivers(B), phrases, 1)));
+        }
+        assertEquals("001000100", after(new Compute(number(1000, 0), receivers(B), NONE, 1)));
+    }
+
+    @Test
+    void stopRunInAPhraseEndsTheRun() throws IOException {
+        SizeErrorPhrases inner = new SizeErrorPhrases(List.of(), List.of(set(5, "C"), new StopRun(1), set(6, "C")));
+        SizeErrorPhrases outer = new SizeErrorPhrases(
+                List.of(new Update(Operator.ADD, number(1, 0), receivers(B), inner, 1), set(7, "C")), List.of());
+        assertEquals(
+                "001011005",
+                after(new Update(Operator.ADD, number(999, 0), receivers(A), outer, 1), set(8, "C")));
+    }
+
+    /** Without the phrase, adding 0 is left out and a space counts. */
+    @Test
+    void aSizeErrorPhraseRulesOutTheShortcut() throws IOException {
+        SizeErrorPhrases phrases = new SizeErrorPhrases(List.of(new StopRun(1)), List.of());
+        List<String> values = List.of(" 01", "00p", "000");
+        assertEquals(" 0100p000", after(values, update(Operator.ADD, C, B)));
+        assertEquals(" 01000000", after(values, new Update(Operator.ADD, C, receivers(B), phrases, 1)));
+        assertEquals(" 0159y000", after(values, update(Operator.ADD, A, B)));
+        assertEquals(" 01001000", after(values, new Update(Operator.ADD, A, receivers(B), phrases, 1)));
+    }
+
     @Test
     void aLongSumDoesNotNeedADeepStack() throws IOException {
         Expression sum = A;
         for (int i = 0; i < 100_000; i++) {
             sum = plus(sum, new NumericLiteral(NumericLiteral.Sign.NONE, "001", 2));
         }
-        assertEquals("001011100", after(new Compute(plus(sum, B), receivers(B), 1)));
+        assertEquals("001011100", after(new Compute(plus(sum, B), receivers(B), NONE, 1)));
     }
 }
