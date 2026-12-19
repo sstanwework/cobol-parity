@@ -24,10 +24,13 @@ import cobolparity.runtime.Numbers;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -51,6 +54,11 @@ final class ArithmeticRules implements RunObserver {
     private Optional<byte[]> operandAtFirst = Optional.empty();
     /** What the first receiver would hold if the statement had no phrase and took the shortcut. */
     private Optional<byte[]> throughShortcut = Optional.empty();
+    /** Every number that was read for the statement, in order. */
+    private final List<BigDecimal> numbersRead = new ArrayList<>();
+    /** The receiver as it was before it got its result. */
+    private Optional<Field> receiverBefore = Optional.empty();
+    private boolean divided;
     private boolean lastQuotientCut;
     private boolean earlierQuotientCut;
     private boolean quotientTooLarge;
@@ -86,6 +94,8 @@ final class ArithmeticRules implements RunObserver {
         statement = arithmetic;
         operandAtFirst = Optional.empty();
         throughShortcut = Optional.empty();
+        numbersRead.clear();
+        divided = false;
         lastQuotientCut = false;
         earlierQuotientCut = false;
         quotientTooLarge = false;
@@ -156,6 +166,7 @@ final class ArithmeticRules implements RunObserver {
 
     @Override
     public void beforeRead(Field field) {
+        numbersRead.add(Numbers.read(copy(field)));
         byte[] digits = Bytes.withoutSign(field);
         addIf(Bytes.isSigned(field) && Bytes.canBeNoDigit(Bytes.last(field.bytes())), Rule.OPERAND_SIGN_REPAIR);
         if (Bytes.ascii(digits).matches("[0-9]*")) {
@@ -205,14 +216,40 @@ final class ArithmeticRules implements RunObserver {
     @Override
     public void divided(BigDecimal dividend, BigDecimal divisor, Optional<BigDecimal> quotient) {
         addIf(quotient.isEmpty(), Rule.DIVISION_BY_ZERO);
+        divided = true;
         earlierQuotientCut |= lastQuotientCut;
         lastQuotientCut = quotient.isPresent() && quotient.get().multiply(divisor).compareTo(dividend) != 0;
-        addIf(lastQuotientCut, Rule.DIVISION_PLACES);
+    }
+
+    /** An expression worked out again from the numbers that were read, with one place fewer in every quotient. */
+    private static Optional<BigDecimal> withOnePlaceFewer(Expression expression, Iterator<BigDecimal> numbers) {
+        return switch (expression) {
+            case NumericLiteral literal -> Optional.of(numbers.next());
+            case DataReference item -> Optional.of(numbers.next());
+            case Negation negation -> withOnePlaceFewer(negation.operand(), numbers).map(BigDecimal::negate);
+            case Operation operation -> {
+                Optional<BigDecimal> left = withOnePlaceFewer(operation.left(), numbers);
+                Optional<BigDecimal> right = withOnePlaceFewer(operation.right(), numbers);
+                if (left.isEmpty() || right.isEmpty()) {
+                    yield Optional.empty();
+                }
+                BigDecimal a = left.get();
+                BigDecimal b = right.get();
+                yield switch (operation.operator()) {
+                    case ADD -> Optional.of(a.add(b));
+                    case SUBTRACT -> Optional.of(a.subtract(b));
+                    case MULTIPLY -> Optional.of(a.multiply(b));
+                    case DIVIDE -> Arithmetic.divide(a, b)
+                            .map(exact -> exact.setScale(Math.max(0, exact.scale() - 1), RoundingMode.DOWN));
+                };
+            }
+        };
     }
 
     @Override
     public void beforeStore(Receiver receiver, Field field, Optional<BigDecimal> result) {
         this.result = result;
+        receiverBefore = Optional.of(copy(field));
     }
 
     @Override
@@ -222,6 +259,12 @@ final class ArithmeticRules implements RunObserver {
         throughShortcut = Optional.empty();
         if (result.isEmpty()) {
             return;
+        }
+        if (divided && statement instanceof Compute compute) {
+            Field other = receiverBefore.orElseThrow();
+            Optional<BigDecimal> lessExact = withOnePlaceFewer(compute.expression(), numbersRead.iterator());
+            Arithmetic.store(lessExact, other, receiver.rounded(), hasPhrases());
+            addIf(!Arrays.equals(other.bytes(), field.bytes()), Rule.DIVISION_PLACES);
         }
         NumericType type = (NumericType) field.type();
         BigDecimal cut = result.get().setScale(type.scale(), RoundingMode.DOWN);

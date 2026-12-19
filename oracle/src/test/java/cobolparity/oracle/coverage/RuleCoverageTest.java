@@ -183,13 +183,26 @@ class RuleCoverageTest {
         assertEquals(EnumSet.of(Rule.COMPUTE_ORDER), arithmetic("COMPUTE A = A + 5 * A"));
         assertEquals(EnumSet.of(Rule.COMPUTE_CONSTANTS), arithmetic("COMPUTE A = A + ( 5 + 2 )"));
         assertEquals(EnumSet.of(Rule.COMPUTE_SPACING), arithmetic("COMPUTE A = A* 5"));
-        assertEquals(EnumSet.of(Rule.DIVISION_PLACES), arithmetic("COMPUTE A = ( A - 6 ) / 3"));
+        assertEquals(EnumSet.noneOf(Rule.class), arithmetic("COMPUTE A = ( A - 6 ) / 3"));
         assertEquals(
-                EnumSet.of(Rule.DIVISION_PLACES, Rule.COMPUTE_PRECISION, Rule.RESULT_CUT),
-                arithmetic("COMPUTE A = 2 / 3 * 3"));
+                EnumSet.of(Rule.COMPUTE_PRECISION, Rule.RESULT_CUT), arithmetic("COMPUTE A = 2 / 3 * 3"));
         assertEquals(EnumSet.of(Rule.DIVISION_BY_ZERO), arithmetic("COMPUTE A = A / 0"));
         assertEquals(
                 EnumSet.of(Rule.DIVISION_BY_ZERO, Rule.COMPUTE_SIZE_ERROR), arithmetic("COMPUTE A = A / 0 * 2"));
+    }
+
+    /** The places of a division count only if the last one reaches the stored bytes. */
+    @Test
+    void theLastPlaceOfAQuotientHasToShow() {
+        String times = " *\n           1" + "0".repeat(37);
+        assertTrue(arithmetic("COMPUTE A = A / 9" + times + " * 10").contains(Rule.DIVISION_PLACES));
+        assertTrue(arithmetic("COMPUTE A ROUNDED = A / 9" + times).contains(Rule.DIVISION_PLACES));
+        assertFalse(arithmetic("COMPUTE A = A / 9" + times).contains(Rule.DIVISION_PLACES));
+        // The last of the 38 places is a zero here.
+        assertFalse(arithmetic("COMPUTE A = A / 8" + times + " * 10").contains(Rule.DIVISION_PLACES));
+        // With a phrase the item keeps its bytes, whatever the quotient is.
+        assertFalse(arithmetic("COMPUTE A = A / 9" + times + " * 10\n           SIZE ERROR DISPLAY 1")
+                .contains(Rule.DIVISION_PLACES));
     }
 
     @Test
