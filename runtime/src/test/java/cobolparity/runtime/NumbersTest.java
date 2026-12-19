@@ -1,0 +1,114 @@
+package cobolparity.runtime;
+
+import static cobolparity.runtime.Fields.holding;
+import static cobolparity.runtime.Fields.literal;
+import static cobolparity.runtime.Fields.stored;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.math.BigDecimal;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+/**
+ * What arithmetic takes the bytes of a field for. Every expected number was calculated by GnuCOBOL from an
+ * item with these bytes.
+ */
+class NumbersTest {
+
+    private static Field digits(int count, String bytes) {
+        return holding("9".repeat(count), bytes);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "999, 123, 123",
+        "999, 000, 0",
+        "S999, 12s, -123",
+        "S999, 00p, 0",
+        "99V9, 125, 12.5",
+        "SV99, 2u, -0.25",
+    })
+    void digitsAndSigns(String picture, String bytes, BigDecimal expected) {
+        assertEquals(0, expected.compareTo(Numbers.read(holding(picture, bytes))));
+    }
+
+    @Test
+    void theScaleIsThatOfThePicture() {
+        assertEquals(new BigDecimal("12.50"), Numbers.read(holding("99V99", "1250")));
+        assertEquals(new BigDecimal("0.00"), Numbers.read(holding("99V99", "0000")));
+        assertEquals(new BigDecimal("2.50"), Numbers.read(literal("2.50")));
+        assertEquals(new BigDecimal("-5"), Numbers.read(literal("-005")));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "999, '  5', 5",
+        "999, '12 ', 104",
+        "999, A12, 1712",
+        "999, @12, 12",
+        "999, z12, 7412",
+        "S999, A1q, -1711",
+        "S999, '  q', -1",
+    })
+    void aByteThatIsNoDigitCountsAsItsDistanceFromZero(String picture, String bytes, BigDecimal expected) {
+        assertEquals(expected, Numbers.read(holding(picture, bytes)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "999, '1 2', 18446744073709551558",
+        "999, -12, 18446744073709551328",
+        "999, ' - ', 18446744073709551570",
+        "999, 00-, 18446744073709551613",
+        "9999999999999999999, 1111111111111111-11, 1111111111111110711",
+        "9999999999999999999, z111111111111111111, 324134816272904647",
+    })
+    void aNumberBelowZeroWrapsAroundIn64Bits(String picture, String bytes, BigDecimal expected) {
+        assertEquals(expected, Numbers.read(holding(picture, bytes)));
+    }
+
+    @Test
+    void aLongNumberTakesTheLowerHalfOfEachByte() {
+        assertEquals(new BigDecimal("11111111111111111111"), Numbers.read(digits(20, "11111A11111111111111")));
+        assertEquals(new BigDecimal("11111111110111111111"), Numbers.read(digits(20, "1111111111 111111111")));
+        assertEquals(new BigDecimal("9".repeat(38)), Numbers.read(digits(38, "9".repeat(38))));
+    }
+
+    /** GnuCOBOL has no result of its own for these. The front end keeps them from getting here. */
+    @Test
+    void aLongNumberWithAnyOtherByteCannotBeRead() {
+        assertThrows(IllegalStateException.class, () -> Numbers.read(digits(20, "1111111111-111111111")));
+        assertThrows(IllegalStateException.class, () -> Numbers.read(digits(21, "0-1111111111111111111")));
+        assertEquals(
+                new BigDecimal("15557855184820662727"), Numbers.read(digits(20, "0-111111111111111111")),
+                "zeros in front do not count as digits");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "999, '1 2', 102",
+        "999, A12, 12",
+        "999, z1-, 10",
+        "S999, '1 2', -58",
+        "S999, '  q', 1759",
+        "S999, 12A, 120",
+        "999999999, 999999999, 999999999",
+        "S999999999, zzzzzzzzq, 367712451",
+        "S999999999, 99999999y, -999999999",
+    })
+    void theShortcutReadsBytesInItsOwnWay(String picture, String bytes, int expected) {
+        assertEquals(expected, Numbers.readWhole(holding(picture, bytes)));
+    }
+
+    @Test
+    void readingRepairsALastByteThatCannotBeASign() {
+        Field read = holding("S999", "12A");
+        assertEquals(new BigDecimal("120"), Numbers.read(read));
+        assertEquals("120", stored(read));
+        Field readWhole = holding("S999", "12A");
+        assertEquals(120, Numbers.readWhole(readWhole));
+        assertEquals("120", stored(readWhole));
+    }
+}
