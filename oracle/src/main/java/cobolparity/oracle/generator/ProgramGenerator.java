@@ -23,7 +23,7 @@ public final class ProgramGenerator {
      * Changes whenever the same seed and size give another program than before. A test pins the hashes of a
      * few programs, and they are updated together with this number.
      */
-    public static final int VERSION = 2;
+    public static final int VERSION = 3;
 
     /** The size used when none is given. */
     public static final int DEFAULT_SIZE = 60;
@@ -169,6 +169,8 @@ public final class ProgramGenerator {
         int digits = switch (choices.below(16)) {
             case 0 -> MAX_DIGITS;
             case 1, 2 -> choices.between(10, MAX_DIGITS);
+            // Adding an item of nine digits works differently from adding one of ten.
+            case 3 -> choices.between(9, 10);
             default -> choices.between(1, 8);
         };
         int scale = choices.oneIn(2) ? 0 : choices.between(1, digits);

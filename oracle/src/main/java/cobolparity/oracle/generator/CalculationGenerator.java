@@ -14,6 +14,8 @@ final class CalculationGenerator {
     private static final int ATTEMPTS = 10;
     /** The most numbers that GnuCOBOL can keep for a formula. */
     private static final int DEEPEST_FORMULA = 31;
+    /** The decimal places that every division keeps. */
+    private static final int DIVISION_PLACES = 38;
 
     private final Choices choices;
     private final NumberChoices literals;
@@ -79,14 +81,19 @@ final class CalculationGenerator {
                 List.of(new Receiver(receiver.name(), choices.oneIn(2))));
     }
 
-    /** GnuCOBOL adds and subtracts small whole numbers in a way of its own, if nothing is ROUNDED. */
+    /**
+     * GnuCOBOL adds and subtracts small whole numbers in a way of its own, if nothing is ROUNDED. An item of ten
+     * digits is the shortest one that is too long for that.
+     */
     private Arithmetic smallWholeNumber(SourceItem receiver) {
         List<SourceItem> small = numbers.stream()
-                .filter(item -> item.picture().scale() == 0 && item.picture().whole() <= 9)
+                .filter(item -> item.picture().scale() == 0 && item.picture().whole() <= 10)
                 .toList();
+        List<SourceItem> longest =
+                small.stream().filter(item -> item.picture().whole() >= 9).toList();
         Term operand = small.isEmpty() || choices.oneIn(2)
                 ? literals.small()
-                : new Term.Item(choices.pick(small).name());
+                : new Term.Item(choices.pick(longest.isEmpty() || choices.oneIn(2) ? small : longest).name());
         Listing listing = choices.oneIn(2)
                 ? new Listing("ADD", List.of(operand), "TO", Optional.empty(), Optional.empty())
                 : new Listing("SUBTRACT", List.of(operand), "FROM", Optional.empty(), Optional.empty());
@@ -140,6 +147,7 @@ final class CalculationGenerator {
             case 2 -> tree(choices.between(13, 40), near);
             case 3, 4, 5, 6, 7, 8 -> tree(choices.between(5, 12), near);
             case 9, 10 -> tree(1, near);
+            case 11, 12, 13, 14, 15, 16, 17, 18, 19 -> magnifiedQuotient(near);
             default -> tree(choices.between(2, 4), near);
         };
     }
@@ -167,6 +175,50 @@ final class CalculationGenerator {
             formula = new Formula.Operation(choices.pick("+-*/"), new Formula.Value(operand(near)), formula);
         }
         return formula;
+    }
+
+    /**
+     * A quotient times a power of ten, which brings the last decimal places of the quotient into the receiver.
+     * How many places there are depends on those of the dividend and the divisor.
+     */
+    private Formula magnifiedQuotient(Picture receiver) {
+        Formula formula = new Formula.Operation('/', dividend(receiver), divisor(receiver));
+        int zeros = Math.max(0, DIVISION_PLACES + choices.below(3) - receiver.scale());
+        while (zeros > 0) {
+            int some = Math.min(zeros, NumberChoices.MAX_DIGITS - 1);
+            formula = new Formula.Operation('*', formula, number("1" + "0".repeat(some)));
+            zeros -= some;
+        }
+        return formula;
+    }
+
+    private Formula dividend(Picture near) {
+        Formula operand = new Formula.Value(operand(near));
+        return switch (choices.below(4)) {
+            case 0 -> new Formula.Operation('+', roundConstant(), operand);
+            // This zero has no decimal places any more.
+            case 1 -> new Formula.Operation(
+                    '+', new Formula.Operation('/', number("0.0"), new Formula.Value(operand(near))), operand);
+            default -> operand;
+        };
+    }
+
+    private Formula divisor(Picture near) {
+        return choices.oneIn(3) ? roundConstant() : new Formula.Value(operand(near));
+    }
+
+    /** Two literals that give a number with a zero behind the decimal point. The compiler drops that zero. */
+    private Formula roundConstant() {
+        int tenths = choices.between(1, 9);
+        boolean sum = choices.oneIn(2);
+        return new Formula.Operation(
+                sum ? '+' : '-',
+                number(choices.below(4) + "." + tenths),
+                number(choices.below(4) + "." + (sum ? 10 - tenths : tenths)));
+    }
+
+    private static Formula number(String written) {
+        return new Formula.Value(new Term.Number(written));
     }
 
     // What a statement reads

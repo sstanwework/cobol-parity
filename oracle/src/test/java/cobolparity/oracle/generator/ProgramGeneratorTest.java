@@ -70,15 +70,15 @@ class ProgramGeneratorTest {
      */
     @Test
     void theSourceOfAFewSeedsIsPinned() {
-        assertEquals(2, ProgramGenerator.VERSION);
-        assertEquals("81f3df762c499700", hash(1, SIZE));
-        assertEquals("c6cc59d633322a4b", hash(2, SIZE));
+        assertEquals(3, ProgramGenerator.VERSION);
+        assertEquals("355f4104bc1b9b90", hash(1, SIZE));
+        assertEquals("e88b44fd71262237", hash(2, SIZE));
         assertEquals("ef74bc6f13b8802f", hash(3, SIZE));
-        assertEquals("a1a253f1875ec513", hash(20_000, SIZE));
-        assertEquals("a3dab82f60f1893f", hash(Long.MAX_VALUE, SIZE));
+        assertEquals("564ba423c3f3d448", hash(20_000, SIZE));
+        assertEquals("bbea0e3bb4878c54", hash(Long.MAX_VALUE, SIZE));
         assertEquals("e1e8f51835d96b26", hash(-1, SIZE));
         assertEquals("5ab1ed58e633e517", hash(7, 5));
-        assertEquals("927f19ac08d1d7a7", hash(7, 300));
+        assertEquals("e8d4a0c7cadd938b", hash(7, 300));
     }
 
     @Test
@@ -233,7 +233,15 @@ class ProgramGeneratorTest {
         switch (formula) {
             case Formula.Value value -> {}
             case Formula.Signed signed -> found.add("sign " + signed.sign());
-            case Formula.Operation operation -> found.add("operator " + operation.operator());
+            case Formula.Operation operation -> {
+                found.add("operator " + operation.operator());
+                if (operation.operator() == '*'
+                        && operation.left() instanceof Formula.Operation left && left.operator() == '/'
+                        && operation.right() instanceof Formula.Value value
+                        && value.term() instanceof Term.Number number && number.written().matches("10{20,}")) {
+                    found.add("quotient times a power of ten");
+                }
+            }
             case Formula.Grouped grouped -> found.add("parentheses");
         }
         formula.parts().forEach(part -> parts(part, found));
@@ -243,7 +251,8 @@ class ProgramGeneratorTest {
     void everyFormOfArithmeticTurnsUp() {
         Set<String> expected = new TreeSet<>(Set.of(
                 "COMPUTE", "ADD TO", "SUBTRACT FROM", "MULTIPLY BY", "DIVIDE INTO", "ADD  GIVING",
-                "sign +", "sign -", "operator +", "operator -", "operator *", "operator /", "parentheses"));
+                "sign +", "sign -", "operator +", "operator -", "operator *", "operator /", "parentheses",
+                "quotient times a power of ten"));
         for (String other : List.of(" item GIVING", " literal GIVING")) {
             for (String verb : List.of("ADD TO", "SUBTRACT FROM", "MULTIPLY BY", "DIVIDE INTO", "DIVIDE BY")) {
                 expected.add(verb + other);
