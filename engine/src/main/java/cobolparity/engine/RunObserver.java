@@ -4,6 +4,7 @@ import cobolparity.ir.DataItem;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.Operand;
 import cobolparity.ir.Sender;
+import cobolparity.ir.Statement;
 import cobolparity.runtime.Field;
 
 /**
@@ -20,6 +21,9 @@ public interface RunObserver {
      * @param field the item in storage. It stays valid, and always shows what the item holds by then
      */
     default void started(DataItem item, Field field) {}
+
+    /** {@code statement} is about to run. Called for the statements of SIZE ERROR phrases as well. */
+    default void beforeStatement(Statement statement) {}
 
     /** {@code sender} is about to be stored into {@code receiver}. Called once per receiver. */
     default void beforeMove(Sender sender, DataReference receiver) {}

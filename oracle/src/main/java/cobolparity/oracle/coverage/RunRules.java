@@ -3,23 +3,29 @@ package cobolparity.oracle.coverage;
 import cobolparity.engine.RunObserver;
 import cobolparity.ir.AlphanumericLiteral;
 import cobolparity.ir.AlphanumericType;
+import cobolparity.ir.ArithmeticStatement;
 import cobolparity.ir.DataItem;
 import cobolparity.ir.DataReference;
+import cobolparity.ir.Display;
 import cobolparity.ir.FigurativeConstant;
 import cobolparity.ir.NumericLiteral;
 import cobolparity.ir.NumericType;
 import cobolparity.ir.Operand;
+import cobolparity.ir.Program;
 import cobolparity.ir.Sender;
+import cobolparity.ir.Statement;
+import cobolparity.ir.StopRun;
 import cobolparity.runtime.Field;
 import cobolparity.runtime.Move;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-/** Finds the rules that depend on what items hold while a program runs. */
+/** Finds the rules that show while a program runs. Call {@link #finished} after the run. */
 final class RunRules implements RunObserver {
     /** Text that MOVE reads as a number from its first to its last character. */
     private static final Pattern NUMBER = Pattern.compile(" *[+-]?[0-9 ,]*(\\.[0-9 ,]*)?");
@@ -32,6 +38,9 @@ final class RunRules implements RunObserver {
     private final Set<String> cut = new HashSet<>();
     /** What the sender of the MOVE, or the displayed operand, held before. */
     private byte[] before;
+    /** The statement that runs, or that ran last. */
+    private Statement current;
+    private boolean lineOpen;
 
     RunRules(Set<Rule> rules) {
         this.rules = rules;
@@ -41,6 +50,34 @@ final class RunRules implements RunObserver {
         if (found) {
             rules.add(rule);
         }
+    }
+
+    // Statements as a whole
+
+    @Override
+    public void beforeStatement(Statement statement) {
+        current = statement;
+        switch (statement) {
+            case Display display -> {
+                lineOpen = !display.advancing();
+                rules.add(lineOpen ? Rule.OUTPUT_NO_ADVANCING : Rule.OUTPUT_LINE);
+            }
+            case cobolparity.ir.Move move -> addIf(move.receivers().size() > 1, Rule.MOVE_SEVERAL);
+            case ArithmeticStatement arithmetic -> {}
+            case StopRun stop -> {}
+        }
+    }
+
+    void finished(Program program) {
+        addIf(lineOpen, Rule.OUTPUT_OPEN_LINE);
+        if (!(current instanceof StopRun)) {
+            rules.add(Rule.END_NO_STOP_RUN);
+            return;
+        }
+        rules.add(Rule.END_STOP_RUN);
+        // Two statements can be equal, so this asks for the very one that ran.
+        List<Statement> behindIt = program.statements().stream().dropWhile(other -> other != current).skip(1).toList();
+        addIf(!behindIt.isEmpty(), Rule.END_AFTER_STOP_RUN);
     }
 
     // Start values

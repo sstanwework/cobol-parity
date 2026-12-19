@@ -140,6 +140,21 @@ class RuleCoverageTest {
                 RuleCoverage.rulesIn(program("X(3) VALUE \"AB\"", "MOVE \"ABC\" TO A STOP RUN")));
     }
 
+    /** Only what runs counts, and a STOP RUN in a phrase that does not run is not there. */
+    @Test
+    void statementsInPhrasesCountWhenTheyRun() {
+        assertEquals(
+                EnumSet.of(Rule.VALUE_NONE, Rule.OUTPUT_NO_ADVANCING, Rule.OUTPUT_OPEN_LINE, Rule.END_STOP_RUN,
+                        Rule.END_AFTER_STOP_RUN, Rule.DISPLAY_NUMBER_LITERAL),
+                RuleCoverage.rulesIn(program("9", "DISPLAY 1 NO ADVANCING STOP RUN DISPLAY 2")));
+        assertEquals(
+                EnumSet.of(Rule.VALUE_NONE, Rule.OUTPUT_LINE, Rule.DISPLAY_NUMBER_LITERAL, Rule.END_STOP_RUN),
+                RuleCoverage.rulesIn(program("9", "ADD 10 TO A SIZE ERROR DISPLAY 1 STOP RUN END-ADD STOP RUN")));
+        assertEquals(
+                EnumSet.of(Rule.VALUE_NONE, Rule.END_NO_STOP_RUN),
+                RuleCoverage.rulesIn(program("9", "ADD 1 TO A ON SIZE ERROR DISPLAY 1 STOP RUN")));
+    }
+
     @Test
     void theReportCountsProgramsAndNamesWhatIsMissing() {
         int all = Rule.values().length;

@@ -180,6 +180,11 @@ class InterpreterTest {
             }
 
             @Override
+            public void beforeStatement(Statement statement) {
+                note(statement.getClass().getSimpleName() + " with");
+            }
+
+            @Override
             public void beforeMove(Sender sender, DataReference receiver) {
                 note("before MOVE");
             }
@@ -207,7 +212,8 @@ class InterpreterTest {
                         move(new NumericLiteral(NumericLiteral.Sign.MINUS, "12", 0), "N")));
         FinishedRun run = Interpreter.observe(program, new ByteArrayOutputStream(), observer);
         assertEquals(
-                List.of("started 1A", "before DISPLAY 1A", "shown as +10 and now 10", "before MOVE 10", "after MOVE 1r"),
+                List.of("started 1A", "Display with 1A", "before DISPLAY 1A", "shown as +10 and now 10", "Move with 10",
+                        "before MOVE 10", "after MOVE 1r"),
                 events);
         assertEquals(0, run.exitCode());
         assertEquals("1r", new String(run.workingStorage(), StandardCharsets.ISO_8859_1));

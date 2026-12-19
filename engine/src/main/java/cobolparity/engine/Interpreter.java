@@ -64,6 +64,7 @@ public final class Interpreter {
     /** Runs statements one after the other. Returns whether a STOP RUN ended the run on the way. */
     private boolean execute(List<Statement> statements) throws IOException {
         for (Statement statement : statements) {
+            observer.beforeStatement(statement);
             boolean stopped = switch (statement) {
                 case Display display -> {
                     display(display);

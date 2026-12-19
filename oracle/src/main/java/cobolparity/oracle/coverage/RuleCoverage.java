@@ -2,12 +2,7 @@ package cobolparity.oracle.coverage;
 
 import cobolparity.engine.Interpreter;
 import cobolparity.frontend.Frontend;
-import cobolparity.ir.ArithmeticStatement;
-import cobolparity.ir.Display;
-import cobolparity.ir.Move;
 import cobolparity.ir.Program;
-import cobolparity.ir.Statement;
-import cobolparity.ir.StopRun;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
@@ -28,46 +23,14 @@ public final class RuleCoverage {
         Program program = Frontend.compile(source);
         Set<Rule> rules = EnumSet.noneOf(Rule.class);
         SourceRules.find(source, program, rules);
-        controlFlow(program.statements(), rules);
+        RunRules run = new RunRules(rules);
         try {
-            Interpreter.observe(program, OutputStream.nullOutputStream(), new RunRules(rules));
+            Interpreter.observe(program, OutputStream.nullOutputStream(), run);
         } catch (IOException e) {
             throw new UncheckedIOException("writing to nowhere failed", e);
         }
+        run.finished(program);
         return rules;
-    }
-
-    /** The rules about statements as a whole. Statements run from top to bottom, up to the first STOP RUN. */
-    private static void controlFlow(List<Statement> statements, Set<Rule> rules) {
-        boolean lineOpen = false;
-        for (int i = 0; i < statements.size(); i++) {
-            switch (statements.get(i)) {
-                case Display display -> {
-                    lineOpen = !display.advancing();
-                    rules.add(lineOpen ? Rule.OUTPUT_NO_ADVANCING : Rule.OUTPUT_LINE);
-                }
-                case Move move -> {
-                    if (move.receivers().size() > 1) {
-                        rules.add(Rule.MOVE_SEVERAL);
-                    }
-                }
-                case ArithmeticStatement arithmetic -> {}
-                case StopRun stop -> {
-                    rules.add(Rule.END_STOP_RUN);
-                    if (i < statements.size() - 1) {
-                        rules.add(Rule.END_AFTER_STOP_RUN);
-                    }
-                    if (lineOpen) {
-                        rules.add(Rule.OUTPUT_OPEN_LINE);
-                    }
-                    return;
-                }
-            }
-        }
-        rules.add(Rule.END_NO_STOP_RUN);
-        if (lineOpen) {
-            rules.add(Rule.OUTPUT_OPEN_LINE);
-        }
     }
 
     public void add(Set<Rule> rulesOfOneProgram) {
