@@ -27,10 +27,10 @@ Gradle multi-module build. A module depends only on modules above it in this tab
 | `frontend` | Scala 3           | Fixed-format lexer, COPY/REPLACE preprocessing, parser, PIC typing. Emits `ir`. | M1 subset |
 | `runtime`  | Java              | Storage and data representation: decimals, overlays, collation, MOVE and arithmetic rules. | fields over bytes, `MOVE`, what `DISPLAY` shows |
 | `engine`   | Java              | Interprets `ir` over `runtime`: control flow, file I/O, SORT. | M1 subset |
-| `oracle`   | Java              | GnuCOBOL harness, program and data generators, byte differ, seed shrinker. | harness, byte differ |
+| `oracle`   | Java              | GnuCOBOL harness, program and data generators, byte differ, seed shrinker. | harness, byte differ, program generator, fuzz runner, shrinker, rule coverage |
 | `jobs`     | Java              | Step chains as DAGs, condition codes, checkpoint/restart, crash injection, Airflow export. | not started |
 | `shadow`   | Java, Spring Boot | Side-by-side reconciliation service and performance lab. | not started |
-| `cli`      | Java              | `run`, `diff`, `replay --seed`. | `run` and `diff` |
+| `cli`      | Java              | `run`, `diff`, `fuzz`, `replay`, `shrink`, `coverage`. | all six |
 
 Modules marked "not started" contain only a README until their first feature lands.
 
@@ -64,6 +64,29 @@ reported.
   `StoredBytesTest` compares the bytes the data items hold, which `DISPLAY` does not always show.
   `TransportTest` proves that the launchers change no byte on the way. When GnuCOBOL is missing
   these tests fail; only `-PskipOracle` leaves them out of a run.
+- **The fuzz smoke** is an oracle test too. `FuzzSmokeTest` compares the generated programs of seeds 1
+  to 300 and requires that between them they exercise every rule.
+
+## Generated programs
+
+[ADR-0004](adr/0004-generated-programs.md) has the reasons. The code is in three packages of `oracle`:
+
+- `generator` turns a seed and a size into a `SourceProgram`, a model of items, statements and layout,
+  and prints it. Each program is valid by construction. Nothing asks the front end first, so a program
+  that either side refuses is a finding.
+- `fuzz` runs a program on both sides. GnuCOBOL builds it twice, once as it is and once with its storage
+  shown at the end. `SideBySide` compares exit code, output and stored bytes, and reads the compiler's
+  warnings. `FailureFolder` keeps what a finding needs. `Shrinker` makes the model smaller, step by step,
+  while the program fails in the same way and the front end accepts it.
+- `coverage` counts the programs that exercise each rule. `Rule` lists the ids that
+  `semantics-notes.md` gives its rules. `RuleCoverage` finds the rules of one program by looking at its
+  source and by watching it run through `RunObserver`.
+
+The same seed and generator version give the same bytes on every system. Programs reach GnuCOBOL in
+batches of 100, which takes one call of its launcher instead of 200.
+
+`.github/workflows/fuzz.yml` compares 5,000 new programs every night. Its start seed is the number of the
+run times one million.
 
 ## Build
 

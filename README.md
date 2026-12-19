@@ -10,7 +10,7 @@ Nothing is trimmed or normalised: one different space or line ending is a failur
 
 ## What works today
 
-The subset is deliberately small. Milestones M0 and M1 cover:
+The subset is deliberately small:
 
 - elementary `WORKING-STORAGE` items: `PIC X`, `9` and `S9`, `V` for decimal places, `VALUE`
 - `MOVE` of items, literals, `SPACE` and `ZERO` between every pairing GnuCOBOL compiles
@@ -52,6 +52,9 @@ rejected.
 - **Differential test.** Every program under `corpus/<milestone>/accepted/` runs on GnuCOBOL and on
   cobol-parity. Standard output and exit code must match byte for byte. A mismatch prints a hex
   dump and the command to repeat it. A second test compares the bytes the data items hold.
+- **Generated programs.** A seed gives the same program on every machine. `check` compares 300 of
+  them, which must exercise every rule in the [semantics notes](docs/semantics-notes.md), and a nightly
+  run compares 5,000 new ones. One command reduces a failing program to a few lines.
 - **Transport test.** On Windows, GnuCOBOL runs inside WSL. This test sends all 256 byte values
   in each direction, to prove that nothing on the way changes a byte.
 
@@ -87,35 +90,34 @@ git clone https://github.com/sstanwework/cobol-parity.git
 cd cobol-parity
 ```
 
-Run a program, compare it with GnuCOBOL, then run every test (on Windows, `.\gradlew`):
+Run a program, compare it, compare 1,000 generated ones, run every test (on Windows, `.\gradlew`):
 
 ```sh
 ./gradlew -q :cli:run --args="run corpus/m1/accepted/refund.cbl"
 ./gradlew -q :cli:run --args="diff corpus/m1/accepted/refund.cbl"
+./gradlew -q :cli:run --args="fuzz --start-seed 1 --count 1000"
 ./gradlew check
 ```
 
 The first prints `REFUND  -00042.50`, the second `identical: 18 bytes of standard output, exit code 0`.
-
 Without GnuCOBOL, `./gradlew test -PskipOracle` runs the tests that do not need it.
 
 ## Roadmap
 
 None of this exists yet. In the order planned:
 
-1. A seeded program generator and shrinker, so every failure replays from its seed
-2. Arithmetic
-3. Control flow
-4. Files and `SORT`
-5. A job layer: chains of steps with checkpoint and restart
-6. Shadow run: a service that compares two systems side by side
+1. Arithmetic
+2. Control flow
+3. Files and `SORT`
+4. A job layer: chains of steps with checkpoint and restart
+5. Shadow run: a service that compares two systems side by side
 
 ## More
 
 - [docs/architecture.md](docs/architecture.md): the modules and how they fit together
 - [docs/semantics-notes.md](docs/semantics-notes.md): what GnuCOBOL turned out to do
 - [docs/adr/](docs/adr): decisions and their reasons
-- [CONTRIBUTING.md](CONTRIBUTING.md): ground rules and how to add a construct
+- [CONTRIBUTING.md](CONTRIBUTING.md): ground rules, adding a construct, handling a failing seed
 
 ## Licence
 

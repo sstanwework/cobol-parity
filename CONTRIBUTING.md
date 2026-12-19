@@ -100,7 +100,60 @@ Grow the subset one construct at a time:
    its expected diagnostic listed in the rejection test.
 3. **Implement** it in the front end and the engine, with unit tests.
 4. **Update** `docs/conformance.md` in the same commit.
-5. **Run** the differential suite with `./gradlew check`.
+5. **Teach the generator** the construct, and give each new rule in the semantics notes an id
+   and a check in the `coverage` package. See [below](#changing-the-generator).
+6. **Run** the differential suite with `./gradlew check`, and a few thousand generated
+   programs with `fuzz`.
+
+## Generated programs
+
+### Replaying a seed
+
+A finding prints the command that repeats it, such as
+
+```sh
+./gradlew :cli:run --args="replay --seed 42"
+```
+
+A seed means a program only together with the generator version and the size, so the report has
+all three. The folder `build/fuzz/seed-42/` holds the program, the output and stored bytes of both
+sides, and `report.txt` with a hex diff. For a finding from the nightly run, take the seed from its
+log and check out the commit it ran on.
+
+### Shrinking it
+
+```sh
+./gradlew :cli:run --args="shrink --seed 42"
+```
+
+This takes about a minute. It writes `shrunk.cbl` and `shrunk.txt` into the same folder. The result
+is in the subset and fails in the same way as the original. If a program on the way failed in
+another way, it is there as `other-1.cbl`, and is worth a look of its own.
+
+### From a failure to a corpus program
+
+1. Find out which side is wrong. GnuCOBOL decides, so mostly it is ours. Probe around the shrunk
+   program until you can say what the rule is.
+2. Copy `shrunk.cbl` to `corpus/<milestone>/accepted/` under a name that says what it shows.
+   Give it a comment line with the rule. If only the stored bytes differ, nothing else is needed:
+   `StoredBytesTest` compares those for every corpus program.
+3. Fix the runtime or the front end in the same commit, and write the rule into
+   `docs/semantics-notes.md` with an id and the name of the corpus program.
+4. If the form has no result worth matching, reject it instead: the program goes to
+   `corpus/<milestone>/rejected/` with its diagnostic, and `docs/conformance.md` says so.
+5. Replay the seed. It has to agree now.
+
+A warning from the C compiler, or two GnuCOBOL builds that differ, mean that the result may depend
+on what is in memory. Don't match such a result. Open an issue and decide there.
+
+### Changing the generator
+
+Any change to the programs it produces needs a new `ProgramGenerator.VERSION` in the same commit,
+together with the new hashes in `ProgramGeneratorTest`. The test fails until both are done. A
+refactoring must leave the hashes alone.
+
+Every rule has to stay covered by the 300 programs of the smoke test. `coverage` shows how many
+programs exercise each rule.
 
 ## Commits and dependencies
 

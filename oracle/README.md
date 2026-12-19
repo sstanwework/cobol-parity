@@ -1,3 +1,4 @@
 # oracle
 
-GnuCOBOL harness, program and data generators, byte differ and seed shrinker.
+GnuCOBOL harness, program generator, fuzz runner, shrinker, rule coverage and byte differ. See
+[docs/architecture.md](../docs/architecture.md).
