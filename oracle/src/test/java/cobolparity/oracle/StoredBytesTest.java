@@ -12,9 +12,13 @@ import cobolparity.ir.Program;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.TestFactory;
@@ -28,6 +32,7 @@ import org.junit.jupiter.api.TestFactory;
  */
 @Tag("oracle")
 class StoredBytesTest {
+    private static final Path CORPUS = Path.of(System.getProperty("cobolparity.corpus"));
 
     /**
      * @param items the items without their level number; the first word is the name
@@ -165,6 +170,91 @@ class StoredBytesTest {
             offset += item.type().length();
         }
         return text.toString();
+    }
+
+    /** Every accepted corpus program. Its source gets the two additions, whatever it looks like otherwise. */
+    @TestFactory
+    List<DynamicTest> storageOfCorpusProgramsMatchesGnuCobol() throws IOException {
+        List<Path> files;
+        try (Stream<Path> all = Files.walk(CORPUS)) {
+            files = all.filter(file -> file.toString().endsWith(".cbl") && file.getParent().endsWith("accepted"))
+                    .sorted()
+                    .toList();
+        }
+        List<byte[]> sources = new ArrayList<>();
+        for (Path file : files) {
+            byte[] source = Files.readAllBytes(file);
+            sources.add(withStorageShown(source, Frontend.compile(source).workingStorage()));
+        }
+        List<BatchResult> references = Oracle.open().compileAndRunAll(sources);
+        List<DynamicTest> tests = new ArrayList<>();
+        for (int i = 0; i < files.size(); i++) {
+            Path file = files.get(i);
+            BatchResult reference = references.get(i);
+            tests.add(dynamicTest(CORPUS.relativize(file).toString().replace('\\', '/'),
+                    () -> requireSameBytes(Files.readAllBytes(file), reference)));
+        }
+        return tests;
+    }
+
+    private static void requireSameBytes(byte[] source, BatchResult reference) throws IOException {
+        ProgramResult expected = reference.run().orElseGet(() -> fail(reference.compilerMessages()));
+        Program program = Frontend.compile(source);
+        ByteArrayOutputStream ours = new ByteArrayOutputStream();
+        byte[] storage = Interpreter.observe(program, ours, RunObserver.NONE).workingStorage();
+        ours.write(storage);
+        if (!Arrays.equals(expected.stdout(), ours.toByteArray())) {
+            fail("output followed by the bytes of " + layout(program.workingStorage(), ours.size() - storage.length)
+                    + "\n" + HexDiff.describe(expected.stdout(), ours.toByteArray()));
+        }
+    }
+
+    /**
+     * Adds a REDEFINES behind each item, with the same level number as GnuCOBOL wants it, and shows all of them in
+     * front of each line that says STOP RUN and at the end. A program with items must have nothing else on such a
+     * line.
+     */
+    private static byte[] withStorageShown(byte[] source, List<DataItem> items) {
+        List<String> lines = new ArrayList<>();
+        StringBuilder display = new StringBuilder();
+        String redefinition = "";
+        int next = 0;
+        boolean statements = false;
+        int number = 0;
+        for (String line : new String(source, StandardCharsets.ISO_8859_1).lines().toList()) {
+            number++;
+            int itemsHere = 0;
+            while (next + itemsHere < items.size() && items.get(next + itemsHere).line() == number) {
+                itemsHere++;
+            }
+            if (itemsHere > 0) {
+                // Items that share a line get a line each.
+                String[] descriptions = line.substring(7).strip().split("(?<=\\.) +", itemsHere);
+                for (String description : descriptions) {
+                    DataItem item = items.get(next);
+                    lines.add(redefinition);
+                    lines.add("       " + description);
+                    String level = description.split(" ")[0];
+                    redefinition = "       " + level + " BYTES-OF-" + next + " REDEFINES\n       " + item.name()
+                            + "\n           PIC X(" + item.type().length() + ").";
+                    display.append("           DISPLAY BYTES-OF-").append(next).append(" NO ADVANCING\n");
+                    next++;
+                }
+                continue;
+            }
+            if (line.toUpperCase(Locale.ROOT).matches(".{7} *PROCEDURE +DIVISION *\\. *")) {
+                lines.add(redefinition);
+                statements = true;
+            }
+            if (statements && line.matches(".{7} *STOP RUN\\.?")) {
+                lines.add(display.toString());
+            }
+            lines.add(line);
+        }
+        if (!display.isEmpty()) {
+            lines.add(display + "           .");
+        }
+        return (String.join("\n", lines) + "\n").getBytes(StandardCharsets.ISO_8859_1);
     }
 
     private static byte[] source(List<String> data, List<String> statements) {
