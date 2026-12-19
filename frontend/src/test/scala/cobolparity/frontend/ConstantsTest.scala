@@ -1,7 +1,7 @@
 package cobolparity.frontend
 
 import cobolparity.frontend.Ir.number
-import cobolparity.ir.Operator
+import cobolparity.ir.{NumericLiteral, Operator}
 import cobolparity.ir.Operator.{ADD, DIVIDE, MULTIPLY, SUBTRACT}
 import org.junit.jupiter.api.Assertions.{assertEquals, assertThrows}
 import org.junit.jupiter.api.Test
@@ -29,8 +29,21 @@ class ConstantsTest:
     assertFolds("1.10", ADD, "1.10", "2.2")
 
   @Test def aZeroKeepsItsPlaces(): Unit =
-    assertFolds("1.50", SUBTRACT, "1.5", ".00")
+    assertEquals(
+      Some(NumericLiteral(NumericLiteral.Sign.NONE, "0", 2)),
+      Constants.fold(SUBTRACT, number("1.50"), number("1.5"), 1),
+    )
     assertFolds("0", ADD, "0", "0")
+
+  /** 0.2 * 0.2 gives the single digit 4 with two decimal places. The literal .04 has two digits. */
+  @Test def aResultWithFewerDigitsThanPlacesIsNotUsedAgain(): Unit =
+    val short = NumericLiteral(NumericLiteral.Sign.NONE, "4", 2)
+    assertEquals(Some(short), Constants.fold(MULTIPLY, number("0.2"), number("0.2"), 1))
+    for operator <- Operator.values do
+      assertEquals(None, Constants.fold(operator, short, number("5"), 1))
+      assertEquals(None, Constants.fold(operator, number("5"), short, 1))
+      assertEquals(None, Constants.fold(operator, short, number("1" + "0" * 30), 1))
+    assertFolds(".04", MULTIPLY, "5", ".2")
 
   @Test def divisionsThatComeOutEven(): Unit =
     assertFolds("6", DIVIDE, "2", "3")
@@ -38,6 +51,16 @@ class ConstantsTest:
     assertFolds("7.5", DIVIDE, "3", "2.5")
     assertFolds("0", DIVIDE, "5", "0")
     assertFolds("-6", DIVIDE, "0.5", "-12")
+
+  /** The dividend gets the decimal places of the divisor on top of its own. */
+  @Test def divisionsWithDecimalPlacesOnBothSides(): Unit =
+    assertFolds("20.7", DIVIDE, "1.5", "13.8")
+    assertFolds(".7", DIVIDE, "-.5", "-1.4")
+    assertFolds("1.00", DIVIDE, "0.8", "1.25")
+    assertFolds("3.00", DIVIDE, "4", ".75")
+    assertNotFolded("1.0", DIVIDE, "0.8")
+    assertNotFolded("1", DIVIDE, "0.8")
+    assertNotFolded("207", DIVIDE, "15")
 
   @Test def otherDivisionsAreLeftToTheRun(): Unit =
     assertNotFolded("1", DIVIDE, "3")
@@ -58,6 +81,7 @@ class ConstantsTest:
         (most, ADD, "0.1"),
         ("1234567890", MULTIPLY, "1234567890"),
         (most, DIVIDE, "0.1"),
+        ("99999999999999999.9", DIVIDE, "0.1"),
         (most + "9", DIVIDE, "0"),
       )
     do

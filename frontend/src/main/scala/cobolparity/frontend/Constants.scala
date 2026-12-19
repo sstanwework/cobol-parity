@@ -16,6 +16,20 @@ private[frontend] object Constants:
 
   /** The result, or None if GnuCOBOL leaves the operation to the running program. */
   def fold(operator: Operator, left: NumericLiteral, right: NumericLiteral, line: Int): Option[NumericLiteral] =
+    if isShort(left) || isShort(right) then None else calculate(operator, left, right, line)
+
+  /**
+   * Whether a number has fewer digits than decimal places. Only a result can be like that, because a written
+   * literal has its zeros: .05 has two digits. GnuCOBOL does not go on calculating with such a result.
+   */
+  private def isShort(number: NumericLiteral): Boolean = number.digits.length < number.scale
+
+  private def calculate(
+      operator: Operator,
+      left: NumericLiteral,
+      right: NumericLiteral,
+      line: Int,
+  ): Option[NumericLiteral] =
     val a = inRange(value(left), line)
     val b = inRange(value(right), line)
     operator match
@@ -27,14 +41,18 @@ private[frontend] object Constants:
       case Operator.MULTIPLY => Some(result(a.multiply(b), line))
       case Operator.DIVIDE   => divide(a, b, line).map(result(_, line))
 
-  /** A division is worked out only if it comes out even, and zero only without decimal places. */
+  /**
+   * A division is worked out only if it comes out even, and zero only without decimal places. The dividend gets
+   * as many more digits as the divisor has decimal places, also if it has enough of its own. So 2.0 / 1.6 comes
+   * out uneven, as 200 / 16, and 2.00 / 1.6 even, as 2000 / 16.
+   */
   private def divide(dividend: BigDecimal, divisor: BigDecimal, line: Int): Option[BigDecimal] =
     if divisor.signum == 0 then None
     else if dividend.signum == 0 && (dividend.scale > 0 || divisor.scale > 0) then None
     else
-      val aligned = inRange(dividend.setScale(dividend.scale.max(divisor.scale)), line)
-      val parts = aligned.unscaledValue.divideAndRemainder(divisor.unscaledValue)
-      if parts(1).signum != 0 then None else Some(BigDecimal(parts(0), aligned.scale - divisor.scale))
+      val longer = inRange(BigDecimal(dividend.unscaledValue.multiply(BigInteger.TEN.pow(divisor.scale))), line)
+      val parts = longer.unscaledValue.divideAndRemainder(divisor.unscaledValue)
+      if parts(1).signum != 0 then None else Some(BigDecimal(parts(0), dividend.scale))
 
   private def inRange(number: BigDecimal, line: Int): BigDecimal =
     if number.unscaledValue.abs.compareTo(Limit) >= 0 then
@@ -49,9 +67,8 @@ private[frontend] object Constants:
     while scale > 0 && value.signum != 0 && value.mod(BigInteger.TEN).signum == 0 do
       value = value.divide(BigInteger.TEN)
       scale -= 1
-    val digits = value.abs.toString
     val sign = if value.signum < 0 then NumericLiteral.Sign.MINUS else NumericLiteral.Sign.NONE
-    NumericLiteral(sign, "0" * (scale - digits.length) + digits, scale)
+    NumericLiteral(sign, value.abs.toString, scale)
 
   private def value(literal: NumericLiteral): BigDecimal =
     val digits = BigInteger(literal.digits)

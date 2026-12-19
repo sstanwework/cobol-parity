@@ -51,6 +51,8 @@ class RejectedCorpusTest:
     "m3/rejected/compute-hyphen-behind-name.cbl" -> UnsupportedFeature("word ending in a hyphen (A-)", 9),
     "m3/rejected/constants-too-long.cbl" ->
       UnsupportedFeature("operation on two literals that takes more than 18 digits", 10),
+    "m3/rejected/constants-too-long-divided.cbl" ->
+      UnsupportedFeature("operation on two literals that takes more than 18 digits", 11),
     "m3/rejected/constants-too-long-subtracted.cbl" ->
       UnsupportedFeature("operation on two literals that takes more than 18 digits", 10),
     "m3/rejected/rounded-mode.cbl" -> UnsupportedFeature("ROUNDED MODE", 9),

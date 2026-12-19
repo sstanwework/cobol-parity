@@ -70,7 +70,7 @@ class ProgramGeneratorTest {
      */
     @Test
     void theSourceOfAFewSeedsIsPinned() {
-        assertEquals(3, ProgramGenerator.VERSION);
+        assertEquals(4, ProgramGenerator.VERSION);
         assertEquals("355f4104bc1b9b90", hash(1, SIZE));
         assertEquals("e88b44fd71262237", hash(2, SIZE));
         assertEquals("ef74bc6f13b8802f", hash(3, SIZE));

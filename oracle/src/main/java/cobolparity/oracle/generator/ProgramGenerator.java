@@ -23,7 +23,7 @@ public final class ProgramGenerator {
      * Changes whenever the same seed and size give another program than before. A test pins the hashes of a
      * few programs, and they are updated together with this number.
      */
-    public static final int VERSION = 3;
+    public static final int VERSION = 4;
 
     /** The size used when none is given. */
     public static final int DEFAULT_SIZE = 60;

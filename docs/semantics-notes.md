@@ -176,7 +176,7 @@ the same as in the section above.
 | `compute-order` | `*` and `/` come before `+` and `-`, and operations of the same rank go from left to right. A sign in front counts for the next operand alone. Several receivers get the same result | `compute` | |
 | `compute-spacing` | Operators need no spaces around them, except that a hyphen directly behind a name or number belongs to it. A sign with a digit behind it always is part of the number, so `A +5` does not compile and `A + 5` does | `compute-spacing` | surprising |
 | `compute-precision` | Only divisions lose digits on the way. So `(10 / 3) * 3` in `PIC 9(5)` gives 9 and `10 * 3 / 3` gives 10. A dividend of zero gives a zero without decimal places, and that can take places away from a later division | `compute-precision` | surprising, open |
-| `compute-constants` | `cobc` works out an operation on two literals itself, and drops zeros at the end of the decimal places. So `(0.7 + 1.3) / 3` can have a last digit that differs from the same calculation with items. A zero keeps its decimal places. A division is left to the program if it does not come out even, or if it divides a zero and either literal has decimal places. A minus sign in front of a literal that has a space behind it is left as well | `compute-constants`, `compute-constant-zero` | surprising |
+| `compute-constants` | `cobc` works out an operation on two literals itself, and drops zeros at the end of the decimal places. So `(0.7 + 1.3) / 3` can have a last digit that differs from the same calculation with items. A zero keeps its decimal places. A division is left to the program if it does not come out even with the decimal places of the dividend (`1.00 / 0.8` does, `1.0 / 0.8` does not), or if it divides a zero and either literal has decimal places. A result with fewer digits than decimal places, like that of `0.2 * 0.2`, is not used for working out more, although the literal `.04` is. A minus sign in front of a literal that has a space behind it is left as well | `compute-constants`, `compute-constant-zero`, `compute-constant-division`, `compute-constant-short` | surprising |
 | `compute-size-error` | A division by zero anywhere in the formula leaves all receivers as they are, and is one size error | `compute-size-error` | |
 | `compute-bad-bytes` | `COMPUTE` never takes the shortcut of `ADD` for small whole numbers, and neither does a statement with `GIVING`. With bytes that are not digits, `ADD A TO R` and `COMPUTE R = R + A` can differ | `compute-bad-bytes` | surprising |
 
@@ -210,9 +210,9 @@ Standard COBOL leaves all of these open. GnuCOBOL reads numbers in three ways.
   rejects a calculation with an item of 20 or more digits that can hold such a byte. (surprising)
 - **rejected** An operation on two literals is worked out by `cobc`, in 64 bits. An overflow goes unnoticed:
   `corpus/m3/rejected/constants-too-long.cbl` adds 1 to a literal of twenty nines and displays
-  `-09223372036854775808`, and `corpus/m3/rejected/constants-too-long-subtracted.cbl` ends a difference in 5
-  where it should be 7. The front end rejects operations on two literals that take more than 18 digits.
-  (surprising)
+  `-09223372036854775808`, `corpus/m3/rejected/constants-too-long-subtracted.cbl` ends a difference in 5
+  where it should be 7, and `corpus/m3/rejected/constants-too-long-divided.cbl` ends a product in 1 where it
+  should be 0. The front end rejects operations on two literals that take more than 18 digits. (surprising)
 - **rejected** GnuCOBOL can hold 31 intermediate results at once. `A + (A + (A + ...` with more items than that
   does not compile. The front end counts in the same way. (`compute-nested` needs all 31.)
 

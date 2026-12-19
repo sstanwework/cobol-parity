@@ -37,9 +37,13 @@ public final class Field {
         return new Field(text, 0, new AlphanumericType(text.length));
     }
 
-    /** The field a numeric literal stands for. It is signed when the literal is written with a sign. */
+    /**
+     * The field a numeric literal stands for. It is signed when the literal is written with a sign. Decimal places
+     * without a digit get a zero.
+     */
     public static Field of(NumericLiteral literal) {
-        byte[] digits = literal.digits().getBytes(StandardCharsets.ISO_8859_1);
+        String all = "0".repeat(Math.max(0, literal.scale() - literal.digits().length())) + literal.digits();
+        byte[] digits = all.getBytes(StandardCharsets.ISO_8859_1);
         if (literal.sign() == NumericLiteral.Sign.MINUS) {
             SignedDigits.markNegative(digits);
         }

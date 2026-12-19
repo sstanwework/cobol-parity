@@ -165,7 +165,7 @@ final class Limits {
         private static final long serialVersionUID = 1;
     }
 
-    /** The number that the compiler makes of a formula, if it makes one. */
+    /** The number that the compiler makes of a formula, if it makes one that it goes on calculating with. */
     private static Optional<BigDecimal> constant(Formula formula) {
         return switch (formula) {
             case Formula.Value value -> value.term() instanceof Term.Number number
@@ -181,7 +181,9 @@ final class Limits {
                 Optional<BigDecimal> right = constant(operation.right());
                 yield left.isEmpty() || right.isEmpty()
                         ? Optional.empty()
-                        : constant(operation.operator(), left.get(), right.get());
+                        : constant(operation.operator(), left.get(), right.get())
+                                // It does not if the number has fewer digits than decimal places, like .05.
+                                .filter(result -> result.precision() >= result.scale());
             }
         };
     }
@@ -198,11 +200,13 @@ final class Limits {
                 if (right.signum() == 0 || left.signum() == 0 && scale > 0) {
                     yield Optional.empty();
                 }
-                BigInteger[] quotient = checked(left.setScale(scale)).unscaledValue()
+                // The result has the decimal places of the dividend, or there is none.
+                BigInteger moved = left.unscaledValue().multiply(BigInteger.TEN.pow(right.scale()));
+                BigInteger[] quotient = checked(new BigDecimal(moved)).unscaledValue()
                         .divideAndRemainder(right.unscaledValue());
                 yield quotient[1].signum() != 0
                         ? Optional.empty()
-                        : Optional.of(shortened(new BigDecimal(quotient[0], scale - right.scale())));
+                        : Optional.of(shortened(new BigDecimal(quotient[0], left.scale())));
             }
         };
     }

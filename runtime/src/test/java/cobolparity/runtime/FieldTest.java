@@ -6,6 +6,7 @@ import static cobolparity.runtime.Fields.type;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import cobolparity.ir.NumericLiteral;
 import cobolparity.ir.NumericType;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
@@ -51,5 +52,12 @@ class FieldTest {
         assertEquals(new NumericType(3, 2, true), Fields.literal("+1.50").type());
         assertEquals("150", stored(Fields.literal("+1.50")));
         assertEquals("15p", stored(Fields.literal("-1.50")));
+    }
+
+    @Test
+    void aLiteralWithFewerDigitsThanPlacesGetsZeros() {
+        Field field = Field.of(new NumericLiteral(NumericLiteral.Sign.MINUS, "4", 3));
+        assertEquals(new NumericType(3, 3, true), field.type());
+        assertEquals("00t", stored(field));
     }
 }

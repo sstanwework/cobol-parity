@@ -51,7 +51,9 @@ GnuCOBOL's compiler calculates an operation on two literals itself, and removes 
 result's decimal places. `0.5 + 0.5` becomes `1` with scale 0, where the sum at run time would have scale 1.
 A later division then keeps one digit less. The front end folds the same operations in the same way, so the
 intermediate representation has the constant that GnuCOBOL has. A division is folded only when it comes out
-even.
+even with the decimal places of the dividend: `1.00 / 0.8` is folded and `1.0 / 0.8` is not. A result with fewer digits than decimal places, such as that of
+`0.2 * 0.2`, is not folded again. So a literal in the intermediate representation has the digits that GnuCOBOL
+has for it, without zeros in front of a result.
 
 ### What is rejected
 
