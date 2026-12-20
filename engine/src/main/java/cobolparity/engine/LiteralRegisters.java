@@ -22,6 +22,13 @@ final class LiteralRegisters {
         return number.setScale(Math.max(number.scale(), places.getOrDefault(literal, 0)));
     }
 
+    /** Registers of their own with the same places. */
+    LiteralRegisters copy() {
+        LiteralRegisters copy = new LiteralRegisters();
+        copy.places.putAll(places);
+        return copy;
+    }
+
     /** The literal is added to a number with this many decimal places, or subtracted from it. */
     void linedUpWith(NumericLiteral literal, int scale) {
         places.merge(literal, scale, Math::max);

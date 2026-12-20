@@ -36,6 +36,15 @@ final class WorkingStorage {
         }
     }
 
+    /** Gives each item bytes that it had before. @param bytes as {@link #bytes()} returns them */
+    WorkingStorage(List<DataItem> items, byte[] bytes) {
+        this(items);
+        if (bytes.length != this.bytes.length) {
+            throw new IllegalArgumentException(bytes.length + " bytes for " + this.bytes.length);
+        }
+        System.arraycopy(bytes, 0, this.bytes, 0, bytes.length);
+    }
+
     /** A copy of every item's bytes, in source order. */
     byte[] bytes() {
         return bytes.clone();

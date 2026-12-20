@@ -1,6 +1,7 @@
 package cobolparity.engine;
 
 import cobolparity.ir.AlphanumericLiteral;
+import cobolparity.ir.Condition;
 import cobolparity.ir.Count;
 import cobolparity.ir.DataItem;
 import cobolparity.ir.DataReference;
@@ -8,14 +9,18 @@ import cobolparity.ir.Display;
 import cobolparity.ir.Move;
 import cobolparity.ir.NumericLiteral;
 import cobolparity.ir.Operand;
+import cobolparity.ir.ProcedureReference;
 import cobolparity.ir.Program;
 import cobolparity.ir.Statement;
 import cobolparity.ir.StopRun;
+import cobolparity.ir.Times;
 import cobolparity.runtime.DisplayText;
 import cobolparity.runtime.Field;
 import cobolparity.runtime.Numbers;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.Arrays;
+import java.util.List;
 
 /** Runs a program by going through its steps. */
 public final class Interpreter {
@@ -31,23 +36,48 @@ public final class Interpreter {
     private final OutputStream stdout;
     private final RunObserver observer;
     private final Steps steps;
-    private final OpenPerforms performs = new OpenPerforms();
+    private final Program program;
+    private final LiteralRegisters literals;
+    private final OpenPerforms performs;
     /** How many passes are left for each loop with TIMES. */
     private final long[] counters;
     private final long maxSteps;
     /** The step that comes next. */
     private int position;
+    /** Where the run goes on, as an observer sees it. */
+    private int here;
     /** The line of the last statement that has begun. */
     private int line;
 
     private Interpreter(Program program, OutputStream stdout, RunObserver observer, long maxSteps) {
-        this.storage = new WorkingStorage(program.workingStorage());
-        this.calculator = new Calculator(storage, observer);
+        this(
+                program,
+                Steps.of(program),
+                new WorkingStorage(program.workingStorage()),
+                new LiteralRegisters(),
+                stdout,
+                observer,
+                maxSteps);
+    }
+
+    private Interpreter(
+            Program program,
+            Steps steps,
+            WorkingStorage storage,
+            LiteralRegisters literals,
+            OutputStream stdout,
+            RunObserver observer,
+            long maxSteps) {
+        this.program = program;
+        this.steps = steps;
+        this.storage = storage;
+        this.literals = literals;
+        this.calculator = new Calculator(storage, literals, observer);
         this.conditions = new Conditions(storage, calculator);
+        this.performs = new OpenPerforms(List.of());
+        this.counters = new long[steps.counters()];
         this.stdout = stdout;
         this.observer = observer;
-        this.steps = Steps.of(program);
-        this.counters = new long[steps.counters()];
         this.maxSteps = maxSteps;
     }
 
@@ -83,18 +113,96 @@ public final class Interpreter {
      */
     public static FinishedRun observe(Program program, OutputStream stdout, RunObserver observer, long maxSteps)
             throws IOException {
-        Interpreter run = new Interpreter(program, stdout, observer, maxSteps);
+        return start(program, stdout, observer, maxSteps).finish();
+    }
+
+    /** A run that has not done anything yet, for an observer that needs to ask it something on the way. */
+    public static Interpreter start(Program program, OutputStream stdout, RunObserver observer, long maxSteps) {
+        return new Interpreter(program, stdout, observer, maxSteps);
+    }
+
+    /**
+     * Goes through the program to its end, as {@link #observe} does it.
+     *
+     * @throws IOException if the output cannot be written
+     */
+    public FinishedRun finish() throws IOException {
         for (DataItem item : program.workingStorage()) {
-            observer.started(item, run.storage.field(new DataReference(item.name())));
+            observer.started(item, storage.field(new DataReference(item.name())));
         }
+        return goToTheEnd();
+    }
+
+    private FinishedRun goToTheEnd() throws IOException {
         try {
-            run.goThroughSteps();
+            goThroughSteps();
+            here = position;
         } catch (RunStoppedException e) {
             stdout.flush();
             throw e;
         }
         stdout.flush();
-        return new FinishedRun(NORMAL_EXIT, run.storage.bytes());
+        return new FinishedRun(NORMAL_EXIT, storage.bytes());
+    }
+
+    // What an observer can ask
+
+    /**
+     * How the run goes on from here: with what is about to happen, or behind what has just been done. In the middle of
+     * a MOVE, a DISPLAY or a calculation, that is the statement itself.
+     */
+    public Detour now() {
+        return new Detour(
+                here, storage.bytes(), performs.all(), Arrays.stream(counters).boxed().toList());
+    }
+
+    /**
+     * Goes another way from here. This run does not change.
+     *
+     * @param stdout receives what is written from here on
+     * @param maxSteps how many steps this can take
+     * @throws IOException if {@code stdout} cannot be written
+     * @throws RunStoppedException if it would go on for longer, or if too many PERFORMs are open
+     */
+    public FinishedRun goOn(Detour detour, OutputStream stdout, long maxSteps) throws IOException {
+        Interpreter other = new Interpreter(
+                program,
+                steps,
+                new WorkingStorage(program.workingStorage(), detour.storage()),
+                literals.copy(),
+                stdout,
+                RunObserver.NONE,
+                maxSteps);
+        detour.performs().forEach(other.performs::open);
+        Arrays.setAll(other.counters, counter -> detour.counters().get(counter));
+        other.position = detour.position();
+        other.line = line;
+        return other.goToTheEnd();
+    }
+
+    /** The position where a statement of the program starts. */
+    public int startOf(Statement statement) {
+        return steps.start(statement);
+    }
+
+    /** The position behind a statement of the program and everything inside of it. */
+    public int behind(Statement statement) {
+        return steps.behind(statement);
+    }
+
+    /** The position where a paragraph or section starts. */
+    public int startOf(ProcedureReference procedure) {
+        return steps.start(procedure);
+    }
+
+    /** The position where a paragraph or section ends. A PERFORM can return from there. */
+    public int endOf(ProcedureReference procedure) {
+        return steps.end(procedure);
+    }
+
+    /** The position behind the last step, where the run ends. */
+    public int end() {
+        return steps.end();
     }
 
     private void goThroughSteps() throws IOException {
@@ -103,6 +211,7 @@ public final class Interpreter {
                 throw RunStoppedException.tooManySteps(maxSteps, line);
             }
             Step step = steps.get(position);
+            here = position;
             position++;
             switch (step) {
                 case Step.Show(Display statement) -> {
@@ -118,14 +227,16 @@ public final class Interpreter {
                     begin(calculation.statement());
                     boolean sizeError = calculator.execute(calculation.statement());
                     position = sizeError ? calculation.onSizeError() : calculation.notOnSizeError();
+                    here = position;
+                    observer.calculated(calculation.statement(), sizeError);
                 }
                 case Step.When test -> {
-                    if (conditions.holds(test.condition())) {
+                    if (holds(test.condition())) {
                         position = test.to();
                     }
                 }
                 case Step.Unless test -> {
-                    if (!conditions.holds(test.condition())) {
+                    if (!holds(test.condition())) {
                         position = test.to();
                     }
                 }
@@ -136,8 +247,13 @@ public final class Interpreter {
                         position = choice.targets().get(number - 1);
                     }
                 }
-                case Step.SetCounter loop -> counters[loop.counter()] = Numbers.readInteger(field(loop.count()));
+                case Step.SetCounter(int counter, Times loop) -> {
+                    counters[counter] = Numbers.readInteger(field(loop.count()));
+                    here = position;
+                    observer.counted(loop, counter);
+                }
                 case Step.CountDown loop -> {
+                    observer.beforeTest(loop.loop(), loop.counter());
                     if (counters[loop.counter()] > 0) {
                         counters[loop.counter()]--;
                     } else {
@@ -145,10 +261,13 @@ public final class Interpreter {
                     }
                 }
                 case Step.Open perform -> {
-                    performs.open(perform.end(), position, perform.line());
+                    performs.open(new OpenPerform(perform.statement(), perform.to(), perform.end(), position));
                     position = perform.to();
                 }
-                case Step.End end -> position = performs.next(position - 1);
+                case Step.End end -> {
+                    observer.atEnd(here);
+                    position = performs.next(here);
+                }
                 case Step.Stop(StopRun statement) -> {
                     begin(statement);
                     position = steps.end();
@@ -160,6 +279,11 @@ public final class Interpreter {
     private void begin(Statement statement) {
         line = statement.line();
         observer.beforeStatement(statement);
+    }
+
+    private boolean holds(Condition condition) {
+        observer.beforeTest(condition);
+        return conditions.holds(condition);
     }
 
     /** Writes the operands with nothing between them, then a line feed unless NO ADVANCING. */

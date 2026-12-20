@@ -1,6 +1,7 @@
 package cobolparity.engine;
 
 import cobolparity.ir.ArithmeticStatement;
+import cobolparity.ir.Condition;
 import cobolparity.ir.DataItem;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.NumericLiteral;
@@ -9,6 +10,7 @@ import cobolparity.ir.Operator;
 import cobolparity.ir.Receiver;
 import cobolparity.ir.Sender;
 import cobolparity.ir.Statement;
+import cobolparity.ir.Times;
 import cobolparity.runtime.Field;
 import java.math.BigDecimal;
 import java.util.Optional;
@@ -30,6 +32,27 @@ public interface RunObserver {
 
     /** {@code statement} is about to run. Called for the statements of SIZE ERROR phrases as well. */
     default void beforeStatement(Statement statement) {}
+
+    /** A condition of an IF, an EVALUATE or a loop is about to be tested. */
+    default void beforeTest(Condition condition) {}
+
+    /**
+     * The count of a loop has been read.
+     *
+     * @param counter the number of the counter that holds it, as in {@link Detour#counters}
+     */
+    default void counted(Times loop, int counter) {}
+
+    /** A loop with TIMES is about to look whether there is a pass left. */
+    default void beforeTest(Times loop, int counter) {}
+
+    /**
+     * The run is at the end of a paragraph or section. It goes back if the newest open PERFORM waits for that, and on
+     * with the next step if not.
+     *
+     * @param position the position of this end, as in {@link OpenPerform#end}
+     */
+    default void atEnd(int position) {}
 
     /** {@code sender} is about to be stored into {@code receiver}. Called once per receiver. */
     default void beforeMove(Sender sender, DataReference receiver) {}

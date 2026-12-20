@@ -2,12 +2,13 @@ package cobolparity.engine;
 
 import cobolparity.ir.ArithmeticStatement;
 import cobolparity.ir.Condition;
-import cobolparity.ir.Count;
 import cobolparity.ir.Display;
 import cobolparity.ir.GoToDepending;
 import cobolparity.ir.Move;
+import cobolparity.ir.Perform;
 import cobolparity.ir.Statement;
 import cobolparity.ir.StopRun;
+import cobolparity.ir.Times;
 import java.util.List;
 
 /**
@@ -37,18 +38,17 @@ sealed interface Step {
     record Choose(GoToDepending statement, List<Integer> targets) implements Step {}
 
     /** Reads the count of a loop. @param counter the number of the counter that belongs to the loop */
-    record SetCounter(int counter, Count count) implements Step {}
+    record SetCounter(int counter, Times loop) implements Step {}
 
     /** Counts down by one, or goes on with {@code behind} if nothing is left. */
-    record CountDown(int counter, int behind) implements Step {}
+    record CountDown(int counter, Times loop, int behind) implements Step {}
 
     /**
      * Goes on with {@code to}, and comes back when the run gets to {@code end}.
      *
      * @param end the position of an {@link End}
-     * @param line where the PERFORM stands
      */
-    record Open(int to, int end, int line) implements Step {}
+    record Open(Perform statement, int to, int end) implements Step {}
 
     /** The end of a paragraph or section. Goes back if the newest open PERFORM waits for it. */
     record End() implements Step {}

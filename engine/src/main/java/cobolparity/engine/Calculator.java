@@ -25,11 +25,12 @@ import java.util.Optional;
 /** Does the arithmetic of one run. An empty result is that of a division by zero. */
 final class Calculator {
     private final WorkingStorage storage;
-    private final LiteralRegisters literals = new LiteralRegisters();
+    private final LiteralRegisters literals;
     private final RunObserver observer;
 
-    Calculator(WorkingStorage storage, RunObserver observer) {
+    Calculator(WorkingStorage storage, LiteralRegisters literals, RunObserver observer) {
         this.storage = storage;
+        this.literals = literals;
         this.observer = observer;
     }
 
@@ -41,13 +42,11 @@ final class Calculator {
     boolean execute(ArithmeticStatement statement) {
         // With a phrase, a receiver keeps its bytes when the result is too large for it.
         boolean protect = !statement.phrases().equals(SizeErrorPhrases.NONE);
-        boolean sizeError = switch (statement) {
+        return switch (statement) {
             case Compute compute -> compute(compute, protect);
             case Update update -> update(update, protect);
             case DivideWithRemainder divide -> divide(divide, protect);
         };
-        observer.calculated(statement, sizeError);
-        return sizeError;
     }
 
     private boolean compute(Compute statement, boolean protect) {

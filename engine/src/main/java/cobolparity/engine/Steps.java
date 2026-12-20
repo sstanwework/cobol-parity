@@ -27,7 +27,9 @@ import cobolparity.ir.Varying;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * A program as a flat list of steps, in the order of its source. A run can go on from any of them, whatever it has
@@ -48,6 +50,11 @@ final class Steps {
     private final List<Integer> sectionExits = new ArrayList<>();
     /** The inline PERFORMs around the current statement, the innermost first. */
     private final Deque<LoopExits> loops = new ArrayDeque<>();
+
+    /** Where the steps of each statement are. Two statements can be equal, so this is about identity. */
+    private final Map<Statement, Place> places = new IdentityHashMap<>();
+
+    private record Place(int start, int behind) {}
 
     /** The jumps that EXIT PERFORM and EXIT PERFORM CYCLE need. */
     private record LoopExits(List<Integer> leave, List<Integer> cycle) {}
@@ -109,13 +116,19 @@ final class Steps {
     }
 
     private void add(Statement statement) {
+        int start = end();
+        addSteps(statement);
+        places.put(statement, new Place(start, end()));
+    }
+
+    private void addSteps(Statement statement) {
         switch (statement) {
             case Display display -> steps.add(new Step.Show(display));
             case Move move -> steps.add(new Step.Copy(move));
             case Continue nothing -> steps.add(new Step.Begin(nothing));
             case StopRun stop -> steps.add(new Step.Stop(stop));
-            case ArithmeticStatement arithmetic -> add(arithmetic);
-            case Choice choice -> add(choice);
+            case ArithmeticStatement arithmetic -> addCalculation(arithmetic);
+            case Choice choice -> addChoice(choice);
             case ControlStatement control -> {
                 steps.add(new Step.Begin(control));
                 addJumps(control);
@@ -123,7 +136,7 @@ final class Steps {
         }
     }
 
-    private void add(ArithmeticStatement statement) {
+    private void addCalculation(ArithmeticStatement statement) {
         int calculation = leaveRoom();
         if (statement.phrases().equals(SizeErrorPhrases.NONE)) {
             steps.set(calculation, new Step.Calculate(statement, end(), end()));
@@ -138,7 +151,7 @@ final class Steps {
         steps.set(behind, new Step.Jump(end()));
     }
 
-    private void add(Choice choice) {
+    private void addChoice(Choice choice) {
         steps.add(new Step.Begin(choice));
         List<Integer> ends = new ArrayList<>();
         for (Branch branch : choice.branches()) {
@@ -166,7 +179,7 @@ final class Steps {
             case Perform perform -> addLoop(perform.loop(), () -> {
                 int open = leaveRoom();
                 whenAllHaveTheirPlace.add(() -> steps.set(
-                        open, new Step.Open(start(perform.first()), ends[perform.last().index()], perform.line())));
+                        open, new Step.Open(perform, start(perform.first()), end(perform.last()))));
             });
             case InlinePerform perform -> {
                 LoopExits exits = new LoopExits(new ArrayList<>(), new ArrayList<>());
@@ -181,8 +194,21 @@ final class Steps {
         }
     }
 
-    private int start(ProcedureReference procedure) {
+    int start(ProcedureReference procedure) {
         return starts[procedure.index()];
+    }
+
+    int end(ProcedureReference procedure) {
+        return ends[procedure.index()];
+    }
+
+    int start(Statement statement) {
+        return places.get(statement).start();
+    }
+
+    /** The position behind everything that belongs to the statement. */
+    int behind(Statement statement) {
+        return places.get(statement).behind();
     }
 
     private List<Integer> exits(Exit.Part part) {
@@ -200,11 +226,11 @@ final class Steps {
             case Once once -> pass.run();
             case Times times -> {
                 int counter = counters++;
-                steps.add(new Step.SetCounter(counter, times.count()));
+                steps.add(new Step.SetCounter(counter, times));
                 int test = leaveRoom();
                 pass.run();
                 steps.add(new Step.Jump(test));
-                steps.set(test, new Step.CountDown(counter, end()));
+                steps.set(test, new Step.CountDown(counter, times, end()));
             }
             case Until until when until.testAfter() -> {
                 int top = end();
