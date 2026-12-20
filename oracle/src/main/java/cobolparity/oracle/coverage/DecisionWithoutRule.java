@@ -56,6 +56,17 @@ record DecisionWithoutRule(Rule rule, Function<Decision.Step, Decision> decision
         return field.type() instanceof NumericType type && type.scale() == 0 && type.digits() <= MAX_INTEGER_DIGITS;
     }
 
+    /** What a whole item is compared as beside another one. Each byte counts as its distance from the character 0. */
+    private static long integer(Field field) {
+        byte[] bytes = field.bytes();
+        boolean negative = Bytes.isSigned(field) && Bytes.isNegativeDigit(Bytes.last(bytes));
+        long number = 0;
+        for (byte digit : negative ? Bytes.withoutSign(bytes) : bytes) {
+            number = number * 10 + (digit - '0');
+        }
+        return negative ? -number : number;
+    }
+
     /** Two unsigned items with the same digits and decimal places are compared as texts. */
     private static boolean haveEqualPictures(Field left, Field right) {
         return left.type().equals(right.type()) && isNumeric(left) && !Bytes.isSigned(left);
@@ -141,7 +152,12 @@ record DecisionWithoutRule(Rule rule, Function<Decision.Step, Decision> decision
 
         @Override
         int other(Field left, Field right, int result) {
-            return haveEqualPictures(left, right) ? Numbers.read(left).compareTo(Numbers.read(right)) : result;
+            if (!haveEqualPictures(left, right)) {
+                return result;
+            }
+            return isInteger(left)
+                    ? Long.compare(integer(left), integer(right))
+                    : Numbers.read(left).compareTo(Numbers.read(right));
         }
     }
 
@@ -247,13 +263,7 @@ record DecisionWithoutRule(Rule rule, Function<Decision.Step, Decision> decision
                     || Bytes.hasBadSign(field(item))) {
                 return value(expression);
             }
-            byte[] bytes = field(item).bytes();
-            boolean negative = Bytes.isSigned(field(item)) && Bytes.isNegativeDigit(Bytes.last(bytes));
-            long number = 0;
-            for (byte digit : negative ? Bytes.withoutSign(bytes) : bytes) {
-                number = number * 10 + (digit - '0');
-            }
-            return new Result(BigDecimal.valueOf(negative ? -number : number), true);
+            return new Result(BigDecimal.valueOf(integer(field(item))), true);
         }
     }
 

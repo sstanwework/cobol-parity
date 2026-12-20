@@ -346,8 +346,13 @@ class RuleCoverageTest {
     @Test
     void howBytesThatAreNoDigitsAreComparedHasToShow() {
         String blank = "9(3) VALUE \"  5\".\n       01 B PIC ";
-        assertShows(Rule.COMPARE_EQUAL_PICTURES, blank + "9(3) VALUE 5", "IF A < B DISPLAY 1");
-        assertHides(Rule.COMPARE_EQUAL_PICTURES, blank + "9(3) VALUE 5", "IF A NOT > B DISPLAY 1");
+        // As a number 1Z5 would be 525. The blanks would make a number below zero, which is less than 5 as well.
+        String letter = "9(3) VALUE \"1Z5\".\n       01 B PIC ";
+        assertShows(Rule.COMPARE_EQUAL_PICTURES, letter + "9(3) VALUE 205", "IF A < B DISPLAY 1");
+        assertHides(Rule.COMPARE_EQUAL_PICTURES, letter + "9(3) VALUE 705", "IF A < B DISPLAY 1");
+        assertHides(Rule.COMPARE_EQUAL_PICTURES, blank + "9(3) VALUE 5", "IF A < B DISPLAY 1");
+        assertShows(Rule.COMPARE_EQUAL_PICTURES,
+                "9(2)V9 VALUE \"  5\".\n       01 B PIC 9(2)V9 VALUE .5", "IF A < B DISPLAY 1");
         assertShows(Rule.COMPARE_BAD_BYTES, blank + "9(4) VALUE 5", "IF A < B DISPLAY 1");
         assertHides(Rule.COMPARE_BAD_BYTES, blank + "9(4) VALUE 5", "IF A < 999 DISPLAY 1");
         // This one is about the item as well: whether it keeps its last byte.

@@ -97,6 +97,11 @@ which it matters. A test requires that this code fires for the corpus program th
 stored bytes without it. Before, it was enough that the rule applied. A rounded quotient that another
 statement overwrites proves nothing, because a mistake in it would not show.
 
+*Changed with generator version 7:* "without it" means that the other rules apply, and not that something
+simpler happens. Two items with equal pictures are compared byte by byte. Without this rule the one for
+other whole items would apply, and for spaces it gives the same answer. Breaking rules in the code one at a
+time shows whether a check is right: the programs that fail are those in which the rule counts.
+
 The report says how many programs of a seed range exercise each rule, and names the rules without any.
 
 ## Consequences
