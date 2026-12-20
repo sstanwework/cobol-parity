@@ -16,19 +16,21 @@ import scala.jdk.CollectionConverters.*
  * [DATA DIVISION ...]
  * PROCEDURE DIVISION.
  * sentence...
+ * {section-header | paragraph-header | sentence}...
  *
  * sentence  = statement... .
  * statement = DISPLAY operand... [[WITH] NO ADVANCING]
  *           | MOVE ... | SET ...
  *           | ADD ... | SUBTRACT ... | MULTIPLY ... | DIVIDE ... | COMPUTE ...
  *           | IF ... | EVALUATE ...
+ *           | GO TO ... | EXIT ...
  *           | CONTINUE
  *           | STOP RUN
  * operand   = literal | data-name
  * }}}
  *
- * [[DataDivision]] reads the DATA DIVISION, [[Moves]] MOVE and SET, [[Arithmetic]] the statements that calculate, and
- * [[Decisions]] those that have a condition.
+ * [[DataDivision]] reads the DATA DIVISION, [[Procedures]] the headers of paragraphs and sections, [[Moves]] MOVE and
+ * SET, [[Arithmetic]] the statements that calculate, [[Decisions]] IF and EVALUATE, and [[Jumps]] GO TO and EXIT.
  *
  * Anything else is rejected with an [[UnsupportedFeature]] that names the construct.
  *
@@ -43,6 +45,8 @@ private[frontend] final class Parser(lexer: Lexer, foldsLiterals: Boolean):
   private var operands = Operands(tokens, items, foldsLiterals)
   private var arithmetic = Arithmetic(tokens, items, operands, body)
   private var decisions = Decisions(tokens, items, operands, body)
+  private var procedures = Procedures(tokens, items)
+  private var jumps = Jumps(tokens, items, procedures)
   /** How many statements and SIZE ERROR phrases the current statement is in. */
   private var depth = 0
 
@@ -55,10 +59,13 @@ private[frontend] final class Parser(lexer: Lexer, foldsLiterals: Boolean):
     operands = Operands(tokens, items, foldsLiterals)
     arithmetic = Arithmetic(tokens, items, operands, body)
     decisions = Decisions(tokens, items, operands, body)
+    procedures = Procedures(tokens, items)
+    jumps = Jumps(tokens, items, procedures)
     procedureDivisionHeader()
-    val statements = procedureBody()
-    UnreadableNumbers(declarations.items, statements).reject()
-    Program(programId, declarations.items.asJava, statements.asJava)
+    val (headers, statements) = procedureBody()
+    UnreadableNumbers(declarations.items, statements.flatten).reject()
+    val named = headers.zip(statements.tail).map((h, body) => Procedure(h.name, h.isSection, body.asJava, h.line))
+    Program(programId, declarations.items.asJava, statements.head.asJava, named.asJava)
 
   private def identificationDivision(): Unit =
     token match
@@ -114,8 +121,10 @@ private[frontend] final class Parser(lexer: Lexer, foldsLiterals: Boolean):
       case w: Token.Word   => unsupported(s"PROCEDURE DIVISION ${w.upper}", w.line)
       case t               => unsupported("PROCEDURE DIVISION header without a period", t.line)
 
-  private def procedureBody(): List[Statement] =
-    val statements = ArrayBuffer[Statement]()
+  /** The headers, and the statements in front of the first one and behind each of them. */
+  private def procedureBody(): (List[Procedures.Header], List[List[Statement]]) =
+    val headers = ArrayBuffer[Procedures.Header]()
+    val statements = ArrayBuffer(ArrayBuffer[Statement]())
     // True once a statement has been read in the current sentence.
     var sentenceOpen = false
     var done = false
@@ -126,14 +135,18 @@ private[frontend] final class Parser(lexer: Lexer, foldsLiterals: Boolean):
           if !sentenceOpen then unsupported("empty sentence (period with no statement)", p.line)
           sentenceOpen = false
           advance()
+        case _ if !sentenceOpen && procedures.startsHeader =>
+          headers += procedures.header()
+          statements += ArrayBuffer[Statement]()
         case w: Token.Word =>
-          statements ++= statement().getOrElse(unsupported(statementPosition(w, sentenceOpen), w.line))
+          statements.last ++= statement().getOrElse(unsupported(statementPosition(w, sentenceOpen), w.line))
           sentenceOpen = true
         case t: (Token.Literal | Token.Number | Token.Picture | Token.Symbol) =>
           unsupported(s"${describe(t)} where a statement is expected", t.line)
-    if statements.isEmpty then unsupported("PROCEDURE DIVISION with no statements", token.line)
+    if headers.isEmpty && statements.head.isEmpty then
+      unsupported("PROCEDURE DIVISION with no statements", token.line)
     if sentenceOpen then unsupported("last sentence without a closing period", previousLine)
-    statements.toList
+    (headers.toList, procedures.resolve(statements.map(_.toList).toList))
 
   /** Reads the statement that starts here, or nothing if this is not the verb of a supported one. */
   private def statement(): Option[List[Statement]] = verb match
@@ -147,6 +160,8 @@ private[frontend] final class Parser(lexer: Lexer, foldsLiterals: Boolean):
     case "COMPUTE"  => Some(List(arithmetic.compute()))
     case "IF"       => Some(List(decisions.ifStatement()))
     case "EVALUATE" => Some(List(decisions.evaluate()))
+    case "GO"       => Some(List(jumps.goTo()))
+    case "EXIT"     => Some(List(jumps.exit()))
     case "CONTINUE" => Some(List(continueStatement()))
     case "STOP"     => Some(List(stopRun()))
     case _          => None
@@ -183,15 +198,16 @@ private[frontend] final class Parser(lexer: Lexer, foldsLiterals: Boolean):
     else if u == "ELSE" then "ELSE without IF"
     else if u == "WHEN" then "WHEN without EVALUATE"
     else if u == "NEXT" && isWord("SENTENCE", 1) then "NEXT SENTENCE"
+    else if u == "DECLARATIVES" then "DECLARATIVES"
     else if u.startsWith("END-") then u
     else if Vocabulary.verbs(u) then s"$u statement"
     else if Vocabulary.divisions(u) then s"$u DIVISION after PROCEDURE DIVISION"
     else if sentenceOpen then s"unknown word ${w.text}"
     else
       peek() match
-        case _: Token.Period                     => s"paragraph ${w.text}"
-        case n: Token.Word if n.upper == "SECTION" => s"section ${w.text}"
-        case _                                   => s"unknown word ${w.text}"
+        case _: Token.Period => s"reserved word $u as paragraph name"
+        case n: Token.Word if n.upper == "SECTION" => s"reserved word $u as section name"
+        case _ => s"unknown word ${w.text}"
 
   private def display(): Display =
     val line = token.line

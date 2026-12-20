@@ -13,6 +13,9 @@ private[frontend] final class Items(tokens: Tokens, declarations: Declarations):
 
   def apply(reference: DataReference): DataItem = byName(reference.name)
 
+  /** Whether an item or a condition has this name, in capitals. */
+  def isDefined(name: String): Boolean = byName.contains(name) || conditionNames.contains(name)
+
   /** Reads a data name that a statement uses. It must be defined, and stand alone. */
   def reference(w: Token.Word): DataReference =
     if conditionNames.contains(w.upper) then unsupported(s"condition name ${w.upper} as a data name", w.line)

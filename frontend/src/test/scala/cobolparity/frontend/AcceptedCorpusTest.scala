@@ -21,6 +21,7 @@ class AcceptedCorpusTest:
     Corpus.programs("accepted").map { path =>
       dynamicTest(Corpus.name(path), () => {
         val program = Frontend.compile(Files.readAllBytes(path))
-        assertTrue(!program.statements.isEmpty)
+        val statements = program.statements.asScala ++ program.procedures.asScala.flatMap(_.statements.asScala)
+        assertTrue(statements.nonEmpty)
       })
     }.asJava

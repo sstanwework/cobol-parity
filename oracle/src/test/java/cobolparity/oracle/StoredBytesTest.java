@@ -252,6 +252,8 @@ class StoredBytesTest {
             lines.add(line);
         }
         if (!display.isEmpty()) {
+            // A section of its own, so that no PERFORM and no EXIT SECTION of the program changes its meaning.
+            lines.add("       SHOW-STORAGE SECTION.");
             lines.add(display + "           .");
         }
         return (String.join("\n", lines) + "\n").getBytes(StandardCharsets.ISO_8859_1);

@@ -8,7 +8,8 @@ package cobolparity.frontend
  * docs/semantics-notes.md says how the list was made.
  */
 private[frontend] object DataNames:
-  private val MaxLength = 63
+  /** The longest word that GnuCOBOL takes as a name. */
+  val MaxLength = 63
 
   /** Whether GnuCOBOL refuses `upper`, a word in capitals, as a data name. */
   def isReserved(upper: String): Boolean = reserved(upper)

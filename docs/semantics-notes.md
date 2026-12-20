@@ -327,6 +327,52 @@ does not compile `A = N`, but compiles `A = (N)` and takes it for `N`.
 - **rejected** `cobc` ignores the second half of `WHEN A = 4 THRU A = 5`.
 - **rejected** GnuCOBOL can hold 30 intermediate results for each side of a comparison, one fewer than in `COMPUTE`.
 
+## Paragraphs, sections and jumps
+
+[ADR-0007](adr/0007-control-flow.md) says how a program runs. The marks are the same as in the tables above. These
+rules have no ids yet, because the generator does not write paragraphs.
+
+### Headers and names
+
+1. A run goes on from the end of a paragraph or section with whatever comes next, and ends behind the last one. Empty
+   paragraphs and sections, and a program that consists of them, are fine. (`fall-through`)
+2. A name can have 63 characters, start with a digit, or have no letter at all. Then `7` and `07` are not the same.
+   Case does not matter. (`procedure-names`)
+3. A name means the paragraph of the own section, if there is one. The paragraphs in front of the first section count
+   as a section without a name. Otherwise the name must be there once in the whole program. `OF` and `IN` do the same.
+   A name that is there twice is an error only when a statement uses it and can mean both.
+   (`procedure-names-in-sections`)
+4. Headers can start in area B, and statements in area A. (`procedure-areas`)
+
+`cobc` refuses the name of a section for anything else, and also the name of a data item or condition for a paragraph.
+A header must start a sentence. Nothing but a section can qualify a name: `P OF P` and `S OF S` are not defined.
+
+`CONSOLE` and ten other names of devices, such as `SYSOUT`, can name a data item and no paragraph. On the other hand,
+37 words that no data item can have, such as `BOX` and `TITLE`, work for a paragraph. The front end refuses both.
+
+### GO TO
+
+1. Nothing behind `GO TO` in the same sentence runs. `TO` can be left out. (`go-to`)
+2. `DEPENDING ON` takes the paragraph with that number, starting from 1. Decimal places are cut off. Without such a
+   paragraph the run goes on behind the statement. (`go-to-depending`)
+3. The number is read in 32 bits, so 4294967298 counts as 2. (`go-to-depending-long`) (surprising)
+4. In an unsigned item with one to nine digits in front of its decimal point, a byte that is no digit counts as zero.
+   In any other item it counts as its distance from the character `0`, and the last byte of a signed item becomes
+   zero if it is neither a digit nor a space. (`go-to-depending-bad-bytes`) (surprising, open)
+
+`GO TO A B` without `DEPENDING ON` does not compile, and neither does a literal as the number. `GO TO.` compiles,
+because an `ALTER` could give it a paragraph. The front end rejects it.
+
+### EXIT
+
+1. `EXIT` alone does nothing. Other statements can stand in front of it and behind it. (`exit`)
+2. `EXIT PARAGRAPH` goes to the end of the paragraph. In front of the first paragraph of the program or of a section,
+   it goes on with that one. (`exit-paragraph`)
+3. `EXIT SECTION` goes to the end of the section. In front of the first section, that is the start of this section.
+   (`exit-section`)
+
+`EXIT PROGRAM` does nothing in a program that no other one calls. The front end rejects it.
+
 ## End of the run
 
 - **`end-stop-run`** `STOP RUN` ends the run with exit code 0.

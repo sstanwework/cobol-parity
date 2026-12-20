@@ -2,6 +2,7 @@ package cobolparity.frontend
 
 import cobolparity.frontend.Ir.{display, displayNumber, stopRun}
 import cobolparity.frontend.Src.*
+import cobolparity.ir.Procedure
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
@@ -112,11 +113,15 @@ class RejectionTest extends Checks:
 
   @Test def copyStatement(): Unit = assertRejected(program(code("    COPY BOOK.")), "COPY statement", 4)
 
+  // Accepted since M5: corpus/m5/accepted/paragraph.cbl.
   @Test def paragraph(): Unit =
-    assertRejected(program(code("MAIN-PARA."), code("    STOP RUN.")), "paragraph MAIN-PARA", 4)
+    val compiled = Frontend.compile(program(code("MAIN-PARA."), code("    STOP RUN.")))
+    assertEquals(java.util.List.of(Procedure("MAIN-PARA", false, Ir.statements(stopRun(5)), 4)), compiled.procedures)
 
+  // Accepted since M5: corpus/m5/accepted/fall-through.cbl.
   @Test def section(): Unit =
-    assertRejected(program(code("MAIN SECTION."), code("    STOP RUN.")), "section MAIN", 4)
+    val compiled = Frontend.compile(program(code("MAIN SECTION."), code("    STOP RUN.")))
+    assertEquals(java.util.List.of(Procedure("MAIN", true, Ir.statements(stopRun(5)), 4)), compiled.procedures)
 
   @Test def stopWithoutRun(): Unit = assertRejected(program(code("    STOP.")), "STOP without RUN", 4)
 

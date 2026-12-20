@@ -14,7 +14,13 @@ code must be byte-identical to GnuCOBOL's. Everything else is rejected at compil
 | `PROCEDURE DIVISION.` with statements in sentences | Supported |
 | `DATA DIVISION` with a `WORKING-STORAGE SECTION`; either can be empty or left out | Supported |
 | `ENVIRONMENT DIVISION`, and every other section of the `DATA DIVISION` | Rejected |
-| Sections, paragraphs, `END PROGRAM`, several programs in one file | Rejected |
+| Sections and paragraphs, also empty ones, with statements in front of the first one | Supported |
+| Names of up to 63 characters for them, also of digits only. A statement can qualify a paragraph with `OF` or `IN` and its section | Supported |
+| Two paragraphs with the same name, if each statement that uses it can only mean one of them | Supported |
+| Names that GnuCOBOL reserves for data items, and a few more, such as `CONSOLE` | Rejected, also where GnuCOBOL allows them |
+| The name of a section for another section or a paragraph, and the name of a data item for either | Rejected, as GnuCOBOL does |
+| Segment numbers, as in `S-1 SECTION 10` | Rejected, although GnuCOBOL allows them |
+| `DECLARATIVES`, `END PROGRAM`, several programs in one file | Rejected |
 
 ## Data items
 
@@ -69,6 +75,10 @@ code must be byte-identical to GnuCOBOL's. Everything else is rejected at compil
 | `ZERO` as an operand, which GnuCOBOL allows | Rejected |
 | A calculation with an item of 20 or more digits that can hold a byte GnuCOBOL cannot read there, such as `-`, through `VALUE` or `MOVE` | Rejected |
 | An operation on two literals that takes more than 18 digits, for which GnuCOBOL gives wrong results | Rejected |
+| `GO TO` a paragraph or section, and `GO TO ... DEPENDING ON` a numeric item. `TO` and `ON` can be left out | Supported |
+| `GO TO` without a paragraph, and `ALTER` | Rejected |
+| `EXIT`, `EXIT PARAGRAPH` and `EXIT SECTION` | Supported |
+| `EXIT PROGRAM`, `GOBACK` | Rejected |
 | `STOP RUN`, and running past the last statement | Supported |
 | `DISPLAY` of figurative constants | Rejected |
 | Qualified names (`OF`, `IN`), subscripts, reference modification | Rejected |

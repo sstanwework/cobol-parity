@@ -15,7 +15,6 @@ class RejectedCorpusTest:
     "m0/rejected/display-figurative-constant.cbl" -> UnsupportedFeature("figurative constant SPACE in DISPLAY", 6),
     "m0/rejected/display-upon.cbl" -> UnsupportedFeature("DISPLAY UPON", 6),
     "m0/rejected/hexadecimal-literal.cbl" -> UnsupportedFeature("hexadecimal literal (X\"...\")", 5),
-    "m0/rejected/paragraph.cbl" -> UnsupportedFeature("paragraph MAIN-PARAGRAPH", 5),
     "m1/rejected/alphabetic-picture.cbl" -> UnsupportedFeature("alphabetic picture A(3)", 6),
     "m1/rejected/duplicate-name.cbl" -> UnsupportedFeature("second item named B", 8),
     "m1/rejected/edited-picture.cbl" -> UnsupportedFeature("edited picture Z(3)9.99", 6),
@@ -92,6 +91,13 @@ class RejectedCorpusTest:
     "m4/rejected/when-without-statements.cbl" ->
       UnsupportedFeature("WHEN with END-EVALUATE where a statement is expected", 11),
     "m4/rejected/zero-in-front-of-and.cbl" -> UnsupportedFeature("test for ZERO in front of AND or OR", 9),
+    "m5/rejected/alter.cbl" -> UnsupportedFeature("ALTER statement", 5),
+    "m5/rejected/declaratives.cbl" -> UnsupportedFeature("DECLARATIVES", 5),
+    "m5/rejected/exit-program.cbl" -> UnsupportedFeature("EXIT PROGRAM", 6),
+    "m5/rejected/go-to-without-paragraph.cbl" -> UnsupportedFeature("GO TO without a paragraph", 8),
+    "m5/rejected/goback.cbl" -> UnsupportedFeature("GOBACK statement", 6),
+    "m5/rejected/paragraph-reserved-word.cbl" -> UnsupportedFeature("reserved word BOX as paragraph name", 6),
+    "m5/rejected/segment-number.cbl" -> UnsupportedFeature("segment number of a section", 5),
   )
 
   @Test def everyRejectedProgramHasAnExpectation(): Unit =
