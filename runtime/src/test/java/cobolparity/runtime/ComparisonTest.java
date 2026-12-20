@@ -12,7 +12,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-/** Every expected result was observed: GnuCOBOL 3.1.2 compared two items, or an item and a literal, with these bytes. */
+/**
+ * Every expected result was observed: GnuCOBOL 3.1.2 compared two items, or an item and a literal, with these bytes.
+ */
 class ComparisonTest {
 
     private static String operator(int result) {
@@ -26,7 +28,8 @@ class ComparisonTest {
         assertEquals(rightAfter, stored(right), "right item afterwards");
     }
 
-    private static void checkUnchanged(String left, String leftBytes, String right, String rightBytes, String expected) {
+    private static void checkUnchanged(
+            String left, String leftBytes, String right, String rightBytes, String expected) {
         check(holding(left, leftBytes), holding(right, rightBytes), expected, leftBytes, rightBytes);
     }
 

@@ -383,8 +383,8 @@ class ConditionEdgeCasesTest {
     private static List<Check> evaluateValue() {
         List<String> objects = List.of("5", "NOT 5", "-5", "NOT -5", "1 THRU 5", "NOT 1 THRU 5", "5 THRU 1",
                 "-1000 THRU 5", "5 THRU 1000", "NOT 5 THRU 1000", "4.99 THRU 5.01", "ZERO", "NOT ZERO", "ZERO THRU 5",
-                "SPACE", "NOT SPACE", "SPACE THRU \"~\"", "\"005\"", "NOT \"005\"", "\"005\" THRU \"5\"", "B#", "NOT B#", "B# THRU 999",
-                "1 THRU B#", "X#", "X# THRU \"5\"", "ANY");
+                "SPACE", "NOT SPACE", "SPACE THRU \"~\"", "\"005\"", "NOT \"005\"", "\"005\" THRU \"5\"", "B#",
+                "NOT B#", "B# THRU 999", "1 THRU B#", "X#", "X# THRU \"5\"", "ANY");
         List<Side> subjects = new ArrayList<>(items());
         subjects.addAll(badDigits("A"));
         List<Check> checks = new ArrayList<>();
