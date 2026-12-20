@@ -22,6 +22,9 @@ import cobolparity.ir.Sender;
 import cobolparity.ir.SizeErrorPhrases;
 import cobolparity.ir.Statement;
 import cobolparity.oracle.generator.SourceStatement.Arithmetic;
+import cobolparity.oracle.generator.SourceStatement.Evaluate;
+import cobolparity.oracle.generator.SourceStatement.If;
+import cobolparity.oracle.generator.SourceStatement.When;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -313,6 +316,10 @@ class ProgramGeneratorTest {
                     case SourceStatement.Display display -> found.add("DISPLAY in a phrase");
                     case SourceStatement.Move move -> found.add("MOVE in a phrase");
                     case SourceStatement.Stop stop -> found.add("STOP RUN in a phrase");
+                    case SourceStatement.Continue nothing -> found.add("CONTINUE in a phrase");
+                    case SourceStatement.Set set -> found.add("SET in a phrase");
+                    case If choice -> found.add("IF in a phrase");
+                    case Evaluate evaluate -> found.add("EVALUATE in a phrase");
                     case Arithmetic inner -> {}
                 }
             }
@@ -484,6 +491,208 @@ class ProgramGeneratorTest {
         Formula sums = new Formula.Operation('-', b, new Formula.Operation('+', new Formula.Signed('-', five), five));
         assertEquals("           COMPUTE A=B -(- 5+ 5).\n", compute(sums, tight));
         assertEquals("           COMPUTE A=B - -5.\n", compute(new Formula.Operation('-', b, minusFive), tight));
+    }
+
+    private static Formula item(String name) {
+        return new Formula.Value(new Term.Item(name));
+    }
+
+    private static SourceCondition equal(String left, String right) {
+        return new SourceCondition.Relation(Optional.of(item(left)), "=", item(right));
+    }
+
+    private static If choice(SourceStatement statement, SourceStatement... otherwise) {
+        return new If(
+                equal("A", "B"), false, List.of(statement), List.of(otherwise), false, true, List.of());
+    }
+
+    @Test
+    void anIfIsClosedWhereItHasToBe() {
+        SourceStatement stop = new SourceStatement.Stop(true, List.of());
+        SourceStatement nothing = new SourceStatement.Continue(true, List.of());
+        // The inner IF would take the ELSE.
+        assertEquals(
+                """
+                           IF A = B
+                               IF A = B
+                                   STOP RUN
+                               END-IF
+                           ELSE
+                               IF A = B
+                                   CONTINUE
+                               ELSE
+                                   CONTINUE.
+                """,
+                printed(choice(choice(stop), choice(nothing, nothing))));
+        // The END-IF of the outer IF would go to the inner one.
+        assertEquals(
+                """
+                           IF A = B
+                               IF A = B
+                                   STOP RUN
+                               END-IF
+                           END-IF
+                           STOP RUN.
+                """,
+                printed(choice(choice(stop)).with(false, List.of()), stop));
+        // No IF can have this phrase, so nothing has to be closed.
+        assertEquals(
+                """
+                           ADD 1 TO A
+                               ON SIZE ERROR
+                                   IF A = B
+                                       STOP RUN
+                               NOT ON SIZE ERROR
+                                   STOP RUN.
+                """,
+                printed(addOne(true, phrase(false, choice(stop)), phrase(true, stop))));
+    }
+
+    private static Selection value(String item) {
+        return new Selection.Values(false, item(item), Optional.empty(), "THRU");
+    }
+
+    private static Evaluate evaluate(List<SourceStatement> other, SourceStatement... branches) {
+        List<When> whens = new ArrayList<>();
+        for (SourceStatement branch : branches) {
+            whens.add(new When(List.of(List.of(value("B"))), List.of(branch)));
+        }
+        return new Evaluate(List.of(value("A")), whens, other, false, true, List.of());
+    }
+
+    @Test
+    void anEvaluateIsClosedWhereItHasToBe() {
+        SourceStatement stop = new SourceStatement.Stop(true, List.of());
+        // The first inner EVALUATE would take the next WHEN. The second one has a WHEN OTHER and cannot.
+        assertEquals(
+                """
+                           EVALUATE A
+                               WHEN B
+                                   EVALUATE A
+                                       WHEN B
+                                           STOP RUN
+                                   END-EVALUATE
+                               WHEN B
+                                   EVALUATE A
+                                       WHEN B
+                                           STOP RUN
+                                       WHEN OTHER
+                                           STOP RUN
+                               WHEN B
+                                   IF A = B
+                                       STOP RUN
+                               WHEN OTHER
+                                   STOP RUN.
+                """,
+                printed(evaluate(
+                        List.of(stop), evaluate(List.of(), stop), evaluate(List.of(stop), stop), choice(stop))));
+        assertEquals(
+                """
+                           EVALUATE A
+                               WHEN B
+                                   STOP RUN
+                           END-EVALUATE
+                           STOP RUN.
+                """,
+                printed(evaluate(List.of(), stop).with(false, List.of()), stop));
+    }
+
+    @Test
+    void subjectsAndObjectsAreWrittenInEveryForm() {
+        Selection range = new Selection.Values(true, item("B"), Optional.of(item("C")), "THROUGH");
+        Selection condition = new Selection.Whole(equal("A", "B"));
+        SourceStatement.Set set = new SourceStatement.Set(
+                List.of(
+                        new SourceStatement.Setting(List.of("N", "M"), true),
+                        new SourceStatement.Setting(List.of("N"), false)),
+                true,
+                List.of());
+        assertEquals(
+                """
+                           EVALUATE A ALSO TRUE ALSO A = B
+                               WHEN NOT B THROUGH C ALSO A = B ALSO FALSE
+                               WHEN ANY ALSO ANY ALSO TRUE
+                                   SET N M TO TRUE N TO FALSE.
+                """,
+                printed(new Evaluate(
+                        List.of(value("A"), new Selection.Truth(true), condition),
+                        List.of(new When(
+                                List.of(
+                                        List.of(range, condition, new Selection.Truth(false)),
+                                        List.of(new Selection.Any(), new Selection.Any(), new Selection.Truth(true))),
+                                List.of(set))),
+                        List.of(),
+                        false,
+                        true,
+                        List.of())));
+    }
+
+    /** The condition of an IF whose tokens all have the same look. */
+    private static String condition(SourceCondition condition, Look look) {
+        String printed = printed(new If(condition, true, List.of(new SourceStatement.Continue(true, List.of())),
+                List.of(), false, true, Collections.nCopies(50, look)));
+        return printed.substring(printed.indexOf("IF") + 2, printed.indexOf("THEN")).strip();
+    }
+
+    @Test
+    void aConditionHasTheParenthesesAndSpacesItNeeds() {
+        SourceCondition a = equal("A", "B");
+        SourceCondition six = new SourceCondition.Relation(
+                Optional.empty(), "IS NOT >=", new Formula.Value(new Term.Number("6")));
+        SourceCondition seven = new SourceCondition.Relation(
+                Optional.empty(), "", new Formula.Value(new Term.Number("7")));
+        SourceCondition either = new SourceCondition.Joined("OR", a, six);
+        Look plain = Look.PLAIN;
+        Look tight = new Look(0, 0, true, Look.Letters.UPPER, false, 12, false, List.of(), "", "");
+        assertEquals("A = B OR IS NOT >= 6", condition(either, plain));
+        assertEquals("A=B OR IS NOT>=6", condition(either, tight));
+        assertEquals(
+                "( A = B OR IS NOT >= 6 ) AND 7",
+                condition(new SourceCondition.Joined("AND", either, seven), plain));
+        assertEquals(
+                "A = B OR ( A = B OR IS NOT >= 6 )",
+                condition(new SourceCondition.Joined("OR", a, either), plain));
+        assertEquals("NOT ( A = B OR IS NOT >= 6 )", condition(new SourceCondition.Negated(either), plain));
+        assertEquals("NOT A = B", condition(new SourceCondition.Negated(a), plain));
+        assertEquals("( A = B )", condition(new SourceCondition.Grouped(a), plain));
+        assertEquals("A<(B OR 7)", condition(
+                new SourceCondition.Distributed(item("A"), "<", new SourceCondition.Joined(
+                        "OR", new SourceCondition.Relation(Optional.empty(), "", item("B")), seven)),
+                tight));
+        Formula text = new Formula.Value(new Term.Text("X", '"'));
+        assertEquals("A > \"X\"", condition(
+                new SourceCondition.Relation(Optional.of(item("A")), ">", text), plain));
+        Formula sum = new Formula.Operation('+', item("A"), item("B"));
+        assertEquals("( A + B ) * B IS POSITIVE", condition(
+                new SourceCondition.Test(new Formula.Operation('*', sum, item("B")), "IS POSITIVE"), plain));
+        assertEquals("N", condition(new SourceCondition.Name("N"), plain));
+    }
+
+    @Test
+    void conditionNamesStandBehindTheirItem() {
+        SourceConditionName name = new SourceConditionName(
+                "N",
+                List.of(
+                        new SourceConditionName.Range(new Term.Number("1"), Optional.of(new Term.Number("3"))),
+                        new SourceConditionName.Range(new Term.Number("7"), Optional.empty())),
+                Optional.of(new Term.Figurative("ZERO")),
+                new SourceConditionName.Wording("VALUES ARE", "THROUGH", "WHEN SET TO FALSE IS"),
+                List.of());
+        SourceItem first = new SourceItem("01", "A", Picture.plainNumber(1, 0, false), Optional.empty(),
+                List.of(name), SourceItem.Wording.PLAIN, List.of());
+        SourceItem second = new SourceItem("01", "B", Picture.plainNumber(1, 0, false), Optional.empty(),
+                List.of(), SourceItem.Wording.PLAIN, List.of());
+        SourceProgram program = new SourceProgram("TEST", SourceProgram.EmptyData.NOTHING, List.of(first, second),
+                List.of(new SourceStatement.Stop(true, List.of())), List.of(), List.of(), List.of());
+        String source = new String(program.sourceWithStorageShown(), StandardCharsets.US_ASCII);
+        assertEquals(
+                """
+                       01 A PIC 9.
+                           88 N VALUES ARE 1 THROUGH 3 7 WHEN SET TO FALSE IS ZERO.
+                       01 STORED-BYTES-1 REDEFINES A PIC X.
+                       01 B PIC 9.
+                """,
+                source.substring(source.indexOf("       01 A"), source.indexOf("       01 STORED-BYTES-2")));
     }
 
     private static Look literalLook(int column, int continuationColumn, boolean dropsSpaces) {

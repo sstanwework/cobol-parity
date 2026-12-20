@@ -9,11 +9,19 @@ import cobolparity.frontend.UnsupportedFeatureException;
 import cobolparity.oracle.fuzz.Finding.Kind;
 import cobolparity.oracle.generator.Calculation;
 import cobolparity.oracle.generator.Formula;
+import cobolparity.oracle.generator.Picture;
 import cobolparity.oracle.generator.ProgramGenerator;
+import cobolparity.oracle.generator.Selection;
+import cobolparity.oracle.generator.SourceCondition;
+import cobolparity.oracle.generator.SourceConditionName;
+import cobolparity.oracle.generator.SourceConditionName.Range;
 import cobolparity.oracle.generator.SourceItem;
 import cobolparity.oracle.generator.SourceProgram;
 import cobolparity.oracle.generator.SourceStatement;
 import cobolparity.oracle.generator.SourceStatement.Arithmetic;
+import cobolparity.oracle.generator.SourceStatement.Evaluate;
+import cobolparity.oracle.generator.SourceStatement.If;
+import cobolparity.oracle.generator.SourceStatement.When;
 import cobolparity.oracle.generator.Statements;
 import cobolparity.oracle.generator.Term;
 import java.nio.charset.StandardCharsets;
@@ -173,6 +181,181 @@ class ShrinkerTest {
         for (String shrunk : shrunkStatements(ShrinkerTest::roundsADivision)) {
             assertTrue(shrunk.matches("COMPUTE A ROUNDED = [#A] / [#A]\\."), shrunk);
         }
+    }
+
+    private static Formula item(String name) {
+        return new Formula.Value(new Term.Item(name));
+    }
+
+    private static Formula number(String written) {
+        return new Formula.Value(new Term.Number(written));
+    }
+
+    private static Selection value(Formula formula) {
+        return new Selection.Values(false, formula, Optional.empty(), "THRU");
+    }
+
+    private static SourceCondition relation(String left, String operator, Formula right) {
+        return new SourceCondition.Relation(Optional.of(item(left)), operator, right);
+    }
+
+    private static SourceStatement display(String text) {
+        return new SourceStatement.Display(List.of(new Term.Text(text, '"')), "", true, List.of());
+    }
+
+    private static SourceStatement choice(
+            SourceCondition condition, List<SourceStatement> statements, SourceStatement... otherwise) {
+        return new If(condition, true, statements, List.of(otherwise), true, false, List.of());
+    }
+
+    /** An IF and an EVALUATE inside each other, with conditions of several parts and a condition name. */
+    private static SourceProgram decisions() {
+        SourceConditionName name = new SourceConditionName(
+                "SMALL-COUNT",
+                List.of(
+                        new Range(new Term.Number("1"), Optional.of(new Term.Number("4"))),
+                        new Range(new Term.Number("9"), Optional.empty())),
+                Optional.of(new Term.Number("7")),
+                new SourceConditionName.Wording("VALUES ARE", "THROUGH", "WHEN SET TO FALSE IS"),
+                List.of());
+        SourceItem count = new SourceItem("01", "ITEM-COUNT", new Picture(false, 3, 0, false, false,
+                Picture.Form.COUNTED), Optional.of(new Term.Number("4")), List.of(name), SourceItem.Wording.PLAIN,
+                List.of());
+        SourceItem total = new SourceItem("01", "TOTAL", new Picture(false, 5, 2, true, false,
+                Picture.Form.COUNTED), Optional.empty(), List.of(), SourceItem.Wording.PLAIN, List.of());
+        SourceCondition several = new SourceCondition.Joined(
+                "AND",
+                new SourceCondition.Grouped(new SourceCondition.Joined(
+                        "OR",
+                        relation("TOTAL", "IS NOT GREATER THAN", number("5.50")),
+                        new SourceCondition.Relation(Optional.empty(), "", item("ITEM-COUNT")))),
+                new SourceCondition.Negated(new SourceCondition.Test(item("TOTAL"), "IS NUMERIC")));
+        Selection.Values range = new Selection.Values(true, number("2"), Optional.of(number("3")), "THROUGH");
+        Evaluate inner = new Evaluate(
+                List.of(value(item("ITEM-COUNT")), new Selection.Truth(true)),
+                List.of(
+                        new When(
+                                List.of(
+                                        List.of(range, new Selection.Whole(several)),
+                                        List.of(new Selection.Any(), new Selection.Truth(false))),
+                                List.of(display("FIRST"))),
+                        new When(
+                                List.of(List.of(
+                                        value(number("4")),
+                                        new Selection.Whole(new SourceCondition.Name("SMALL-COUNT")))),
+                                List.of(display("BEFORE"), display("SECOND")))),
+                List.of(new SourceStatement.Set(
+                        List.of(new SourceStatement.Setting(List.of("SMALL-COUNT"), false)), false, List.of())),
+                true,
+                false,
+                List.of());
+        SourceStatement outer = choice(
+                new SourceCondition.Joined("OR", new SourceCondition.Name("SMALL-COUNT"), several),
+                List.of(display("THEN"), inner),
+                choice(several, List.of(new SourceStatement.Continue(false, List.of())), display("ELSE")));
+        return new SourceProgram("DECISIONS", SourceProgram.EmptyData.NOTHING, List.of(count, total),
+                List.of(display("START"), outer, display("END")), List.of(), List.of(), List.of());
+    }
+
+    /** The shrunk program from the first item on, or from the header of the PROCEDURE DIVISION if there is no item. */
+    private static String shrunkDecisions(Predicate<SourceProgram> error) {
+        assertEquals(Optional.of(OUTPUT), new InventedError(error).judge(decisions()));
+        String source = text(shrink(new InventedError(error), decisions()).program());
+        int items = source.indexOf("       01 ");
+        return source.substring(items < 0 ? source.indexOf("       PROCEDURE") : items);
+    }
+
+    private static boolean displays(SourceProgram program, String text) {
+        return anyStatement(program, statement -> statement.equals(display(text).with(
+                statement instanceof SourceStatement.Display display && display.period(), List.of())));
+    }
+
+    private static boolean anyCondition(SourceCondition condition, Predicate<SourceCondition> test) {
+        return test.test(condition) || condition.parts().stream().anyMatch(part -> anyCondition(part, test));
+    }
+
+    private static boolean hasSelection(SourceProgram program, Predicate<Selection> test) {
+        return anyStatement(program, statement -> statement instanceof Evaluate evaluate
+                && evaluate.whens().stream()
+                        .flatMap(when -> when.alternatives().stream())
+                        .anyMatch(objects -> objects.stream().anyMatch(test)));
+    }
+
+    @Test
+    void branchesAreTakenApart() {
+        assertEquals(
+                """
+                       PROCEDURE DIVISION.
+                           DISPLAY "SECOND".
+                """,
+                shrunkDecisions(program -> displays(program, "SECOND")));
+        assertEquals(
+                """
+                       01 A PIC 9.
+                       PROCEDURE DIVISION.
+                           IF A > 0
+                               CONTINUE
+                           ELSE
+                               IF A > 0
+                                   CONTINUE.
+                """,
+                shrunkDecisions(program -> anyStatement(program, outer -> outer instanceof If choice
+                        && choice.otherwise().stream().anyMatch(If.class::isInstance))));
+        assertEquals(
+                """
+                       01 A PIC 9.
+                           88 N0 VALUE 9 FALSE 7.
+                       PROCEDURE DIVISION.
+                           SET N0 TO FALSE.
+                """,
+                shrunkDecisions(program -> anyStatement(program, SourceStatement.Set.class::isInstance)));
+        assertEquals(
+                """
+                       PROCEDURE DIVISION.
+                           EVALUATE TRUE
+                               WHEN ANY
+                                   CONTINUE
+                               WHEN ANY
+                                   CONTINUE.
+                """,
+                shrunkDecisions(program -> anyStatement(program, statement ->
+                        statement instanceof Evaluate evaluate && evaluate.whens().size() == 2)));
+    }
+
+    @Test
+    void conditionsGetShorter() {
+        assertEquals(
+                """
+                       01 A PIC 9.
+                       PROCEDURE DIVISION.
+                           IF A NOT > 0
+                               CONTINUE.
+                """,
+                shrunkDecisions(program -> anyStatement(program, statement -> statement instanceof If choice
+                        && anyCondition(choice.condition(), part -> part instanceof SourceCondition.Relation relation
+                                && SourceCondition.shortest(relation.operator()).equals("NOT >")))));
+        assertEquals(
+                """
+                       01 A PIC 9.
+                       PROCEDURE DIVISION.
+                           EVALUATE A
+                               WHEN 2 THRU 3
+                                   CONTINUE.
+                """,
+                shrunkDecisions(program -> hasSelection(program, object ->
+                        object instanceof Selection.Values values && values.high().isPresent())));
+        assertEquals(
+                """
+                       01 A PIC 9.
+                           88 N0 VALUE 9.
+                       PROCEDURE DIVISION.
+                           EVALUATE TRUE
+                               WHEN N0
+                                   CONTINUE.
+                """,
+                shrunkDecisions(program -> hasSelection(program, object ->
+                        object instanceof Selection.Whole whole
+                                && anyCondition(whole.condition(), SourceCondition.Name.class::isInstance))));
     }
 
     @Test

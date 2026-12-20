@@ -125,7 +125,7 @@ public final class ProgramGenerator {
                 choices.pick(List.of("VALUE", "VALUE", "VALUE IS")),
                 choices.pick(List.of("", "", "", "DISPLAY", "USAGE DISPLAY", "USAGE IS DISPLAY")));
         String level = choices.pick(List.of("01", "01", "1", "77"));
-        return new SourceItem(level, name(index), picture, value, wording, layout.looks(12));
+        return new SourceItem(level, name(index), picture, value, List.of(), wording, layout.looks(12));
     }
 
     private String name(int index) {

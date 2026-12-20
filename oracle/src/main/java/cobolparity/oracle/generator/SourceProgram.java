@@ -44,7 +44,12 @@ public record SourceProgram(
         return new SourceProgram(
                 name,
                 emptyData,
-                items.stream().map(item -> item.withLooks(List.of())).toList(),
+                items.stream()
+                        .map(item -> item.withLooks(List.of())
+                                .withConditionNames(item.conditionNames().stream()
+                                        .map(name -> name.withLooks(List.of()))
+                                        .toList()))
+                        .toList(),
                 Statements.changed(statements, statement -> Optional.of(statement.with(statement.period(), List.of()))),
                 List.of(),
                 List.of(),

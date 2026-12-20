@@ -5,15 +5,23 @@ import cobolparity.oracle.generator.Calculation.Listing;
 import cobolparity.oracle.generator.Formula;
 import cobolparity.oracle.generator.Look;
 import cobolparity.oracle.generator.Picture;
+import cobolparity.oracle.generator.Selection;
+import cobolparity.oracle.generator.SourceCondition;
+import cobolparity.oracle.generator.SourceConditionName;
 import cobolparity.oracle.generator.SourceItem;
 import cobolparity.oracle.generator.SourceProgram;
 import cobolparity.oracle.generator.SourceProgram.EmptyData;
 import cobolparity.oracle.generator.SourceStatement;
 import cobolparity.oracle.generator.SourceStatement.Arithmetic;
+import cobolparity.oracle.generator.SourceStatement.Continue;
 import cobolparity.oracle.generator.SourceStatement.Display;
+import cobolparity.oracle.generator.SourceStatement.Evaluate;
+import cobolparity.oracle.generator.SourceStatement.If;
 import cobolparity.oracle.generator.SourceStatement.Move;
 import cobolparity.oracle.generator.SourceStatement.Receiver;
+import cobolparity.oracle.generator.SourceStatement.Set;
 import cobolparity.oracle.generator.SourceStatement.Stop;
+import cobolparity.oracle.generator.SourceStatement.When;
 import cobolparity.oracle.generator.Statements;
 import cobolparity.oracle.generator.Term;
 import java.util.Comparator;
@@ -23,9 +31,9 @@ import java.util.List;
  * How much there is to read in a program. The shrinker only tries programs that are smaller than the one it
  * has. No number here can go below zero, so it has to end.
  *
- * @param statements counting those in SIZE ERROR phrases
+ * @param statements counting those in SIZE ERROR phrases and branches
  * @param terms operands, receivers, senders and values, the words of NO ADVANCING and ROUNDED, the operators and
- *     parentheses of formulas, and SIZE ERROR phrases
+ *     parentheses of formulas and conditions, condition names, SIZE ERROR phrases and WHENs
  * @param symbols the characters of literals, and the length, sign and decimal point of pictures
  * @param names the characters of all names
  * @param oddities everything that is not written in the plainest way
@@ -79,6 +87,18 @@ record ProgramSize(int statements, int items, int terms, int symbols, int names,
             names += item.name().length();
             oddities += oddities(item);
             item.value().ifPresent(this::add);
+            item.conditionNames().forEach(this::add);
+        }
+
+        void add(SourceConditionName name) {
+            terms++;
+            names += name.name().length();
+            oddities += oddities(name);
+            for (SourceConditionName.Range range : name.values()) {
+                add(range.low());
+                range.high().ifPresent(this::add);
+            }
+            name.whenFalse().ifPresent(this::add);
         }
 
         void add(Term term) {
@@ -99,6 +119,42 @@ record ProgramSize(int statements, int items, int terms, int symbols, int names,
                 terms++;
             }
             formula.parts().forEach(this::add);
+        }
+
+        /** The operator counts, and so does the place of a side that is left out. */
+        void add(SourceCondition condition) {
+            terms++;
+            switch (condition) {
+                case SourceCondition.Relation relation -> addOperator(relation.operator());
+                case SourceCondition.Test test -> addOperator(test.words());
+                case SourceCondition.Distributed distributed -> {
+                    terms++;
+                    addOperator(distributed.operator());
+                }
+                default -> {}
+            }
+            condition.sides().forEach(this::add);
+            condition.parts().forEach(this::add);
+        }
+
+        private void addOperator(String words) {
+            String shortest = SourceCondition.shortest(words);
+            terms += one(shortest.contains("NOT "));
+            oddities += words.length() - shortest.length();
+        }
+
+        void add(Selection selection) {
+            switch (selection) {
+                case Selection.Any any -> {}
+                case Selection.Truth truth -> terms++;
+                case Selection.Whole whole -> add(whole.condition());
+                case Selection.Values values -> {
+                    terms += one(values.negated());
+                    oddities += one(!values.thru().equals("THRU"));
+                    add(values.low());
+                    values.high().ifPresent(this::add);
+                }
+            }
         }
 
         void add(SourceStatement statement) {
@@ -127,9 +183,31 @@ record ProgramSize(int statements, int items, int terms, int symbols, int names,
                     oddities += one(arithmetic.endWord());
                     arithmetic.phrases().forEach(phrase -> oddities += one(!phrase.on()));
                 }
+                case If choice -> {
+                    add(choice.condition());
+                    oddities += one(choice.then()) + one(choice.endWord());
+                }
+                case Evaluate evaluate -> {
+                    evaluate.subjects().forEach(this::add);
+                    for (When when : evaluate.whens()) {
+                        terms += when.alternatives().size();
+                        when.alternatives().forEach(objects -> objects.forEach(this::add));
+                    }
+                    oddities += one(evaluate.endWord());
+                }
+                case Set set -> set.settings().forEach(setting -> terms += 1 + setting.names().size());
+                case Continue nothing -> {}
                 case Stop stop -> {}
             }
         }
+    }
+
+    private static int oddities(SourceConditionName name) {
+        SourceConditionName.Wording plain = SourceConditionName.Wording.PLAIN;
+        return one(!name.wording().values().equals(plain.values()))
+                + one(!name.wording().thru().equals(plain.thru()))
+                + one(!name.wording().whenFalse().equals(plain.whenFalse()))
+                + oddities(name.looks());
     }
 
     private static int oddities(SourceItem item) {

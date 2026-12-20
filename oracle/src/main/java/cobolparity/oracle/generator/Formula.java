@@ -2,7 +2,9 @@ package cobolparity.oracle.generator;
 
 import java.util.List;
 
-/** The right side of a COMPUTE. The printer adds the parentheses that the grouping needs. */
+/**
+ * The right side of a COMPUTE, or one side of a comparison. The printer adds the parentheses that the grouping needs.
+ */
 public sealed interface Formula {
 
     /** The formulas this one is made of, from left to right. */
@@ -11,7 +13,7 @@ public sealed interface Formula {
     /** This formula with other parts, as many as it has. */
     Formula withParts(List<Formula> parts);
 
-    /** @param term a number or an item */
+    /** @param term a number or an item, or any term if it is all there is on its side of a comparison */
     record Value(Term term) implements Formula {
         @Override
         public List<Formula> parts() {

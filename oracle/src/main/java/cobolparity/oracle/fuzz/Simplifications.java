@@ -1,7 +1,11 @@
 package cobolparity.oracle.fuzz;
 
+import cobolparity.oracle.generator.Formula;
 import cobolparity.oracle.generator.Look;
 import cobolparity.oracle.generator.Picture;
+import cobolparity.oracle.generator.SourceCondition;
+import cobolparity.oracle.generator.SourceConditionName;
+import cobolparity.oracle.generator.SourceConditionName.Range;
 import cobolparity.oracle.generator.SourceItem;
 import cobolparity.oracle.generator.SourceItem.Wording;
 import cobolparity.oracle.generator.SourceProgram;
@@ -28,6 +32,7 @@ final class Simplifications {
             program -> List.of(program.withPlainLayout()),
             Simplifications::fewerStatements,
             Simplifications::fewerItems,
+            Simplifications::fewerConditionNames,
             Simplifications::fewerTerms,
             Simplifications::shorterLiterals,
             Simplifications::smallerPictures,
@@ -45,7 +50,7 @@ final class Simplifications {
         for (Part part : Part.allOf(program.statements().size())) {
             candidates.add(with(program, program.items(), part.removedFrom(program.statements())));
         }
-        candidates.addAll(withOtherStatements(program, SimplerStatements::withoutPhrases));
+        candidates.addAll(withOtherStatements(program, SimplerStatements::takenApart));
         return candidates;
     }
 
@@ -71,7 +76,7 @@ final class Simplifications {
         List<SourceProgram> candidates = new ArrayList<>();
         for (Part part : Part.allOf(program.items().size())) {
             List<String> names = program.items().subList(part.from(), part.to()).stream()
-                    .map(SourceItem::name)
+                    .flatMap(item -> namesOf(item).stream())
                     .toList();
             candidates.add(with(program, part.removedFrom(program.items()), withoutItems(program.statements(), names)));
         }
@@ -89,6 +94,13 @@ final class Simplifications {
         return candidates;
     }
 
+    /** The name of the item, and its condition names. */
+    private static List<String> namesOf(SourceItem item) {
+        List<String> names = new ArrayList<>(List.of(item.name()));
+        item.conditionNames().forEach(name -> names.add(name.name()));
+        return names;
+    }
+
     /** Without one item, with {@code term} where it is used and {@code receiver} where it gets something. */
     private static SourceProgram withoutItem(SourceProgram program, int index, Term term, String receiver) {
         String name = program.items().get(index).name();
@@ -101,7 +113,66 @@ final class Simplifications {
         return with(
                 program,
                 new Part(index, index + 1).removedFrom(program.items()),
-                withoutItems(statements, List.of(name)));
+                withoutItems(statements, namesOf(program.items().get(index))));
+    }
+
+    /**
+     * Without a condition name: first without everything that mentions it, then with a comparison where it stands.
+     * After that, with fewer values.
+     */
+    private static List<SourceProgram> fewerConditionNames(SourceProgram program) {
+        List<SourceProgram> candidates = new ArrayList<>();
+        for (int i = 0; i < program.items().size(); i++) {
+            SourceItem item = program.items().get(i);
+            for (int j = 0; j < item.conditionNames().size(); j++) {
+                SourceConditionName name = item.conditionNames().get(j);
+                SourceItem without =
+                        item.withConditionNames(new Part(j, j + 1).removedFrom(item.conditionNames()));
+                List<String> gone = List.of(name.name());
+                candidates.add(with(
+                        program, withItem(program, i, without).items(), withoutItems(program.statements(), gone)));
+                SourceCondition comparison = new SourceCondition.Relation(
+                        Optional.of(new Formula.Value(new Term.Item(item.name()))),
+                        "=",
+                        new Formula.Value(name.values().getFirst().low()));
+                List<SourceStatement> compared = Statements.changed(program.statements(), statement ->
+                        Optional.of(SimplerStatements.withCondition(statement, name.name(), comparison)));
+                candidates.add(with(
+                        program, withItem(program, i, without).items(), withoutItems(compared, gone)));
+                for (SourceConditionName less : withFewerValues(name)) {
+                    candidates.add(withItem(program, i, withConditionName(item, j, less)));
+                }
+            }
+        }
+        return candidates;
+    }
+
+    private static List<SourceConditionName> withFewerValues(SourceConditionName name) {
+        List<SourceConditionName> others = new ArrayList<>();
+        for (Part part : Part.allOf(name.values().size())) {
+            List<Range> rest = part.removedFrom(name.values());
+            if (!rest.isEmpty()) {
+                others.add(withValues(name, rest, name.whenFalse()));
+            }
+        }
+        for (int i = 0; i < name.values().size(); i++) {
+            Range range = name.values().get(i);
+            for (Term end : range.high().map(high -> List.of(range.low(), high)).orElse(List.of())) {
+                Range single = new Range(end, Optional.empty());
+                others.add(withValues(name, SimplerFormulas.with(name.values(), i, single), name.whenFalse()));
+            }
+        }
+        others.add(withValues(name, name.values(), Optional.empty()));
+        return others;
+    }
+
+    private static SourceConditionName withValues(
+            SourceConditionName name, List<Range> values, Optional<Term> whenFalse) {
+        return new SourceConditionName(name.name(), values, whenFalse, name.wording(), name.looks());
+    }
+
+    private static SourceItem withConditionName(SourceItem item, int index, SourceConditionName name) {
+        return item.withConditionNames(SimplerFormulas.with(item.conditionNames(), index, name));
     }
 
     private static List<SourceStatement> withoutItems(List<SourceStatement> statements, List<String> names) {
@@ -147,10 +218,34 @@ final class Simplifications {
             for (Term value : item.value().map(others).orElse(List.of())) {
                 candidates.add(withItem(program, i, withValue(item, Optional.of(value))));
             }
+            for (int j = 0; j < item.conditionNames().size(); j++) {
+                for (SourceConditionName name : withOtherValues(item.conditionNames().get(j), others)) {
+                    candidates.add(withItem(program, i, withConditionName(item, j, name)));
+                }
+            }
         }
         candidates.addAll(withOtherStatement(
                 program, statement -> SimplerStatements.withOtherTerms(statement, others)));
         return candidates;
+    }
+
+    private static List<SourceConditionName> withOtherValues(
+            SourceConditionName name, Function<Term, List<Term>> others) {
+        List<SourceConditionName> variants = new ArrayList<>();
+        for (int i = 0; i < name.values().size(); i++) {
+            Range range = name.values().get(i);
+            List<Range> ranges = new ArrayList<>();
+            others.apply(range.low()).forEach(low -> ranges.add(new Range(low, range.high())));
+            range.high().map(others).orElse(List.of())
+                    .forEach(high -> ranges.add(new Range(range.low(), Optional.of(high))));
+            for (Range other : ranges) {
+                variants.add(withValues(name, SimplerFormulas.with(name.values(), i, other), name.whenFalse()));
+            }
+        }
+        for (Term whenFalse : name.whenFalse().map(others).orElse(List.of())) {
+            variants.add(withValues(name, name.values(), Optional.of(whenFalse)));
+        }
+        return variants;
     }
 
     private static List<SourceProgram> smallerPictures(SourceProgram program) {
@@ -184,10 +279,16 @@ final class Simplifications {
         SourceProgram allRenamed = program;
         for (int i = 0; i < program.items().size(); i++) {
             allRenamed = renamed(allRenamed, i);
+            for (int j = 0; j < program.items().get(i).conditionNames().size(); j++) {
+                allRenamed = renamed(allRenamed, i, j);
+            }
         }
         candidates.add(allRenamed);
         for (int i = 0; i < program.items().size(); i++) {
             candidates.add(renamed(program, i));
+            for (int j = 0; j < program.items().get(i).conditionNames().size(); j++) {
+                candidates.add(renamed(program, i, j));
+            }
         }
         candidates.add(new SourceProgram(
                 "SMALL",
@@ -203,19 +304,48 @@ final class Simplifications {
     /** The program with a letter as the name of an item, or as it is if that name is taken. */
     private static SourceProgram renamed(SourceProgram program, int index) {
         String name = (char) ('A' + index % 26) + (index < 26 ? "" : String.valueOf(index / 26));
-        if (program.items().stream().anyMatch(item -> item.name().equals(name))) {
+        if (isTaken(program, name)) {
             return program;
         }
         SourceItem item = program.items().get(index);
-        List<SourceItem> items = new ArrayList<>(program.items());
-        items.set(index, new SourceItem(
-                item.level(), name, item.picture(), item.value(), item.wording(), item.looks()));
+        SourceItem shorter = new SourceItem(
+                item.level(),
+                name,
+                item.picture(),
+                item.value(),
+                item.conditionNames(),
+                item.wording(),
+                item.looks());
         UnaryOperator<String> rename = old -> old.equals(item.name()) ? name : old;
         UnaryOperator<Term> renameTerm =
                 term -> term instanceof Term.Item used ? new Term.Item(rename.apply(used.name())) : term;
         List<SourceStatement> statements = Statements.changed(program.statements(), statement ->
                 Optional.of(SimplerStatements.replaced(statement, renameTerm, rename)));
-        return with(program, items, statements);
+        return with(program, withItem(program, index, shorter).items(), statements);
+    }
+
+    private static boolean isTaken(SourceProgram program, String name) {
+        return program.items().stream().anyMatch(item -> namesOf(item).contains(name));
+    }
+
+    /** The program with a short name for a condition name, or as it is if that name is taken. */
+    private static SourceProgram renamed(SourceProgram program, int item, int index) {
+        int number = index;
+        for (SourceItem before : program.items().subList(0, item)) {
+            number += before.conditionNames().size();
+        }
+        String name = "N" + number;
+        if (isTaken(program, name)) {
+            return program;
+        }
+        SourceConditionName old = program.items().get(item).conditionNames().get(index);
+        SourceConditionName shorter =
+                new SourceConditionName(name, old.values(), old.whenFalse(), old.wording(), old.looks());
+        List<SourceStatement> statements = Statements.changed(program.statements(), statement ->
+                Optional.of(SimplerStatements.replaced(
+                        statement, term -> term, used -> used.equals(old.name()) ? name : used)));
+        SourceItem renamed = withConditionName(program.items().get(item), index, shorter);
+        return with(program, withItem(program, item, renamed).items(), statements);
     }
 
     private static List<SourceProgram> plainerWording(SourceProgram program) {
@@ -230,7 +360,15 @@ final class Simplifications {
                 item -> withWording(item, new Wording(
                         item.wording().order(), item.wording().picture(), "VALUE", item.wording().usage())),
                 item -> withWording(item, new Wording(
-                        item.wording().order(), item.wording().picture(), item.wording().value(), "")))));
+                        item.wording().order(), item.wording().picture(), item.wording().value(), "")),
+                item -> item.withConditionNames(item.conditionNames().stream()
+                        .map(name -> new SourceConditionName(
+                                name.name(),
+                                name.values(),
+                                name.whenFalse(),
+                                SourceConditionName.Wording.PLAIN,
+                                name.looks()))
+                        .toList()))));
         candidates.addAll(withOtherTerms(program, term ->
                 term instanceof Term.Text text ? List.of(new Term.Text(text.content(), '"')) : List.of()));
         candidates.add(with(program, program.items(), Statements.changed(
@@ -305,7 +443,10 @@ final class Simplifications {
     /** All looks of the program, in the order of the source. */
     private static List<Look> looks(SourceProgram program) {
         List<Look> looks = new ArrayList<>(program.openingLooks());
-        program.items().forEach(item -> looks.addAll(item.looks()));
+        for (SourceItem item : program.items()) {
+            looks.addAll(item.looks());
+            item.conditionNames().forEach(name -> looks.addAll(name.looks()));
+        }
         looks.addAll(program.procedureLooks());
         Statements.visit(program.statements(), statement -> looks.addAll(statement.looks()));
         return looks;
@@ -317,7 +458,12 @@ final class Simplifications {
         List<Look> opening = next(next, program.openingLooks().size());
         List<SourceItem> items = new ArrayList<>();
         for (SourceItem item : program.items()) {
-            items.add(item.withLooks(next(next, item.looks().size())));
+            SourceItem changed = item.withLooks(next(next, item.looks().size()));
+            List<SourceConditionName> names = new ArrayList<>();
+            for (SourceConditionName name : item.conditionNames()) {
+                names.add(name.withLooks(next(next, name.looks().size())));
+            }
+            items.add(changed.withConditionNames(names));
         }
         List<Look> procedure = next(next, program.procedureLooks().size());
         List<SourceStatement> statements = Statements.changed(program.statements(), statement ->
@@ -355,19 +501,23 @@ final class Simplifications {
     }
 
     private static SourceItem withLevel(SourceItem item, String level) {
-        return new SourceItem(level, item.name(), item.picture(), item.value(), item.wording(), item.looks());
+        return new SourceItem(level, item.name(), item.picture(), item.value(), item.conditionNames(), item.wording(),
+                item.looks());
     }
 
     private static SourceItem withValue(SourceItem item, Optional<Term> value) {
-        return new SourceItem(item.level(), item.name(), item.picture(), value, item.wording(), item.looks());
+        return new SourceItem(item.level(), item.name(), item.picture(), value, item.conditionNames(), item.wording(),
+                item.looks());
     }
 
     private static SourceItem withPicture(SourceItem item, Picture picture) {
-        return new SourceItem(item.level(), item.name(), picture, item.value(), item.wording(), item.looks());
+        return new SourceItem(item.level(), item.name(), picture, item.value(), item.conditionNames(), item.wording(),
+                item.looks());
     }
 
     private static SourceItem withWording(SourceItem item, Wording wording) {
-        return new SourceItem(item.level(), item.name(), item.picture(), item.value(), wording, item.looks());
+        return new SourceItem(item.level(), item.name(), item.picture(), item.value(), item.conditionNames(), wording,
+                item.looks());
     }
 
     /** With other items and statements. There has to be a statement, so without any it gets a STOP RUN. */

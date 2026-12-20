@@ -8,11 +8,18 @@ import java.util.Optional;
  *
  * @param level the level number as written
  * @param value a literal or figurative constant
+ * @param conditionNames the level 88 entries behind it
  * @param wording which of the optional words and orders the description uses
  * @param looks the layout of its tokens, in order. Tokens past the end of the list are plain
  */
 public record SourceItem(
-        String level, String name, Picture picture, Optional<Term> value, Wording wording, List<Look> looks) {
+        String level,
+        String name,
+        Picture picture,
+        Optional<Term> value,
+        List<SourceConditionName> conditionNames,
+        Wording wording,
+        List<Look> looks) {
 
     /**
      * @param order which of the six orders of PICTURE, VALUE and USAGE is used
@@ -25,10 +32,15 @@ public record SourceItem(
     }
 
     public SourceItem {
+        conditionNames = List.copyOf(conditionNames);
         looks = List.copyOf(looks);
     }
 
     public SourceItem withLooks(List<Look> looks) {
-        return new SourceItem(level, name, picture, value, wording, looks);
+        return new SourceItem(level, name, picture, value, conditionNames, wording, looks);
+    }
+
+    public SourceItem withConditionNames(List<SourceConditionName> conditionNames) {
+        return new SourceItem(level, name, picture, value, conditionNames, wording, looks);
     }
 }
