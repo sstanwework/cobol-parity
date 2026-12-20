@@ -142,7 +142,8 @@ private final class Targets(replaced: ProcedureReference => ProcedureReference):
     case p: Perform       => Perform(replaced(p.first), replaced(p.last), p.loop, p.line)
     case p: InlinePerform => InlinePerform(of(p.statements), p.loop, p.line)
     case c: Choice =>
-      Choice(c.branches.asScala.map(b => Branch(b.condition, of(b.statements))).asJava, of(c.otherwise), c.line)
+      val branches = c.branches.asScala.map(b => Branch(b.condition, of(b.statements), b.goesOn))
+      Choice(branches.asJava, of(c.otherwise), c.line)
     case u: Update  => Update(u.operator, u.operand, u.receivers, of(u.phrases), u.line)
     case c: Compute => Compute(c.expression, c.receivers, of(c.phrases), c.line)
     case d: DivideWithRemainder =>

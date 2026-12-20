@@ -7,16 +7,16 @@ private[frontend] final class Tokens(lexer: Lexer):
   private var current: Token = lexer.next()
   /** Tokens that have been read but not reached. */
   private val ahead = mutable.Queue[Token]()
-  private var consumedLine = current.line
+  private var consumed: Token = current
 
   /** The token being looked at. */
   def token: Token = current
 
   /** Line of the most recently consumed token. */
-  def previousLine: Int = consumedLine
+  def previousLine: Int = consumed.line
 
   def advance(): Unit =
-    consumedLine = current.line
+    consumed = current
     current = if ahead.isEmpty then lexer.next() else ahead.dequeue()
 
   /** The token `distance` after the current one. */
@@ -24,7 +24,12 @@ private[frontend] final class Tokens(lexer: Lexer):
     while ahead.size < distance do ahead += lexer.next()
     if distance == 0 then current else ahead(distance - 1)
 
-  def isWord(upper: String, distance: Int = 0): Boolean = peek(distance) match
+  def isWord(upper: String, distance: Int = 0): Boolean = is(peek(distance), upper)
+
+  /** Whether the most recently consumed token is this word. */
+  def previousIsWord(upper: String): Boolean = is(consumed, upper)
+
+  private def is(token: Token, upper: String): Boolean = token match
     case w: Token.Word => w.upper == upper
     case _             => false
 

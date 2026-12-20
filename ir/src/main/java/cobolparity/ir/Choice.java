@@ -3,7 +3,8 @@ package cobolparity.ir;
 import java.util.List;
 
 /**
- * {@code IF} or {@code EVALUATE}. Runs the statements of the first branch whose condition is true.
+ * {@code IF} or {@code EVALUATE}. Runs the statements of the first branch whose condition is true. After a branch that
+ * {@linkplain Branch#goesOn goes on}, it looks for another one among those behind it.
  *
  * @param branches in the order in which they are tried, at least one. An IF has one
  * @param otherwise the statements to run when no branch does: those of ELSE or WHEN OTHER, or none

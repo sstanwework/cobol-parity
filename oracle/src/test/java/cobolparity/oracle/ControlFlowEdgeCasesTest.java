@@ -76,6 +76,7 @@ class ControlFlowEdgeCasesTest {
                         new Group("AFTER", after()),
                         new Group("AFTER with three and four levels", deeperAfter()),
                         new Group("GO TO DEPENDING ON", depending()),
+                        new Group("the last statement of a WHEN", endsOfWhen()),
                         new Group("PERFORM in a range", performInRanges()),
                         new Group("GO TO in a range", goToInRanges()),
                         new Group("EXIT in loops", exits()),
@@ -334,6 +335,42 @@ class ControlFlowEdgeCasesTest {
                                 + "@G#.\nDISPLAY \"2\" NO ADVANCING GO TO E#.\n"
                                 + "@H#.\nDISPLAY \"3\" NO ADVANCING.\n@E#.\nCONTINUE.",
                         List.of(number.entry("A"))));
+            }
+        }
+        return checks;
+    }
+
+    /**
+     * Every kind of statement at the end of a WHEN, also inside of another one. Behind some of them the run stays in
+     * the EVALUATE.
+     */
+    private static List<Check> endsOfWhen() {
+        String jump = "GO TO Q# DEPENDING ON B#";
+        List<String> statements = List.of("EXIT", jump, "GO TO Q#", "EXIT PARAGRAPH", "EXIT SECTION", "CONTINUE",
+                "DISPLAY \"x\" NO ADVANCING", "MOVE 2 TO A#", "ADD 1 TO A#", "PERFORM Q#",
+                "IF A# = 1 EXIT END-IF", "IF A# = 2 CONTINUE ELSE " + jump + " END-IF",
+                "PERFORM EXIT END-PERFORM", "PERFORM 2 TIMES " + jump + " END-PERFORM",
+                "ADD 9 TO A# SIZE ERROR EXIT END-ADD", "ADD 9 TO A# SIZE ERROR " + jump + " END-ADD",
+                "EVALUATE A# WHEN 1 EXIT END-EVALUATE",
+                "EVALUATE A# WHEN 1 EXIT\nWHEN OTHER DISPLAY \"i\" NO ADVANCING END-EVALUATE",
+                "EVALUATE A# WHEN 1 " + jump + "\nWHEN OTHER DISPLAY \"i\" NO ADVANCING END-EVALUATE");
+        List<String> behind = List.of("", "EXIT", "CONTINUE", "EXIT CONTINUE", "DISPLAY \"y\" NO ADVANCING EXIT", jump);
+        String other = "WHEN OTHER DISPLAY \"o\" NO ADVANCING";
+        List<String> whens = List.of("", other, "WHEN 1 DISPLAY \"1\" NO ADVANCING",
+                "WHEN 1 DISPLAY \"1\" NO ADVANCING\n" + other, "WHEN 2 DISPLAY \"2\" NO ADVANCING\n" + other,
+                "WHEN 2 WHEN 1 DISPLAY \"3\" NO ADVANCING EXIT\nWHEN ANY DISPLAY \"4\" NO ADVANCING\n" + other);
+        List<Check> checks = new ArrayList<>();
+        for (String statement : statements) {
+            for (String next : behind) {
+                for (String when : whens) {
+                    for (int target = 0; target <= 1; target++) {
+                        checks.add(new Check(
+                                "EVALUATE A#\nWHEN 1\n" + statement + "\n" + next + "\n" + when + "\nEND-EVALUATE\n"
+                                        + "DISPLAY \"e\" NO ADVANCING GO TO E#.\n"
+                                        + "@Q#.\nDISPLAY \"q\" NO ADVANCING.\n@E#.\nCONTINUE.",
+                                List.of("01 A# PIC 9 VALUE 1", "01 B# PIC 9 VALUE " + target)));
+                    }
+                }
             }
         }
         return checks;

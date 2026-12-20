@@ -256,6 +256,22 @@ class ControlFlowTest {
     }
 
     @Test
+    void theNextBranchesAreTriedBehindOneThatGoesOn() throws IOException {
+        Statement choice = new Choice(
+                List.of(
+                        new Branch(equal("I", 1), List.of(show("1"), move(2, "I")), true),
+                        new Branch(equal("I", 2), List.of(show("2"))),
+                        new Branch(equal("I", 3), List.of(show("3")), true),
+                        new Branch(equal("I", 2), List.of(show("-")))),
+                List.of(show("other")),
+                LINE);
+        assertOutput("12.", List.of(move(1, "I"), choice, show(".")));
+        assertOutput("2.", List.of(move(2, "I"), choice, show(".")));
+        assertOutput("3other.", List.of(move(3, "I"), choice, show(".")));
+        assertOutput("other.", List.of(move(4, "I"), choice, show(".")));
+    }
+
+    @Test
     void exitParagraphGoesToItsEnd() throws IOException {
         Statement exit = when(equal("I", 0), exit(Exit.Part.PARAGRAPH));
         assertOutput("0b", List.of(show("0"), exit, show("x")), paragraph(exit, show("a")), paragraph(show("b")));

@@ -157,7 +157,9 @@ final class Steps {
         for (Branch branch : choice.branches()) {
             int test = leaveRoom();
             addAll(branch.statements());
-            ends.add(leaveRoom());
+            if (!branch.goesOn()) {
+                ends.add(leaveRoom());
+            }
             steps.set(test, new Step.Unless(branch.condition(), end()));
         }
         addAll(choice.otherwise());

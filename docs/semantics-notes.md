@@ -310,6 +310,11 @@ does not compile `A = N`, but compiles `A = (N)` and takes it for `N`.
 | `evaluate-reads-again` | Each `WHEN` reads the subjects again. This can be seen, because the lower end of a range stands in front of the subject, and the subject gets its sign repaired. | `evaluate-reads-again` | surprising |
 | `evaluate-nested` | A `WHEN` belongs to the last `EVALUATE` that can still have one. That ends with `END-EVALUATE` and with `WHEN OTHER`. An `IF` in a branch ends at the next `WHEN`. | `evaluate-nested` | |
 
+`cobc` writes a jump to the end of the `EVALUATE` behind the statements of a `WHEN`, but not if the last one is an
+`EXIT` alone or a `GO TO`. The first one does nothing, and a `GO TO ... DEPENDING ON` goes on if there is no paragraph
+with that number. In these two cases the next `WHEN` is tested although one has matched, and `WHEN OTHER` runs too
+(`evaluate-exit`, `evaluate-go-to-depending`). A `CONTINUE` behind them helps, and so does an `IF` around them.
+
 `cobc` compiles 31 nested `EVALUATE`s and 31 subjects, and no more.
 
 ### Conditions that are rejected
@@ -416,7 +421,7 @@ because an `ALTER` could give it a paragraph. The front end rejects it.
 
 | Id | Rule | Corpus program | Note |
 |----|------|----------------|------|
-| `exit` | `EXIT` alone does nothing. Other statements can stand in front of it and behind it. | `exit`, `exit-before-perform` | |
+| `exit` | `EXIT` alone does nothing. Other statements can stand in front of it and behind it. At the end of a `WHEN` it keeps the run in the `EVALUATE`. | `exit`, `exit-before-perform` | |
 | `exit-paragraph` | `EXIT PARAGRAPH` goes to the end of the paragraph. | `exit-paragraph`, `perform-exit-paragraph` | |
 | `exit-paragraph-in-front` | In front of the first paragraph of the program or of a section, it goes on with that one. | `exit-paragraph` | |
 | `exit-section` | `EXIT SECTION` goes to the end of the section. | `exit-section` | |

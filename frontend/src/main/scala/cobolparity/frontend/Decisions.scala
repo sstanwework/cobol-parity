@@ -1,7 +1,9 @@
 package cobolparity.frontend
 
 import cobolparity.frontend.Token.describe
-import cobolparity.ir.{AllOf, AnyOf, Branch, Choice, Condition, Constant, Not, RelationalOperator, Statement}
+import cobolparity.ir.{
+  AllOf, AnyOf, Branch, Choice, Condition, Constant, Continue, GoToDepending, Not, RelationalOperator, Statement,
+}
 
 import scala.collection.mutable.ArrayBuffer
 import scala.jdk.CollectionConverters.*
@@ -70,11 +72,22 @@ private[frontend] final class Decisions(
     var otherwise = Option.empty[List[Statement]]
     while isWord("WHEN") && otherwise.isEmpty do
       whens(subjects.toList, isFirst = branches.isEmpty) match
-        case Some(condition) => branches += Branch(condition, statements(Body.When).asJava)
-        case None            => otherwise = Some(statements(Body.WhenOther))
+        case Some(condition) =>
+          val body = statements(Body.When)
+          branches += Branch(condition, body.asJava, goesOn(body.last))
+        case None => otherwise = Some(statements(Body.WhenOther))
     if isWord("END-EVALUATE") then advance()
     evaluates -= 1
     Choice(branches.asJava, otherwise.getOrElse(Nil).asJava, line)
+
+  /**
+   * Whether the next WHEN is tested behind the one whose last statement has just been read. GnuCOBOL writes no jump to
+   * the end of the EVALUATE behind a GO TO or an EXIT, although these two do not always leave it.
+   */
+  private def goesOn(last: Statement): Boolean = last match
+    case _: GoToDepending => true
+    case _: Continue      => previousIsWord("EXIT")
+    case _                => false
 
   /** Moves past EVALUATE or ALSO and reads the subject behind it. */
   private def subject(): Subject = inFormula {

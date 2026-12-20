@@ -2,7 +2,7 @@ package cobolparity.frontend
 
 import cobolparity.frontend.Src.withData
 import cobolparity.ir.{Choice, Display, AlphanumericLiteral, Statement}
-import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.{assertEquals, assertFalse, assertTrue}
 import org.junit.jupiter.api.Test
 
 import scala.jdk.CollectionConverters.*
@@ -128,6 +128,21 @@ class EvaluateTest extends Checks:
       "EVALUATE A WHEN 1 IF B = 2 DISPLAY 'T'\nWHEN 3 DISPLAY 'U'." -> "[A = 1: [B = 2: T]; A = 3: U]",
       "IF B = 2 EVALUATE A WHEN 1 DISPLAY 'T'\nELSE DISPLAY 'F'." -> "[B = 2: [A = 1: T]; OTHER: F]",
     )
+
+  /** Only the last statement of a WHEN counts, and not what stands inside of it. */
+  @Test def whensBehindWhichTheNextOneIsTested(): Unit =
+    def goesOn(statement: String): Boolean =
+      val lines = s"$statement\nWHEN OTHER DISPLAY 'F'.\nP.".split('\n').toSeq
+      Frontend.compile(source(("EVALUATE A WHEN 1" +: lines)*)).statements.getFirst match
+        case c: Choice => c.branches.getFirst.goesOn
+        case other     => throw AssertionError(other)
+    val jump = "GO TO P DEPENDING ON A"
+    for last <- Seq("EXIT", "exit", "CONTINUE EXIT", "DISPLAY 'T' EXIT", jump, s"DISPLAY 'T' $jump", s"$jump EXIT") do
+      assertTrue(goesOn(last), last)
+    for last <- Seq("CONTINUE", "EXIT CONTINUE", "EXIT DISPLAY 'T'", s"$jump CONTINUE", "GO TO P", "EXIT PARAGRAPH",
+        "IF B = 1 EXIT END-IF", s"IF B = 1 $jump", "ADD 1 TO B SIZE ERROR EXIT", "PERFORM EXIT END-PERFORM",
+        "EVALUATE B WHEN 1 EXIT END-EVALUATE") do
+      assertFalse(goesOn(last), last)
 
   @Test def subjectsAndObjectsThatDoNotGoTogether(): Unit =
     assertNot("EVALUATE A WHEN TRUE DISPLAY 'T'.", "object TRUE for a value")
