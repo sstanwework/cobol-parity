@@ -46,8 +46,8 @@ private[frontend] final class Tokens(lexer: Lexer):
     val on = if isWord("ON", not) then 1 else 0
     if isWord("SIZE", not + on) && isWord("ERROR", not + on + 1) then not + on + 2 else 0
 
-  def isSymbol(char: Char): Boolean = current match
-    case s: Token.Symbol => s.char == char
+  def isSymbol(text: String, distance: Int = 0): Boolean = peek(distance) match
+    case s: Token.Symbol => s.text == text
     case _               => false
 
   /**

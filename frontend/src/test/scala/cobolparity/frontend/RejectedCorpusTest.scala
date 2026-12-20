@@ -60,6 +60,24 @@ class RejectedCorpusTest:
       UnsupportedFeature("calculation with item A of 20 or more digits, which can hold text", 13),
     "m3/rejected/unreadable-number-moved.cbl" ->
       UnsupportedFeature("calculation with item C of 20 or more digits, which can hold text", 14),
+    "m4/rejected/class-in-parentheses.cbl" -> UnsupportedFeature("class condition for an item in parentheses", 8),
+    "m4/rejected/class-of-literal.cbl" -> UnsupportedFeature("class condition for a literal", 8),
+    "m4/rejected/compare-all-literal.cbl" -> UnsupportedFeature("ALL literal in a condition", 8),
+    "m4/rejected/compare-constants.cbl" -> UnsupportedFeature("comparison of two literals", 8),
+    "m4/rejected/compare-expression-with-text.cbl" ->
+      UnsupportedFeature("alphanumeric item X compared with an expression", 9),
+    "m4/rejected/compare-function.cbl" -> UnsupportedFeature("FUNCTION in a condition", 8),
+    "m4/rejected/compare-high-value.cbl" ->
+      UnsupportedFeature("figurative constant HIGH-VALUES in a condition", 8),
+    "m4/rejected/compare-literals.cbl" -> UnsupportedFeature("comparison of two literals", 8),
+    "m4/rejected/compare-part-of-item.cbl" ->
+      UnsupportedFeature("parenthesis behind an operand (subscript or reference modification)", 8),
+    "m4/rejected/if-without-statements.cbl" ->
+      UnsupportedFeature("IF with ELSE where a statement is expected", 9),
+    "m4/rejected/next-sentence.cbl" -> UnsupportedFeature("NEXT SENTENCE", 9),
+    "m4/rejected/sign-of-literal.cbl" -> UnsupportedFeature("sign condition for a literal", 8),
+    "m4/rejected/unreadable-number-compared.cbl" ->
+      UnsupportedFeature("comparison with item A of 20 or more digits, which can hold text", 12),
   )
 
   @Test def everyRejectedProgramHasAnExpectation(): Unit =

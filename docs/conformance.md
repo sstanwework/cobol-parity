@@ -53,7 +53,9 @@ code must be byte-identical to GnuCOBOL's. Everything else is rejected at compil
 | `COMPUTE` with `+`, `-`, `*`, `/`, signs in front and parentheses, with or without spaces around them | Supported |
 | `ROUNDED`, for each receiver on its own. Behind a remainder it has no effect, as in GnuCOBOL | Supported |
 | `ON SIZE ERROR` and `NOT ON SIZE ERROR` with any supported statements inside, `END-ADD`, `END-SUBTRACT`, `END-MULTIPLY`, `END-DIVIDE`, `END-COMPUTE` | Supported |
-| `SIZE ERROR` phrases or parentheses nested more than 100 deep, which GnuCOBOL allows | Rejected |
+| `IF ... [THEN] ... [ELSE ...] [END-IF]` with any supported statements inside, and `CONTINUE` | Supported |
+| `NEXT SENTENCE`, and an `IF` without statements in front of `ELSE` | Rejected, although GnuCOBOL allows both |
+| `IF` and `SIZE ERROR` phrases nested more than 100 deep, counted together, where an `ELSE IF` is one more level; parentheses nested more than 100 deep. GnuCOBOL allows both | Rejected |
 | Expressions that need more than 31 intermediate results at once | Rejected, as GnuCOBOL does |
 | `ROUNDED MODE`, `CORRESPONDING`, exponentiation (`**`), functions | Rejected |
 | `EQUAL` in place of `=`, and a hyphen directly behind a name or number, as in `A- 1` | Rejected, although GnuCOBOL allows it |
@@ -66,6 +68,21 @@ code must be byte-identical to GnuCOBOL's. Everything else is rejected at compil
 | `DISPLAY ... UPON`, `ON EXCEPTION`, `END-DISPLAY`, screen clauses | Rejected |
 | `STOP RUN` with a return value, `STOP` with a literal | Rejected |
 | Every other statement | Rejected |
+
+## Conditions
+
+| Construct | Status |
+|-----------|--------|
+| Comparisons with `=`, `<`, `>`, `<=`, `>=` and `<>`, and with `EQUAL TO`, `GREATER THAN`, `LESS THAN`, `GREATER THAN OR EQUAL TO` and `LESS THAN OR EQUAL TO`. `IS`, `TO` and `THAN` can be left out, `NOT` can stand in front | Supported |
+| Comparing items and literals of either category, `SPACE` and `ZERO`, in every combination with at least one item | Supported |
+| Expressions as in `COMPUTE`, compared with a number | Supported |
+| `NUMERIC`, `ALPHABETIC`, `ALPHABETIC-LOWER` and `ALPHABETIC-UPPER`, with and without `NOT`, for an item | Supported |
+| `POSITIVE`, `NEGATIVE` and `ZERO`, with and without `NOT`, for an item or an expression | Supported |
+| Comparing two literals, also if `cobc` makes one literal of several; an expression compared with a text | Rejected, although GnuCOBOL allows it |
+| Class conditions for a literal, an expression or an item in parentheses; sign conditions for a literal | Rejected, although GnuCOBOL allows them |
+| `HIGH-VALUE`, `LOW-VALUE`, `QUOTE` and `ALL` literals; functions | Rejected |
+| Comparing the number in an item of 20 or more digits that can hold a byte GnuCOBOL cannot read there | Rejected |
+| Expressions that need more than 30 intermediate results on one side | Rejected, as GnuCOBOL does |
 
 ## Source text
 

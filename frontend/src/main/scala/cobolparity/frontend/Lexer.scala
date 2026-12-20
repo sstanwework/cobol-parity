@@ -38,8 +38,8 @@ private[frontend] final class Lexer(source: Array[Byte]):
   private var isAfterIs = false
 
   /**
-   * Whether operators, equals signs and parentheses are tokens, as they are in COMPUTE. A number can then stand
-   * directly beside them. Everywhere else they are rejected.
+   * Whether operators and parentheses are tokens, as they are in COMPUTE and in conditions. A literal can then
+   * stand directly beside them. Everywhere else they are rejected.
    */
   var readsFormula = false
 
@@ -111,7 +111,7 @@ private[frontend] final class Lexer(source: Array[Byte]):
           pos += 1
           closed = true
     // A comma or semicolon here is a separator; the next token names it.
-    if pos < text.length && !" .,;".contains(text.charAt(pos)) then
+    if !(if readsFormula then " .,;=<>)" else " .,;").contains(charAt(pos)) then
       unsupported("alphanumeric literal not followed by a space or period", lineIndex + 1)
     if value.length > MaxLiteralLength then
       unsupported(s"alphanumeric literal longer than $MaxLiteralLength characters", startLine)
@@ -149,7 +149,7 @@ private[frontend] final class Lexer(source: Array[Byte]):
     def numberFollows = digitAt(pos + 1) || (charAt(pos + 1) == '.' && digitAt(pos + 2))
     text.charAt(pos) match
       case '+' | '-' => (afterSpace || readsFormula) && numberFollows
-      case '.'       => (afterSpace || (readsFormula && "(*/=".contains(before))) && digitAt(pos + 1)
+      case '.'       => (afterSpace || (readsFormula && "(*/=<>".contains(before))) && digitAt(pos + 1)
       case _         => digitAt(pos) && !isWordPart(charAt(endOfDigits(pos)))
 
   private def number(line: Int): Token =
@@ -163,7 +163,7 @@ private[frontend] final class Lexer(source: Array[Byte]):
     // A point with no digit after it is the period that ends the sentence.
     val fraction = if charAt(pos) == '.' then text.substring(pos + 1, endOfDigits(pos + 1)) else ""
     if fraction.nonEmpty then pos += 1 + fraction.length
-    if !(if readsFormula then " .,;+*/)" else " .,;").contains(charAt(pos)) then
+    if !(if readsFormula then " .,;+*/=<>)" else " .,;").contains(charAt(pos)) then
       unsupported("numeric literal not followed by a space or period", line)
     val digits = integerPart + fraction
     if digits.length > MaxDigits then unsupported(s"numeric literal longer than $MaxDigits digits", line)
@@ -212,9 +212,10 @@ private[frontend] final class Lexer(source: Array[Byte]):
 
   private def symbol(c: Char, line: Int): Token =
     val following = charAt(pos + 1)
-    if readsFormula && "+-*/=()".contains(c) && !(c == '*' && "*>".contains(following)) then
-      pos += 1
-      return Token.Symbol(c, line)
+    val operator = OperatorPairs.find(text.startsWith(_, pos)).getOrElse(c.toString)
+    if readsFormula && Operators(operator) then
+      pos += operator.length
+      return Token.Symbol(operator, line)
     val construct = c match
       case '*' if following == '>'              => "inline comment (*>)"
       case '*' if following == '*'              => "exponentiation (**)"
@@ -241,6 +242,11 @@ private[frontend] object Lexer:
 
   /** The most digits GnuCOBOL gives a numeric item, and the limit its dialect file sets for a literal. */
   private val MaxDigits = 38
+
+  private val Operators = Set("+", "-", "*", "/", "=", "<", ">", "<=", ">=", "<>", "(", ")")
+
+  /** Two characters that count as one symbol, whether it is an operator or not. */
+  private val OperatorPairs = Seq("<=", ">=", "<>", "**", "*>", ">>")
 
   /** Number of columns in the program text, 8-72. */
   private val ProgramTextLength = 65

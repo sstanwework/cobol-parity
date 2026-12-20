@@ -217,6 +217,83 @@ Standard COBOL leaves all of these open. GnuCOBOL reads numbers in three ways.
 - **rejected** GnuCOBOL can hold 31 intermediate results at once. `A + (A + (A + ...` with more items than that
   does not compile. The front end counts in the same way. (`compute-nested` needs all 31.)
 
+## Conditions
+
+[ADR-0006](adr/0006-conditions.md) says how conditions are read and compared. The marks are the same as in the
+tables above. These rules have no ids yet, because the generator does not write conditions.
+
+### Comparing
+
+1. Two numbers are compared by their value, whatever their sizes and decimal places are. A negative zero equals zero.
+   (`compare-numbers`)
+2. Every operator has a spelling in words. `IS`, `TO` and `THAN` can be left out, and `NOT` in front of an operator
+   turns it around. `A > OR = B` compiles and `A > = B` does not. (`compare-operators`)
+3. Beside a text, a number is its digits: sign and decimal point do not count. So a `PIC 9(3)` that holds 5 equals
+   `"005"` and not `"5"`. (`compare-number-with-text`) (surprising)
+4. Two texts are compared character by character, by their codes. The shorter one counts as filled up with spaces.
+   (`compare-texts`)
+5. A numeric literal beside an alphanumeric item counts as a text: its digits without the decimal point, behind its
+   sign. If it has as many digits as the item has characters, the sign pushes the last digit out, so `"-12"` in a
+   `PIC X(3)` equals -125. An item of one character and -5 behind it are compared without the sign, and with -5 in
+   front only the sign is left. (`compare-text-with-number`) (surprising, open)
+6. `ZERO` is the number 0 beside a number, and a text of zeros in the length of the item beside an alphanumeric one.
+   `SPACE` is a text of spaces, also beside a number. (`compare-figurative`)
+7. `cobc` settles a comparison with a literal that has more digits in front of the decimal point than the item. It
+   does not look at the sign, so nothing is greater than -1000 for a `PIC S9(3)`. A text of digits counts as such a
+   literal too. A literal with more decimal places than the item is never equal to it. (`compare-literal-too-long`)
+   (surprising)
+8. If one side is an expression, both sides are calculated, and an item on the other side is read as in `COMPUTE`.
+   (`compare-expression`)
+9. A division by zero in a condition is no error. The result counts as larger than any number, or smaller if the
+   dividend is negative. It keeps the digits of the dividend, so `A / 0 = A / 0` is true, and so are `0 / 0 = 0` and
+   `1.5 / 0 = 15 / 0`. What is calculated from it has the digits of the left side. (`compare-division-by-zero`)
+   (surprising, open)
+10. A literal behind `+` or `-` in a condition gets decimal places, and keeps them for the rest of the run, as in
+    `COMPUTE`. (`compare-literal-places`) (surprising)
+
+### Comparing bytes that are not digits
+
+1. Two unsigned items with the same digits and decimal places are compared byte by byte. (`compare-equal-pictures`)
+   (open)
+2. Otherwise a byte counts as its distance from the character `0`. For a whole item of up to 18 digits this is so for
+   every byte, if a whole item of that size or a whole literal is on the other side. Everything else is read as in
+   arithmetic, where spaces in front do not count and a number below zero wraps around. So three spaces are less than
+   a `PIC 9` with 0 in it, and greater than a `PIC 9V9` with 0. (`compare-bad-bytes`) (surprising, open)
+3. Reading a signed item repairs a last byte that can be no digit. A whole item in front of another one, or of a whole
+   literal, keeps that byte, but the byte counts as 0 all the same. A space stays in any case. It counts as 0 on the
+   left and as -16 on the right, so `A = A` can be false. (`compare-bad-sign`) (surprising, open)
+
+### Class and sign conditions
+
+1. `NUMERIC` is true when every character is a digit. The last digit of a signed item can carry its sign. Spaces are
+   not numeric. (`class-numeric`)
+2. `ALPHABETIC` is true for letters and spaces, and can be asked of a numeric item too. `ALPHABETIC-LOWER` and
+   `ALPHABETIC-UPPER` take letters of one case, and spaces. (`class-alphabetic`)
+3. `POSITIVE`, `NEGATIVE` and `ZERO` compare with zero. An alphanumeric item is compared with a text of zeros, so
+   `"0"` in a `PIC X(3)` is negative. (`sign-condition`) (surprising)
+
+### IF
+
+1. `IF` runs the statements behind the condition when it is true, and those behind `ELSE` when it is not. `THEN`,
+   `ELSE` and `END-IF` can be left out. (`if-else`)
+2. `ELSE` belongs to the last `IF` that has none yet. (`if-nearest-else`)
+3. A period ends every `IF` that is still open. (`if-period`)
+4. A `SIZE ERROR` phrase in a branch ends at `ELSE` or `END-IF`. An `IF` in a phrase ends where the other phrase
+   starts. (`if-in-size-error`)
+5. `STOP RUN` in a branch ends the run. (`if-stop-run`)
+6. `CONTINUE` does nothing. It still counts as a statement: with `ON SIZE ERROR CONTINUE` a receiver keeps its bytes
+   when the result is too large. (`continue`)
+
+### Conditions that are rejected
+
+- **rejected** The number in an item of 20 or more digits cannot be compared if the item can hold a byte that GnuCOBOL
+  cannot read. `corpus/m4/rejected/unreadable-number-compared.cbl` has the same `IF` twice, and displays `NOT EQUAL`
+  and then `EQUAL`, because the number of an earlier calculation is compared. The item can be compared with a text or
+  with an item of the same unsigned picture, and tested for `NUMERIC`. (`compare-long-item`) (surprising)
+- **rejected** `IF (A) IS NUMERIC` compiles, and the program crashes when it gets there.
+- **rejected** Beside an expression, GnuCOBOL makes a number of a text: `A + 1 = X` is true for 187 and `"AB"`.
+- **rejected** GnuCOBOL can hold 30 intermediate results for each side of a comparison, one fewer than in `COMPUTE`.
+
 ## End of the run
 
 - **`end-stop-run`** `STOP RUN` ends the run with exit code 0.

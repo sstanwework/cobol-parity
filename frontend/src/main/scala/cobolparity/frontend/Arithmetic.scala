@@ -35,7 +35,7 @@ import scala.jdk.CollectionConverters.*
  *
  * @param statements reads the statements of a SIZE ERROR phrase
  */
-private[frontend] final class Arithmetic(tokens: Tokens, items: Items, statements: () => List[Statement]):
+private[frontend] final class Arithmetic(tokens: Tokens, items: Items, statements: Body => List[Statement]):
   import Arithmetic.*
   import tokens.*
 
@@ -85,7 +85,7 @@ private[frontend] final class Arithmetic(tokens: Tokens, items: Items, statement
     val (receivers, expression) = inFormula {
       advance()
       val receivers = receiverList("COMPUTE")
-      if !isSymbol('=') then unsupported(s"COMPUTE with ${describe(token)} where = is expected", token.line)
+      if !isSymbol("=") then unsupported(s"COMPUTE with ${describe(token)} where = is expected", token.line)
       advance()
       (receivers, Formula(tokens, operands).parse())
     }
@@ -169,7 +169,7 @@ private[frontend] final class Arithmetic(tokens: Tokens, items: Items, statement
     // GnuCOBOL takes each phrase once. A second one belongs to a statement further out.
     while startsSizeError && !phrases.contains(isWord("NOT")) do
       val negated = skipSizeError()
-      phrases(negated) = statements()
+      phrases(negated) = statements(Body.SizeError)
     if isWord(s"END-$verb") then advance()
     SizeErrorPhrases(phrases.getOrElse(false, Nil).asJava, phrases.getOrElse(true, Nil).asJava)
 

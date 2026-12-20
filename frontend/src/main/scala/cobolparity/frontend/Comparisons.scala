@@ -1,0 +1,135 @@
+package cobolparity.frontend
+
+import cobolparity.ir.*
+import cobolparity.ir.RelationalOperator.*
+
+/**
+ * Puts two sides of a comparison together.
+ *
+ * GnuCOBOL's compiler has looked at the sizes of both sides before the program runs. What it settles there, and
+ * what it turns a literal into, is worked out here in the same way.
+ */
+private[frontend] final class Comparisons(items: Items):
+  import Comparisons.*
+
+  def relation(left: Value, operator: RelationalOperator, right: Value): Condition =
+    if isLiteral(left) && isLiteral(right) then unsupported("comparison of two literals", right.line)
+    else if isCalculated(left) || isCalculated(right) then
+      Relation(calculable(left), operator, calculable(right))
+    else
+      (left.what, right.what) match
+        case (item: DataReference, other: DataReference) => Relation(item, operator, other)
+        case (item: DataReference, literal)              => withLiteral(item, operator, literal, behind = true)
+        case (literal, item: DataReference)              => withLiteral(item, operator, literal, behind = false)
+        case (a, b)                                      => throw IllegalStateException(s"no item in $a and $b")
+
+  /** A class condition. GnuCOBOL accepts some more, but the program it makes of them can crash. */
+  def classCondition(value: Value, characters: CharacterClass): Condition = value.what match
+    case item: DataReference if !value.inParentheses => ClassCondition(item, characters)
+    case _: DataReference => unsupported("class condition for an item in parentheses", value.line)
+    case _ if isCalculated(value) => unsupported("class condition for an expression", value.line)
+    case _                        => unsupported("class condition for a literal", value.line)
+
+  /** A sign condition, which is a comparison with zero. */
+  def signCondition(value: Value, operator: RelationalOperator): Condition =
+    if isLiteral(value) then unsupported("sign condition for a literal", value.line)
+    relation(value, operator, Value(FigurativeConstant.ZERO, value.line))
+
+  /** The number that a value stands for in an expression. `place` says where, in case it is none. */
+  def number(value: Value, place: String): Expression = value.what match
+    case item: DataReference =>
+      items(item).`type` match
+        case _: NumericType      => item
+        case _: AlphanumericType => unsupported(s"alphanumeric item ${item.name} $place", value.line)
+    case other: Expression      => other
+    case _: AlphanumericLiteral => unsupported(s"alphanumeric literal $place", value.line)
+    case c: FigurativeConstant  => unsupported(s"figurative constant $c $place", value.line)
+
+  /** One side when the other is an expression, or this one is. Then GnuCOBOL calculates both. */
+  private def calculable(side: Value): Expression =
+    val expression = side.what match
+      case FigurativeConstant.ZERO => Zero
+      case _                       => number(side, "compared with an expression")
+    if Formula.registers(expression) > MaxRegisters then
+      val construct = s"expression in a condition that needs more than $MaxRegisters intermediate results at once"
+      unsupported(construct, side.line)
+    expression
+
+  private def withLiteral(
+      item: DataReference,
+      operator: RelationalOperator,
+      literal: Comparand | FigurativeConstant,
+      behind: Boolean,
+  ): Condition =
+    def compared(literal: Comparand) =
+      if behind then Relation(item, operator, literal) else Relation(literal, operator, item)
+    (items(item).`type`, literal) match
+      case (t: NumericType, n: NumericLiteral) =>
+        settled(t, n, operator, behind).map(Constant(_)).getOrElse(compared(n))
+      case (t: NumericType, text: AlphanumericLiteral) if text.value.forall(c => c >= '0' && c <= '9') =>
+        // It is compared as text, but first its length counts as that of a number.
+        val number = NumericLiteral(NumericLiteral.Sign.NONE, text.value, 0)
+        settled(t, number, operator, behind).map(Constant(_)).getOrElse(compared(text))
+      case (_: NumericType, FigurativeConstant.ZERO) => compared(Zero)
+      case (t: AlphanumericType, n: NumericLiteral)  => compared(AlphanumericLiteral(asText(n, t.length, behind)))
+      case (t: AlphanumericType, FigurativeConstant.ZERO) => compared(AlphanumericLiteral("0" * t.length))
+      case (_, FigurativeConstant.SPACE)                  => compared(AlphanumericLiteral(" "))
+      case (_, other: Comparand)                          => compared(other)
+
+private[frontend] object Comparisons:
+  /**
+   * How many numbers GnuCOBOL can hold at the same time while it works out one side. That is one fewer than in
+   * COMPUTE.
+   */
+  private val MaxRegisters = 30
+
+  private val Zero = NumericLiteral(NumericLiteral.Sign.NONE, "0", 0)
+
+  private def isLiteral(value: Value): Boolean = value.what match
+    case _: (NumericLiteral | AlphanumericLiteral | FigurativeConstant) => true
+    case _                                                              => false
+
+  private def isCalculated(value: Value): Boolean = value.what match
+    case _: (Operation | Negation) => true
+    case _                         => false
+
+  /**
+   * The result of a comparison that GnuCOBOL's compiler does not leave to the program, because the literal has too
+   * many digits for the item. Digits in front of the decimal point decide every comparison, and the sign does not
+   * matter: -1000 counts as more than a PIC S9(3) can hold. Decimal places decide only whether the two are equal.
+   */
+  private def settled(
+      item: NumericType,
+      literal: NumericLiteral,
+      operator: RelationalOperator,
+      behind: Boolean,
+  ): Option[Boolean] =
+    // The result of an operation on two literals can have fewer digits than decimal places.
+    val digits = "0" * (literal.scale - literal.digits.length) + literal.digits
+    val (whole, fraction) = digits.splitAt(digits.length - literal.scale)
+    if whole.dropWhile(_ == '0').length > item.digits - item.scale then
+      operator match
+        case EQUAL                      => Some(false)
+        case NOT_EQUAL                  => Some(true)
+        case LESS | LESS_OR_EQUAL       => Some(behind)
+        case GREATER | GREATER_OR_EQUAL => Some(!behind)
+    else if fraction.reverse.dropWhile(_ == '0').length > item.scale then
+      operator match
+        case EQUAL     => Some(false)
+        case NOT_EQUAL => Some(true)
+        case _         => None
+    else None
+
+  /**
+   * The text that a numeric literal counts as beside an alphanumeric item: its digits without the decimal point,
+   * behind its sign if it has one. If it has as many digits as the item has characters, the sign pushes the last
+   * digit out. For a single digit behind the item the sign is dropped instead.
+   */
+  private def asText(literal: NumericLiteral, length: Int, behind: Boolean): String =
+    val sign = literal.sign match
+      case NumericLiteral.Sign.NONE  => ""
+      case NumericLiteral.Sign.PLUS  => "+"
+      case NumericLiteral.Sign.MINUS => "-"
+    if literal.digits.length != length then sign + literal.digits
+    else if length == 1 && behind then literal.digits
+    else (sign + literal.digits).take(length)

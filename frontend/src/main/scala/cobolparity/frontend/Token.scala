@@ -26,8 +26,8 @@ private[frontend] object Token:
   /** A separator period. */
   final case class Period(line: Int) extends Token
 
-  /** An operator, an equals sign or a parenthesis. There are none outside of COMPUTE. */
-  final case class Symbol(char: Char, line: Int) extends Token
+  /** An operator or a parenthesis. There are none outside of formulas and conditions. */
+  final case class Symbol(text: String, line: Int) extends Token
 
   /** End of source. */
   final case class End(line: Int) extends Token
@@ -39,5 +39,5 @@ private[frontend] object Token:
     case _: Number  => "numeric literal"
     case _: Picture => "picture string"
     case _: Period  => "period"
-    case s: Symbol  => if s.char == '(' || s.char == ')' then "parenthesis" else s"'${s.char}'"
+    case s: Symbol  => if s.text == "(" || s.text == ")" then "parenthesis" else s"'${s.text}'"
     case _: End     => "end of source"

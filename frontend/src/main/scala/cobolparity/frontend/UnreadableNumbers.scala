@@ -7,7 +7,7 @@ import scala.jdk.CollectionConverters.*
 import scala.jdk.OptionConverters.*
 
 /**
- * Finds calculations with a number that GnuCOBOL may be unable to read.
+ * Finds calculations and comparisons with a number that GnuCOBOL may be unable to read.
  *
  * Text can get into a numeric item. In an item of up to 19 digits every byte counts as something, whatever it
  * is. For a longer one GnuCOBOL calls a library that refuses some bytes, and then goes on with the number that
@@ -27,12 +27,38 @@ private[frontend] final class UnreadableNumbers(items: List[DataItem], statement
       case _              => None
   }.toMap
 
-  /** Rejects the first calculation that reads an item of 20 or more digits with such a byte in it. */
+  /** Rejects the first statement that reads the number in an item of 20 or more digits with such a byte in it. */
   def reject(): Unit =
     if numbers.values.exists(_.digits > MaxReadableDigits) then
       val suspects = itemsWithRefusedBytes().filter(numbers(_).digits > MaxReadableDigits)
-      for statement <- all; name <- calculatesWith(statement).find(suspects) do
-        unsupported(s"calculation with item $name of 20 or more digits, which can hold text", statement.line)
+      for statement <- all do
+        for name <- calculatesWith(statement).find(suspects) do
+          unsupported(s"calculation with item $name of 20 or more digits, which can hold text", statement.line)
+        for name <- comparesWith(statement).find(suspects) do
+          unsupported(s"comparison with item $name of 20 or more digits, which can hold text", statement.line)
+
+  /** The items whose number a statement reads for its conditions. */
+  private def comparesWith(statement: Statement): List[String] = statement match
+    case c: Choice => c.branches.asScala.toList.flatMap(branch => comparedIn(branch.condition))
+    case _         => Nil
+
+  private def comparedIn(condition: Condition): List[String] = condition match
+    case r: Relation                    => comparedIn(r.left, r.right)
+    case n: Not                         => comparedIn(n.condition)
+    case a: AllOf                       => a.conditions.asScala.toList.flatMap(comparedIn)
+    case a: AnyOf                       => a.conditions.asScala.toList.flatMap(comparedIn)
+    case _: (ClassCondition | Constant) => Nil
+
+  private def comparedIn(left: Comparand, right: Comparand): List[String] = (left, right) match
+    case (a: DataReference, b: DataReference) if comparesBytes(a, b) => Nil
+    case (a: Expression, b: Expression)                              => itemsIn(a) ++ itemsIn(b)
+    case _                                                           => Nil
+
+  /** Whether GnuCOBOL compares two items without reading a number: one is a text, or both look the same. */
+  private def comparesBytes(left: DataReference, right: DataReference): Boolean =
+    (numbers.get(left.name), numbers.get(right.name)) match
+      case (Some(a), Some(b)) => !a.signed && a == b
+      case _                  => true
 
   /** The numeric items that can get a byte GnuCOBOL refuses, from a literal or from each other. */
   private def itemsWithRefusedBytes(): mutable.Set[String] =

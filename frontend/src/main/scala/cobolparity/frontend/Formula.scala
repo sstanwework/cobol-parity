@@ -35,36 +35,36 @@ private[frontend] final class Formula(tokens: Tokens, operands: Operands):
   /** `depth` is the number of parentheses around the expression. */
   private def expression(depth: Int): Expression =
     var result = term(depth)
-    while isSymbol('+') || isSymbol('-') do
+    while isSymbol("+") || isSymbol("-") do
       val line = token.line
-      val operator = if isSymbol('+') then Operator.ADD else Operator.SUBTRACT
+      val operator = if isSymbol("+") then Operator.ADD else Operator.SUBTRACT
       advance()
       result = operation(operator, result, term(depth), line)
     result
 
   private def term(depth: Int): Expression =
     var result = factor(depth)
-    while isSymbol('*') || isSymbol('/') do
+    while isSymbol("*") || isSymbol("/") do
       val line = token.line
-      val operator = if isSymbol('*') then Operator.MULTIPLY else Operator.DIVIDE
+      val operator = if isSymbol("*") then Operator.MULTIPLY else Operator.DIVIDE
       advance()
       result = operation(operator, result, factor(depth), line)
     result
 
   private def factor(depth: Int): Expression =
-    if isSymbol('-') then
+    if isSymbol("-") then
       advance()
       Negation(primary(depth))
     else
-      if isSymbol('+') then advance()
+      if isSymbol("+") then advance()
       primary(depth)
 
   private def primary(depth: Int): Expression = token match
-    case s: Token.Symbol if s.char == '(' =>
+    case s: Token.Symbol if s.text == "(" =>
       if depth == MaxDepth then unsupported(s"parentheses nested more than $MaxDepth deep", s.line)
       advance()
       val inner = expression(depth + 1)
-      if !isSymbol(')') then unsupported(s"${describe(token)} where ) is expected", token.line)
+      if !isSymbol(")") then unsupported(s"${describe(token)} where ) is expected", token.line)
       advance()
       inner
     case _ => operands.operand("COMPUTE")
@@ -81,7 +81,7 @@ private[frontend] object Formula:
    * the right side into the ones after it, unless it is a literal. A minus sign starts with a zero. A long
    * expression is deep on its left side, so that side does not recurse.
    */
-  private def registers(expression: Expression): Int =
+  def registers(expression: Expression): Int =
     var most = 1
     var next = Option(expression)
     while next.nonEmpty do

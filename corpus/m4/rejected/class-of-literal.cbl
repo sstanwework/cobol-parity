@@ -1,0 +1,9 @@
+      * A class condition for a literal.
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. M4-CLASS-OF-LITERAL.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01  X PIC X(4) VALUE "ABCD".
+       PROCEDURE DIVISION.
+           IF "AB" IS ALPHABETIC DISPLAY "ALPHABETIC".
+           STOP RUN.

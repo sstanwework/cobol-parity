@@ -1,0 +1,149 @@
+package cobolparity.frontend
+
+import cobolparity.frontend.Token.describe
+import cobolparity.ir.{AlphanumericLiteral, CharacterClass, Condition, Operator, RelationalOperator}
+import cobolparity.ir.RelationalOperator.*
+
+/**
+ * Reads conditions:
+ *
+ * {{{
+ * condition = side relation side
+ *           | item [IS] [NOT] {NUMERIC | ALPHABETIC | ALPHABETIC-LOWER | ALPHABETIC-UPPER}
+ *           | side [IS] [NOT] {POSITIVE | NEGATIVE | ZERO}
+ *           | ( condition )
+ * relation  = [IS] [NOT] {= | < | > | <= | >= | <>}
+ *           | [IS] [NOT] {EQUAL | EQUALS} [TO]
+ *           | [IS] [NOT] {GREATER | LESS} [THAN] [OR {EQUAL | EQUALS | =} [TO]]
+ *           | [IS] {> | <} OR {EQUAL | EQUALS | =} [TO]
+ * side      = expression | item | literal | SPACE | SPACES | ZERO | ZEROS | ZEROES
+ * }}}
+ *
+ * [[ConditionStack]] puts the parts together.
+ */
+private[frontend] final class Conditions(tokens: Tokens, items: Items):
+  import Conditions.*
+  import tokens.*
+
+  private val comparisons = Comparisons(items)
+
+  /** Moves past the current word and reads the condition behind it. */
+  def condition(): Condition = part() match
+    case truth: Truth => truth.condition
+    case value: Value => unsupported(ConditionStack.NoCondition, value.line)
+
+  private def part(): Part = inFormula {
+    advance()
+    val stack = ConditionStack(comparisons)
+    while read(stack) do ()
+    stack.finish(token)
+  }
+
+  /** Reads the next token onto the stack, with those that belong to it. Returns whether it is part of a condition. */
+  private def read(stack: ConditionStack): Boolean = token match
+    case n: Token.Number =>
+      stack.operand(Value(n.value, n.line), n)
+      advance()
+      true
+    case l: Token.Literal =>
+      stack.operand(Value(AlphanumericLiteral(l.value), l.line), l)
+      advance()
+      true
+    case s: Token.Symbol =>
+      readSymbol(s, stack)
+      true
+    case w: Token.Word                                 => readWord(w, stack)
+    case _: (Token.Period | Token.Picture | Token.End) => false
+
+  private def readSymbol(symbol: Token.Symbol, stack: ConditionStack): Unit =
+    // What stands in a subscript does not have to be readable here, so this comes before the next token.
+    if symbol.text == "(" then stack.open(symbol.line)
+    advance()
+    symbol.text match
+      case "("  => ()
+      case ")"  => stack.close(symbol.line)
+      case "+"  => stack.calculate(Operator.ADD)
+      case "-"  => stack.calculate(Operator.SUBTRACT)
+      case "*"  => stack.calculate(Operator.MULTIPLY)
+      case "/"  => stack.calculate(Operator.DIVIDE)
+      case "="  => stack.compare(EQUAL)
+      case "<>" => stack.compare(NOT_EQUAL)
+      case "<=" => stack.compare(LESS_OR_EQUAL)
+      case ">=" => stack.compare(GREATER_OR_EQUAL)
+      case "<"  => stack.compare(if orEqual(symbol, stack) then LESS_OR_EQUAL else LESS)
+      case ">"  => stack.compare(if orEqual(symbol, stack) then GREATER_OR_EQUAL else GREATER)
+
+  private def readWord(word: Token.Word, stack: ConditionStack): Boolean =
+    word.upper match
+      case "IS" =>
+        advance()
+        val next = peek(if isWord("NOT") then 1 else 0)
+        if !followsIs(next) then unsupported(s"IS followed by ${describe(next)}", next.line)
+      case "NOT" =>
+        advance()
+        stack.not(word.line)
+      case "AND" | "OR" => unsupported(s"${word.upper} in a condition", word.line)
+      case "EQUAL" | "EQUALS" =>
+        advance()
+        if isWord("TO") then advance()
+        stack.compare(EQUAL)
+      case "GREATER" | "LESS" =>
+        advance()
+        if isWord("THAN") then advance()
+        val equal = isWord("OR") && skipOrEqual()
+        if word.upper == "GREATER" then stack.compare(if equal then GREATER_OR_EQUAL else GREATER)
+        else stack.compare(if equal then LESS_OR_EQUAL else LESS)
+      case upper if classes.contains(upper) =>
+        advance()
+        stack.classCondition(classes(upper), word.line)
+      case "POSITIVE" =>
+        advance()
+        stack.signCondition(GREATER, word.line)
+      case "NEGATIVE" =>
+        advance()
+        stack.signCondition(LESS, word.line)
+      case "ZERO" | "ZEROS" | "ZEROES" =>
+        advance()
+        stack.zero(word)
+      case upper if Vocabulary.supportedFigurative(upper).nonEmpty =>
+        stack.operand(Value(Vocabulary.supportedFigurative(upper).get, word.line), word)
+        advance()
+      case "ALL"      => unsupported("ALL literal in a condition", word.line)
+      case "FUNCTION" => unsupported("FUNCTION in a condition", word.line)
+      case upper if Vocabulary.figurativeConstants(upper) =>
+        unsupported(s"figurative constant $upper in a condition", word.line)
+      case upper if !DataNames.isReserved(upper) => stack.operand(Value(items.reference(word), word.line), word)
+      case _                                     => return false
+    true
+
+  /** Reads the rest of `> OR EQUAL`, if it is there. GnuCOBOL does not take it behind NOT. */
+  private def orEqual(symbol: Token.Symbol, stack: ConditionStack): Boolean =
+    if !isWord("OR") then false
+    else if stack.endsWithNot then unsupported(s"NOT ${symbol.text} OR", symbol.line)
+    else skipOrEqual()
+
+  /** Moves past OR EQUAL TO, or past OR =. Any other OR does not belong here. */
+  private def skipOrEqual(): Boolean =
+    advance()
+    if isSymbol("=") then advance()
+    else if isWord("EQUAL") || isWord("EQUALS") then
+      advance()
+      if isWord("TO") then advance()
+    else unsupported(s"OR followed by ${describe(token)} in a comparison", token.line)
+    true
+
+private[frontend] object Conditions:
+  private val classes: Map[String, CharacterClass] = Map(
+    "NUMERIC" -> CharacterClass.NUMERIC,
+    "ALPHABETIC" -> CharacterClass.ALPHABETIC,
+    "ALPHABETIC-LOWER" -> CharacterClass.ALPHABETIC_LOWER,
+    "ALPHABETIC-UPPER" -> CharacterClass.ALPHABETIC_UPPER,
+  )
+
+  /** Whether IS, or IS NOT, can stand in front of a token. */
+  private def followsIs(token: Token): Boolean = token match
+    case s: Token.Symbol => Set("=", "<", ">", "<=", ">=", "<>")(s.text)
+    case w: Token.Word =>
+      classes.contains(w.upper) ||
+      Set("EQUAL", "EQUALS", "GREATER", "LESS", "POSITIVE", "NEGATIVE", "ZERO", "ZEROS", "ZEROES")(w.upper)
+    case _ => false

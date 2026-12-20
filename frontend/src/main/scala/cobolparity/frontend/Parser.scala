@@ -21,12 +21,15 @@ import scala.jdk.CollectionConverters.*
  * statement = DISPLAY operand... [[WITH] NO ADVANCING]
  *           | MOVE sender TO data-name...
  *           | ADD ... | SUBTRACT ... | MULTIPLY ... | DIVIDE ... | COMPUTE ...
+ *           | IF ...
+ *           | CONTINUE
  *           | STOP RUN
  * operand   = literal | data-name
  * sender    = literal | data-name | SPACE | SPACES | ZERO | ZEROS | ZEROES
  * }}}
  *
- * [[DataDivision]] reads the DATA DIVISION, and [[Arithmetic]] the statements that calculate.
+ * [[DataDivision]] reads the DATA DIVISION, [[Arithmetic]] the statements that calculate, and [[Decisions]] those that
+ * have a condition.
  *
  * Anything else is rejected with an [[UnsupportedFeature]] that names the construct.
  */
@@ -35,8 +38,9 @@ private[frontend] final class Parser(lexer: Lexer):
   import tokens.*
 
   private var items = Items(tokens, Nil)
-  private var arithmetic = Arithmetic(tokens, items, () => phraseStatements())
-  /** How many SIZE ERROR phrases the current statement is in. */
+  private var arithmetic = Arithmetic(tokens, items, body)
+  private var decisions = Decisions(tokens, items, body)
+  /** How many statements and SIZE ERROR phrases the current statement is in. */
   private var depth = 0
 
   def parseProgram(): Program =
@@ -44,7 +48,8 @@ private[frontend] final class Parser(lexer: Lexer):
     val programId = programIdParagraph()
     val workingStorage = if isWord("DATA") then DataDivision(tokens).parse() else Nil
     items = Items(tokens, workingStorage)
-    arithmetic = Arithmetic(tokens, items, () => phraseStatements())
+    arithmetic = Arithmetic(tokens, items, body)
+    decisions = Decisions(tokens, items, body)
     procedureDivisionHeader()
     val statements = procedureBody()
     UnreadableNumbers(workingStorage, statements).reject()
@@ -117,7 +122,7 @@ private[frontend] final class Parser(lexer: Lexer):
           sentenceOpen = false
           advance()
         case w: Token.Word =>
-          statements += statement().getOrElse(unsupported(statementPosition(w, sentenceOpen), w.line))
+          statements ++= statement().getOrElse(unsupported(statementPosition(w, sentenceOpen), w.line))
           sentenceOpen = true
         case t: (Token.Literal | Token.Number | Token.Picture | Token.Symbol) =>
           unsupported(s"${describe(t)} where a statement is expected", t.line)
@@ -126,15 +131,17 @@ private[frontend] final class Parser(lexer: Lexer):
     statements.toList
 
   /** Reads the statement that starts here, or nothing if this is not the verb of a supported one. */
-  private def statement(): Option[Statement] = verb match
-    case "DISPLAY"  => Some(display())
-    case "MOVE"     => Some(move())
-    case "ADD"      => Some(arithmetic.add())
-    case "SUBTRACT" => Some(arithmetic.subtract())
-    case "MULTIPLY" => Some(arithmetic.multiply())
-    case "DIVIDE"   => Some(arithmetic.divide())
-    case "COMPUTE"  => Some(arithmetic.compute())
-    case "STOP"     => Some(stopRun())
+  private def statement(): Option[List[Statement]] = verb match
+    case "DISPLAY"  => Some(List(display()))
+    case "MOVE"     => Some(List(move()))
+    case "ADD"      => Some(List(arithmetic.add()))
+    case "SUBTRACT" => Some(List(arithmetic.subtract()))
+    case "MULTIPLY" => Some(List(arithmetic.multiply()))
+    case "DIVIDE"   => Some(List(arithmetic.divide()))
+    case "COMPUTE"  => Some(List(arithmetic.compute()))
+    case "IF"       => Some(List(decisions.ifStatement()))
+    case "CONTINUE" => Some(List(continueStatement()))
+    case "STOP"     => Some(List(stopRun()))
     case _          => None
 
   /** The current word in capitals, or nothing if the token is not a word. */
@@ -142,28 +149,32 @@ private[frontend] final class Parser(lexer: Lexer):
     case w: Token.Word => w.upper
     case _             => ""
 
-  /** Reads the statements of a SIZE ERROR phrase. They go on up to a word that starts no statement, or a period. */
-  private def phraseStatements(): List[Statement] =
-    if depth == MaxDepth then unsupported(s"SIZE ERROR phrases nested more than $MaxDepth deep", previousLine)
+  /** Reads statements inside of another one. They go on up to a word that starts no statement, or a period. */
+  private def body(kind: Body): List[Statement] =
+    if depth == MaxDepth then unsupported(s"${kind.owner} nested more than $MaxDepth deep", previousLine)
     depth += 1
     val statements = ArrayBuffer[Statement]()
     var next = statement()
     while next.nonEmpty do
-      statements ++= next
+      statements ++= next.get
       next = statement()
     if statements.isEmpty then
       token match
-        case w: Token.Word if !startsSizeError && !w.upper.startsWith("END") =>
-          unsupported(statementPosition(w, true), w.line)
-        case t => unsupported(s"SIZE ERROR phrase with ${describe(t)} where a statement is expected", t.line)
+        case w: Token.Word if !startsSizeError && !endsBody(w.upper) => unsupported(statementPosition(w, true), w.line)
+        case t => unsupported(s"${kind.name} with ${describe(t)} where a statement is expected", t.line)
     depth -= 1
     statements.toList
+
+  /** Whether a word ends the statements inside of another one, and is not a mistake there. */
+  private def endsBody(upper: String): Boolean = upper == "ELSE" || upper.startsWith("END")
 
   /** Names a word found where a statement should start. */
   private def statementPosition(w: Token.Word, sentenceOpen: Boolean): String =
     val u = w.upper
     if startsSizeError then "SIZE ERROR phrase without an arithmetic statement"
     else if u == "END" then "END PROGRAM"
+    else if u == "ELSE" then "ELSE without IF"
+    else if u == "NEXT" && isWord("SENTENCE", 1) then "NEXT SENTENCE"
     else if u.startsWith("END-") then u
     else if Vocabulary.verbs(u) then s"$u statement"
     else if Vocabulary.divisions(u) then s"$u DIVISION after PROCEDURE DIVISION"
@@ -219,7 +230,7 @@ private[frontend] final class Parser(lexer: Lexer):
     case w: Token.Word if w.upper == "ALL" => unsupported("ALL literal in DISPLAY", w.line)
     case w: Token.Word if Vocabulary.figurativeConstants(w.upper) =>
       unsupported(s"figurative constant ${w.upper} in DISPLAY", w.line)
-    case w: Token.Word if !Vocabulary.verbs(w.upper) && !w.upper.startsWith("END") =>
+    case w: Token.Word if !Vocabulary.verbs(w.upper) && !endsBody(w.upper) =>
       unsupported(s"${w.upper} in DISPLAY", w.line)
     case _ => ()
 
@@ -275,6 +286,11 @@ private[frontend] final class Parser(lexer: Lexer):
         unsupported(s"MOVE of a number with decimal places to alphanumeric item ${receiver.name}", line)
       case _ => ()
 
+  private def continueStatement(): Continue =
+    val line = token.line
+    advance()
+    Continue(line)
+
   private def stopRun(): StopRun =
     val line = token.line
     advance()
@@ -289,5 +305,5 @@ private[frontend] final class Parser(lexer: Lexer):
     StopRun(line)
 
 private[frontend] object Parser:
-  /** How deep SIZE ERROR phrases can be nested. GnuCOBOL goes further than that. */
+  /** How deep statements can be nested, in IF and in SIZE ERROR phrases together. GnuCOBOL goes further than that. */
   private val MaxDepth = 100

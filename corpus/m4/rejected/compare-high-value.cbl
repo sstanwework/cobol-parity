@@ -1,0 +1,9 @@
+      * Only SPACE and ZERO can be compared.
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. M4-COMPARE-HIGH-VALUE.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01  X PIC X(2) VALUE "AB".
+       PROCEDURE DIVISION.
+           IF X < HIGH-VALUES DISPLAY "LESS".
+           STOP RUN.

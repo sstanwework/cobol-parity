@@ -1,0 +1,9 @@
+      * The result of a function.
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. M4-COMPARE-FUNCTION.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01  X PIC X(4) VALUE "ABCD".
+       PROCEDURE DIVISION.
+           IF FUNCTION LENGTH(X) = 4 DISPLAY "FOUR".
+           STOP RUN.

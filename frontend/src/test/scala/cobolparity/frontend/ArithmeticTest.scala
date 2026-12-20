@@ -305,8 +305,14 @@ class ArithmeticTest extends Checks:
     assertNot("ADD A TO B ON SIZE ERROR NOT ON SIZE ERROR STOP RUN.", s"SIZE ERROR phrase with NOT $nothing")
 
   @Test def statementsInAPhraseOutsideTheSubset(): Unit =
-    assertNot("ADD A TO B ON SIZE ERROR CONTINUE.", "CONTINUE statement")
-    assertNot("ADD A TO B ON SIZE ERROR DISPLAY 'E' IF A = B STOP RUN.", "IF statement")
+    // Accepted since M4: corpus/m4/accepted/continue.cbl and corpus/m4/accepted/if-in-size-error.cbl.
+    assertReads("ADD A TO B ON SIZE ERROR CONTINUE.", add("B", phrases(Continue(11))()))
+    val same = Choice(
+      Seq(Branch(Relation(a, RelationalOperator.EQUAL, b), Seq[Statement](StopRun(11)).asJava)).asJava,
+      java.util.List.of(),
+      11,
+    )
+    assertReads("ADD A TO B ON SIZE ERROR DISPLAY 'E' IF A = B STOP RUN.", add("B", phrases(show("E"), same)()))
     assertNot("ADD A TO B ON SIZE ERROR PERFORM P END-ADD.", "PERFORM statement")
     assertNot("ADD A TO B ON SIZE ERROR ANYTHING.", "unknown word ANYTHING")
 
