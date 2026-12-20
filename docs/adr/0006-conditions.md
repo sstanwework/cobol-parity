@@ -65,7 +65,7 @@ the difference, and there are four ways to read them:
 |------------|---------------------|
 | Two unsigned items with the same digits and decimal places | As they are, byte by byte |
 | The right side, when it is a whole item of up to 18 digits | Every byte counts as its distance from `0`, in 64 bits. The sign is repaired in storage |
-| The left side, when it is such an item too, or such an item beside a whole literal | In the same way, but a last byte that can be no digit counts as 0 and stays in storage |
+| The left side, when it is such an item too, or such an item beside a whole literal of up to 64 bits | In the same way, but a last byte that can be no digit counts as 0 and stays in storage |
 | Everything else | As in arithmetic ([ADR-0005](0005-exact-decimal-arithmetic.md)) |
 
 `runtime` has these in one class, and the engine does not know about them.

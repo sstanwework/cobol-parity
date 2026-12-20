@@ -5,7 +5,6 @@ import static cobolparity.runtime.Fields.literal;
 import static cobolparity.runtime.Fields.number;
 import static cobolparity.runtime.Fields.stored;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import cobolparity.ir.NumericLiteral;
 import org.junit.jupiter.api.Test;
@@ -199,11 +198,12 @@ class ComparisonTest {
         checkLiteralInFront(number("10"), holding("S99", "1A"), "=", "10");
     }
 
-    /** The front end has settled a comparison with a longer literal, so the runtime never sees one. */
+    /** Parentheses around the item leave such a comparison to the program. */
     @Test
-    void aLiteralThatIsTooLongForAnIntegerIsRefused() {
-        assertThrows(
-                ArithmeticException.class,
-                () -> Comparison.compare(holding("99", "99"), number("99999999999999999999")));
+    void aLiteralOfMoreThan64BitsRepairsABadSign() {
+        checkLiteralBehind(holding("S99", "1A"), number("9223372036854775807"), "<", "1A");
+        checkLiteralBehind(holding("S99", "1A"), number("9223372036854775808"), "<", "10");
+        checkLiteralBehind(holding("S99", "1A"), number("-9223372036854775807"), ">", "1A");
+        checkLiteralBehind(holding("S99", "1A"), number("-9223372036854775809"), ">", "10");
     }
 }

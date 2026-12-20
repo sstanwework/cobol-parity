@@ -70,6 +70,19 @@ class ConditionEdgeCasesTest {
             List.of("9(20)", "5", "99999999999999999999"),
             List.of("S9(30)V9(8)", "-5", "999999999999999999999999999999.99999999"));
 
+    /** Behind an item, this number is not in the subset. */
+    private static final String SMALLEST_LONG = "-9223372036854775808";
+
+    /** Around the largest numbers of 32 and 64 bits. GnuCOBOL compares some of them in one way and some in another. */
+    private static final List<List<String>> LONG_NUMBERS = List.of(
+            List.of("9(10)", "2147483647", "2147483648", "4294967295", "4294967296"),
+            List.of("S9(10)", "-2147483648", "-2147483649"),
+            List.of("S9(18)", "999999999999999999", "-999999999999999999"),
+            List.of("9(19)", "1000000000000000000", "9223372036854775807", "9223372036854775808"),
+            List.of("S9(19)", "-9223372036854775807", SMALLEST_LONG, "-9223372036854775809"),
+            List.of("9(20)", "18446744073709551615", "18446744073709551616"),
+            List.of("S9(19)V9", "-9223372036854775807.9", "-9223372036854775808.1"));
+
     private static final List<String> NUMERIC_LITERALS = List.of(
             "0", "-0", "0.0", "5", "+5", "005", "5.00", "999", "1000", "-999", "-1000", "0999", "9.9", "999.9", ".05",
             "-.009", "99999999999999999999");
@@ -90,6 +103,7 @@ class ConditionEdgeCasesTest {
                         group("numbers with texts", bothWays(numbers("A"), texts("X"))),
                         group("texts with texts", pairs(texts("X"), texts("Y"))),
                         group("items with numeric literals", bothWays(items(), literals(NUMERIC_LITERALS))),
+                        group("numbers of 32 and 64 bits", longNumbers()),
                         group("items with texts as literals", bothWays(items(), literals(quoted(TEXTS)))),
                         group("items with SPACE and ZERO", bothWays(items(), literals(List.of("SPACE", "ZERO")))),
                         group("parentheses around one side or both", parentheses()),
@@ -120,8 +134,12 @@ class ConditionEdgeCasesTest {
     // The operands
 
     private static List<Side> numbers(String name) {
+        return numbers(name, NUMBERS);
+    }
+
+    private static List<Side> numbers(String name, List<List<String>> numbers) {
         List<Side> sides = new ArrayList<>();
-        for (List<String> number : NUMBERS) {
+        for (List<String> number : numbers) {
             for (String value : number.subList(1, number.size())) {
                 sides.add(Side.item(name, number.getFirst(), value));
             }
@@ -212,7 +230,8 @@ class ConditionEdgeCasesTest {
         List<Side> items = new ArrayList<>(numbers("A"));
         items.addAll(badDigits("A"));
         List<Check> checks = new ArrayList<>();
-        for (String literal : List.of("5", "-1000", "1000", "5.55", "\"005\"", "\"1000\"", "\"5.5\"")) {
+        for (String literal : List.of("5", "-1000", "1000", "5.55", "9223372036854775807",
+                "9223372036854775808", "-18446744073709551616", "\"005\"", "\"1000\"", "\"5.5\"")) {
             for (Side item : items) {
                 for (String operator : OPERATORS) {
                     for (String form : List.of("(A#) ? L", "A# ? (L)", "(A#) ? (L)", "L ? (A#)", "(L) ? A#")) {
@@ -224,6 +243,30 @@ class ConditionEdgeCasesTest {
                     checks.add(new Check("EVALUATE " + form.replace("L", literal).replace(" WHEN", "\n    WHEN")
                             + "\n    DISPLAY \"1\" NO ADVANCING\n    WHEN OTHER DISPLAY \"0\" NO ADVANCING\n"
                             + "END-EVALUATE.", item.entries()));
+                }
+            }
+        }
+        return checks;
+    }
+
+    private static List<Check> longNumbers() {
+        List<Side> items = numbers("A", LONG_NUMBERS);
+        List<Check> checks = pairs(items, numbers("B", LONG_NUMBERS));
+        for (List<String> literals : LONG_NUMBERS) {
+            for (String literal : literals.subList(1, literals.size())) {
+                List<String> forms = new ArrayList<>(List.of("L ? A#", "A# * 1 ? L", "L ? A# + 0"));
+                if (!literal.equals(SMALLEST_LONG)) {
+                    forms.addAll(List.of("A# ? L", "(A#) ? L"));
+                }
+                for (Side item : items) {
+                    for (String operator : OPERATORS) {
+                        for (String form : forms) {
+                            checks.add(condition(
+                                    form.replace("?", operator).replace("L", literal), item.entries()));
+                        }
+                    }
+                    checks.add(new Check("EVALUATE A#\n    WHEN " + literal + " THRU 5\n    DISPLAY \"1\" NO ADVANCING"
+                            + "\n    WHEN OTHER DISPLAY \"0\" NO ADVANCING\nEND-EVALUATE.", item.entries()));
                 }
             }
         }
@@ -500,6 +543,7 @@ class ConditionEdgeCasesTest {
         for (int i = 0; i < programs.size(); i++) {
             BatchResult reference = references.get(i);
             ProgramResult expected = reference.run().orElseGet(() -> fail(reference.compilerMessages()));
+            assertEquals(List.of(), reference.cCompilerWarnings());
             assertEquals(0, expected.exitCode());
             differences.addAll(differences(programs.get(i), expected.stdout(), ours(programs.get(i))));
         }

@@ -30,20 +30,17 @@ public final class Comparison {
         return texts(text(left), text(right));
     }
 
-    /**
-     * Compares a numeric field with a literal behind it. The literal has no more digits in front of the decimal point
-     * than the field: the front end settles all other comparisons, as GnuCOBOL's compiler does.
-     */
+    /** Compares a numeric field with a literal behind it. */
     public static int compare(Field left, NumericLiteral right) {
         NumericType type = Numbers.numeric(left);
         BigDecimal literal = value(right);
-        if (isInteger(type) && right.scale() == 0) {
+        if (isInteger(type) && isInteger(literal)) {
             return integers(left, type, literal.longValueExact());
         }
         return Numbers.read(left).compareTo(literal);
     }
 
-    /** Compares a numeric field with a literal in front of it, under the same condition. */
+    /** Compares a numeric field with a literal in front of it. */
     public static int compare(NumericLiteral left, Field right) {
         NumericType type = Numbers.numeric(right);
         BigDecimal number = isInteger(type) ? BigDecimal.valueOf(integer(right, type)) : Numbers.read(right);
@@ -66,6 +63,11 @@ public final class Comparison {
 
     private static boolean isInteger(NumericType type) {
         return type.scale() == 0 && type.digits() <= MAX_INTEGER_DIGITS;
+    }
+
+    /** Whether a literal is an integer of 64 bits. */
+    private static boolean isInteger(BigDecimal literal) {
+        return literal.scale() == 0 && literal.unscaledValue().bitLength() < Long.SIZE;
     }
 
     /** The number in a whole field. Each byte counts as its distance from the character {@code 0}. */
