@@ -25,7 +25,7 @@ final class DecisionRules extends RuleFinder {
     @Override
     void next(Statement statement, boolean isLookedAt) {
         lastIsDone(Optional.of(statement));
-        if (statement instanceof StopRun && whatIf.isInBranch(statement)) {
+        if (statement instanceof StopRun && whatIf.surroundings().isInBranch(statement)) {
             findings.addIf(
                     Rule.IF_STOP_RUN,
                     () -> whatIf.matters(now(), whatIf.atTheEnd(), now(), whatIf.behind(statement)));

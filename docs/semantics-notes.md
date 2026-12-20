@@ -330,20 +330,19 @@ does not compile `A = N`, but compiles `A = (N)` and takes it for `N`.
 
 ## Paragraphs, sections and jumps
 
-[ADR-0007](adr/0007-control-flow.md) says how a program runs. The marks are the same as in the tables above. These
-rules have no ids yet, because the generator does not write paragraphs.
+[ADR-0007](adr/0007-control-flow.md) says how a program runs. The marks are the same as in the tables above.
 
 ### Headers and names
 
-1. A run goes on from the end of a paragraph or section with whatever comes next, and ends behind the last one. Empty
-   paragraphs and sections, and a program that consists of them, are fine. (`fall-through`)
-2. A name can have 63 characters, start with a digit, or have no letter at all. Then `7` and `07` are not the same.
-   Case does not matter. (`procedure-names`)
-3. A name means the paragraph of the own section, if there is one. The paragraphs in front of the first section count
-   as a section without a name. Otherwise the name must be there once in the whole program. `OF` and `IN` do the same.
-   A name that is there twice is an error only when a statement uses it and can mean both.
-   (`procedure-names-in-sections`)
-4. Headers can start in area B, and statements in area A. (`procedure-areas`)
+| Id | Rule | Corpus program | Note |
+|----|------|----------------|------|
+| `procedure-fall-through` | A run goes on from the end of a paragraph or section with whatever comes next, and ends behind the last one. Empty paragraphs and sections, and a program that consists of them, are fine. | `fall-through` | |
+| `procedure-name-longest` | A name can have 63 characters. | `procedure-names` | |
+| `procedure-name-digits` | A name can start with a digit, and does not need a letter. Then `7` and `07` are not the same. | `procedure-names`, `procedure-names-of-digits` | |
+| `procedure-name-case` | Case does not matter. | `procedure-names` | |
+| `procedure-name-in-section` | A name means the paragraph of the own section, if there is one. The paragraphs in front of the first section count as a section without a name. Otherwise the name must be there once in the whole program. | `procedure-names-in-sections` | |
+| `procedure-name-qualified` | `OF` and `IN` name the section. A name that is there twice is an error only when a statement uses it and can mean both. | `procedure-names-in-sections`, `procedure-names-of-digits` | |
+| `procedure-areas` | Headers can start in area B, and statements in area A. | `procedure-areas` | |
 
 `cobc` refuses the name of a section for anything else, and also the name of a data item or condition for a paragraph.
 A header must start a sentence. Nothing but a section can qualify a name: `P OF P` and `S OF S` are not defined. A name
@@ -355,74 +354,73 @@ of digits only can be qualified by a section with such a name and by no other, s
 
 ### PERFORM of a range
 
-1. `PERFORM` goes back when the run gets to the end of the last paragraph of its range. Without a `PERFORM` the run
-   goes on from there. (`perform`)
-2. A range can be a section, or everything from one paragraph or section to the end of another one.
-   (`perform-section`, `perform-thru`)
-3. The end of the range can stand in front of its start. The run then goes on until it gets there, or ends with the
-   program. (`perform-thru-backwards`, `perform-open-at-end`)
-4. Only the `PERFORM` that started last can end. The end of a range that belongs to an earlier one is passed.
-   (`perform-inside-perform`, `perform-overlapping`)
-5. A `GO TO` out of a range leaves the `PERFORM` open. If the run gets to the end of the range later, even as the
-   ordinary next paragraph, it goes back. (`perform-go-to-out`, `perform-jumps-out-of-loop`) (surprising)
-6. A paragraph can perform itself. (`perform-recursive`)
-7. There is no check for more than 254 open `PERFORM`s. The next one writes past the end of a table, so what happens
-   then depends on memory. The engine stops such a run. (surprising)
-8. `EXIT SECTION` jumps past the end of the last paragraph in the section. A `PERFORM` that ends with this paragraph
-   therefore does not go back, and the next section runs. `PERFORM` of the section does. (`perform-exit-section`)
-   (surprising)
+| Id | Rule | Corpus program | Note |
+|----|------|----------------|------|
+| `perform` | `PERFORM` goes back when the run gets to the end of the last paragraph of its range. Without a `PERFORM` the run goes on from there. | `perform` | |
+| `perform-section` | A range can be a section with all its paragraphs. | `perform-section` | |
+| `perform-thru` | A range can be everything from one paragraph or section to the end of another one. | `perform-thru`, `perform-inside-perform` | |
+| `perform-thru-backwards` | The end of the range can stand in front of its start. The run then goes on until it gets there, or ends with the program. | `perform-thru-backwards` | |
+| `perform-newest-only` | Only the `PERFORM` that started last can end. The end of a range that belongs to an earlier one is passed. | `perform-overlapping` | |
+| `perform-left-open` | A `GO TO` out of a range leaves the `PERFORM` open. If the run gets to the end of the range later, even as the ordinary next paragraph, it goes back. | `perform-go-to-out`, `perform-jumps-out-of-loop` | surprising |
+| `perform-recursive` | A paragraph can perform itself, or one that is being performed. Each `PERFORM` has its own way back. | `perform-recursive` | |
+| `perform-exit-section` | `EXIT SECTION` jumps past the end of the last paragraph in the section. A `PERFORM` that ends with this paragraph therefore does not go back, and the next section runs. `PERFORM` of the section does. | `perform-exit-section` | surprising |
+| `perform-open-at-end` | A program can end while a `PERFORM` is open. | `perform-open-at-end` | |
+
+- **background** There is no check for more than 254 open `PERFORM`s. The next one writes past the end of a table, so
+  what happens then depends on memory. The engine stops such a run.
 
 ### Loops
 
-1. The count of `TIMES` is read once. Zero and negative ones run nothing. (`perform-times`)
-2. Each byte of the count is read as its distance from the character `0`, so `B` is 18 and `!` is -15. The last byte of
-   a signed item becomes zero if it is neither a digit, a digit with a sign, nor a space.
-   (`perform-times-bad-bytes`) (surprising)
-3. The count is kept in 64 bits. An item with 20 digits can hold a larger one, and then the number wraps around:
-   18446744073709551618 is 2. (`perform-times-long`) (surprising)
-4. The passes that are left belong to the statement, not to one run of it. If the statement runs again before its loop
-   is done, both use the same counter. (`perform-times-recursive`) (surprising)
-5. `UNTIL` tests before each pass, and with `TEST AFTER` behind each one. Its condition ends in front of a
-   `NOT SIZE ERROR` phrase. (`perform-until`, `perform-until-test-after`, `perform-until-size-error`)
-6. `VARYING` starts with a `MOVE` and steps with an `ADD` that has no `SIZE ERROR` phrase. So everything that the tables
-   above say about `MOVE` and `ADD` holds for a start, a step and bad bytes as well. `cobc` generates the same C code
-   for them. (`perform-varying`, `perform-varying-from`, `perform-varying-overflow`, `perform-varying-decimals`)
-7. The start is read once, and the step again at each `ADD`. (`perform-varying-changed`)
-8. With `TEST AFTER`, the item does not step behind the last pass. (`perform-varying-test-after`)
-9. The item of the last `AFTER` moves fastest. When an inner loop is done, the item around it steps, then the inner
-   item starts again, and only then the outer condition is tested. So at the end the inner items have their first
-   values. With `TEST AFTER` they keep their last ones. (`perform-varying-after`, `perform-varying-after-three`,
-   `perform-after-test-after`, `perform-after-same-item`) (surprising)
-10. An inline `PERFORM` runs its own statements, and without a loop it runs them once. (`perform-inline`,
-    `perform-inline-nested`)
-11. `EXIT PERFORM` leaves the innermost inline `PERFORM`, with all its `AFTER`. With `CYCLE` it goes to the end of this
-    pass. (`exit-perform`, `exit-perform-cycle`)
-12. `EXIT` directly in front of a `PERFORM` statement is read as `EXIT PERFORM`. (`exit-before-perform`) (surprising)
+| Id | Rule | Corpus program | Note |
+|----|------|----------------|------|
+| `times-once` | The count of `TIMES` is read once. | `perform-times` | |
+| `times-none` | A count of zero or less runs nothing. | `perform-times` | |
+| `times-bad-bytes` | Each byte of the count is read as its distance from the character `0`, so `B` is 18 and `!` is -15. The last byte of a signed item becomes zero if it is neither a digit, a digit with a sign, nor a space. | `perform-times-bad-bytes` | surprising |
+| `times-64-bits` | The count is kept in 64 bits. An item with 20 digits can hold a larger one, and then the number wraps around: 18446744073709551618 is 2. | `perform-times-long` | surprising |
+| `times-shared` | The passes that are left belong to the statement, not to one run of it. If the statement runs again before its loop is done, both use the same counter. | `perform-times-recursive` | surprising |
+| `loop-test-before` | `UNTIL` tests before each pass. So there may be none. | `perform-until`, `perform-varying` | |
+| `loop-test-after` | With `TEST AFTER`, `UNTIL` tests behind each pass. | `perform-until-test-after` | |
+| `varying-step` | `VARYING` starts with a `MOVE` and steps with an `ADD` that has no `SIZE ERROR` phrase. So a step drops digits that do not fit, and everything else that the tables above say about `MOVE` and `ADD` holds as well, also for bad bytes. `cobc` generates the same C code for them. | `perform-varying-overflow`, `perform-varying-from` | |
+| `varying-step-again` | The start is read once, and the step again at each `ADD`. | `perform-varying-changed` | |
+| `varying-test-after` | With `TEST AFTER`, the item does not step behind the last pass. | `perform-varying-test-after`, `perform-after-test-after` | |
+| `after-order` | The item of the last `AFTER` moves fastest. | `perform-varying-after`, `perform-varying-after-three`, `perform-after-same-item` | |
+| `after-restart` | When an inner loop is done, the item around it steps, then the inner item starts again, and only then the outer condition is tested. So at the end the inner items have their first values. With `TEST AFTER` they keep their last ones. | `perform-varying-after`, `perform-varying-after-three` | surprising |
+| `perform-inline` | An inline `PERFORM` runs its own statements, and without a loop it runs them once. | `perform-inline`, `perform-inline-nested` | |
+| `exit-perform` | `EXIT PERFORM` leaves an inline `PERFORM`. | `exit-perform` | |
+| `exit-perform-after` | It leaves all levels of `AFTER` at once. | `exit-perform` | |
+| `exit-perform-innermost` | It leaves only the innermost inline `PERFORM`. | `exit-perform` | |
+| `exit-perform-cycle` | `EXIT PERFORM CYCLE` goes to the end of the pass, and the loop goes on. | `exit-perform-cycle` | |
+| `exit-perform-on-two-lines` | `EXIT` directly in front of a `PERFORM` is read as `EXIT PERFORM`, also when the `PERFORM` stands on the next line. A period or a `CONTINUE` between them helps. | `exit-perform-on-two-lines` | surprising |
 
-`cobc` refuses a negative literal as a count, an item with decimal places, `BY` with a literal that is zero, and a
-period in front of `END-PERFORM`. It takes `VARYING` without `BY` for `BY 1`, and allows more than three `AFTER`,
-`UNTIL EXIT`, `FOREVER`, and an inline `PERFORM` without statements. The front end rejects all of this.
+The condition of `UNTIL` ends in front of a `NOT SIZE ERROR` phrase (`perform-until-size-error`). The start and the step
+of `VARYING` can have decimal places (`perform-varying-decimals`), and a count cannot. `cobc` also refuses a negative
+literal as a count, `BY` with a literal that is zero, and a period in front of `END-PERFORM`. It takes `VARYING` without
+`BY` for `BY 1`, and allows more than three `AFTER`, `UNTIL EXIT`, `FOREVER`, and an inline `PERFORM` without
+statements. The front end rejects all of this.
 
 ### GO TO
 
-1. Nothing behind `GO TO` in the same sentence runs. `TO` can be left out. (`go-to`)
-2. `DEPENDING ON` takes the paragraph with that number, starting from 1. Decimal places are cut off. Without such a
-   paragraph the run goes on behind the statement. (`go-to-depending`)
-3. The number is read in 32 bits, so 4294967298 counts as 2. (`go-to-depending-long`) (surprising)
-4. In an unsigned item with one to nine digits in front of its decimal point, a byte that is no digit counts as zero.
-   In any other item it counts as its distance from the character `0`, and the last byte of a signed item becomes
-   zero if it is neither a digit nor a space. (`go-to-depending-bad-bytes`) (surprising, open)
+| Id | Rule | Corpus program | Note |
+|----|------|----------------|------|
+| `go-to` | Nothing behind `GO TO` in the same sentence runs. `TO` can be left out. | `go-to` | |
+| `go-to-depending` | `DEPENDING ON` takes the paragraph with that number, starting from 1. | `go-to-depending` | |
+| `go-to-depending-none` | Without such a paragraph the run goes on behind the statement. | `go-to-depending` | |
+| `go-to-depending-decimals` | Decimal places are cut off. | `go-to-depending-decimals` | |
+| `go-to-depending-32-bits` | The number is read in 32 bits, so 4294967298 counts as 2. | `go-to-depending-long` | surprising |
+| `go-to-depending-bad-bytes` | In an unsigned item with one to nine digits in front of its decimal point, a byte that is no digit counts as zero. In any other item it counts as its distance from the character `0`, and the last byte of a signed item becomes zero if it is neither a digit nor a space. | `go-to-depending-bad-bytes` | surprising, open |
 
 `GO TO A B` without `DEPENDING ON` does not compile, and neither does a literal as the number. `GO TO.` compiles,
 because an `ALTER` could give it a paragraph. The front end rejects it.
 
 ### EXIT
 
-1. `EXIT` alone does nothing. Other statements can stand in front of it and behind it. (`exit`)
-2. `EXIT PARAGRAPH` goes to the end of the paragraph. In front of the first paragraph of the program or of a section,
-   it goes on with that one. (`exit-paragraph`)
-3. `EXIT SECTION` goes to the end of the section. In front of the first section, that is the start of this section.
-   (`exit-section`)
+| Id | Rule | Corpus program | Note |
+|----|------|----------------|------|
+| `exit` | `EXIT` alone does nothing. Other statements can stand in front of it and behind it. | `exit`, `exit-before-perform` | |
+| `exit-paragraph` | `EXIT PARAGRAPH` goes to the end of the paragraph. | `exit-paragraph`, `perform-exit-paragraph` | |
+| `exit-paragraph-in-front` | In front of the first paragraph of the program or of a section, it goes on with that one. | `exit-paragraph` | |
+| `exit-section` | `EXIT SECTION` goes to the end of the section. | `exit-section` | |
+| `exit-section-in-front` | In front of the first section, that is the start of this section. | `exit-section` | |
 
 `EXIT PROGRAM` does nothing in a program that no other one calls. The front end rejects it.
 

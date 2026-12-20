@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
@@ -452,5 +453,166 @@ class RuleCoverageTest {
         incomplete.add(EnumSet.complementOf(EnumSet.of(Rule.NAME_CASE)));
         assertTrue(incomplete.report()
                 .endsWith((all - 1) + " of " + all + " rules exercised\nnot exercised: name-case\n"));
+    }
+
+    // Paragraphs and loops
+
+    /** Statements and headers like P-1 and S-1 SECTION, each on a line of its own. The last one has no period. */
+    private static String code(String... lines) {
+        return Stream.of(lines)
+                .map(line -> (line.matches("[PS]-\\d( SECTION)?\\.") ? "       " : "           ") + line)
+                .collect(Collectors.joining("\n"))
+                .strip();
+    }
+
+    @Test
+    void whereAJumpLeadsHasToShow() {
+        assertShowsAndHides(Rule.PROCEDURE_FALL_THROUGH,
+                code("CONTINUE.", "P-1.", "P-2.", "DISPLAY 1"), code("CONTINUE.", "P-1.", "P-2.", "CONTINUE"));
+        assertShowsAndHides(Rule.GO_TO, code("GO TO P-1.", "DISPLAY 1.", "P-1"), code("GO TO P-1.", "P-1"));
+        assertShowsAndHides(Rule.GO_TO_DEPENDING,
+                code("MOVE 1 TO A", "GO TO P-1 DEPENDING ON A", "DISPLAY 1.", "P-1"),
+                code("MOVE 1 TO A", "GO TO P-1 DEPENDING ON A.", "P-1"));
+        assertShowsAndHides(Rule.GO_TO_DEPENDING_NONE,
+                code("GO TO P-1 DEPENDING ON A", "DISPLAY 1.", "P-1"), code("GO TO P-1 DEPENDING ON A.", "P-1"));
+        assertShowsAndHides(Rule.GO_TO_DEPENDING_DECIMALS,
+                code("MOVE 0.6 TO D", "GO TO P-1 DEPENDING ON D", "DISPLAY 1.", "P-1"),
+                code("MOVE 0.4 TO D", "GO TO P-1 DEPENDING ON D", "DISPLAY 1.", "P-1"));
+        String jump = code("GO TO P-1 DEPENDING ON A", "DISPLAY 1.", "P-1");
+        assertShows(Rule.GO_TO_DEPENDING_32_BITS, "9(10) VALUE 4294967297", jump);
+        assertHides(Rule.GO_TO_DEPENDING_32_BITS, "9(10) VALUE 4294967298", jump);
+        assertShows(Rule.GO_TO_DEPENDING_BAD_BYTES, "9(3) VALUE \"  1\"", jump);
+        assertHides(Rule.GO_TO_DEPENDING_BAD_BYTES, "9(3) VALUE \"  2\"", jump);
+    }
+
+    @Test
+    void whereAnExitLeadsHasToShow() {
+        assertShowsAndHides(Rule.EXIT, code("EXIT", "DISPLAY 1"), code("DISPLAY 1", "EXIT"));
+        assertShowsAndHides(Rule.EXIT_PARAGRAPH,
+                code("CONTINUE.", "P-1.", "EXIT PARAGRAPH", "DISPLAY 1"), code("CONTINUE.", "P-1.", "EXIT PARAGRAPH"));
+        assertShowsAndHides(Rule.EXIT_PARAGRAPH_IN_FRONT,
+                code("EXIT PARAGRAPH.", "P-1.", "DISPLAY 1"), code("EXIT PARAGRAPH.", "P-1.", "CONTINUE"));
+        assertShowsAndHides(Rule.EXIT_SECTION,
+                code("CONTINUE.", "S-1 SECTION.", "P-1.", "EXIT SECTION.", "P-2.", "DISPLAY 1"),
+                code("CONTINUE.", "S-1 SECTION.", "P-1.", "EXIT SECTION.", "P-2.", "CONTINUE"));
+        assertShowsAndHides(Rule.EXIT_SECTION_IN_FRONT,
+                code("EXIT SECTION.", "P-1.", "DISPLAY 2.", "S-1 SECTION.", "DISPLAY 1"),
+                code("EXIT SECTION.", "P-1.", "DISPLAY 2.", "S-1 SECTION.", "CONTINUE"));
+    }
+
+    @Test
+    void whichParagraphANameMeansHasToShow() {
+        assertShowsAndHides(Rule.PROCEDURE_NAME_IN_SECTION,
+                code("CONTINUE.", "S-1 SECTION.", "GO TO P-1.", "P-1.", "DISPLAY 1 STOP RUN.", "S-2 SECTION.", "P-1.",
+                        "DISPLAY 2"),
+                code("CONTINUE.", "S-1 SECTION.", "GO TO P-1.", "P-1.", "DISPLAY 1 STOP RUN.", "S-2 SECTION.", "P-1.",
+                        "DISPLAY 1"));
+        assertShowsAndHides(Rule.PROCEDURE_NAME_QUALIFIED,
+                code("CONTINUE.", "S-1 SECTION.", "GO TO P-1 OF S-2.", "P-1.", "DISPLAY 1.", "S-2 SECTION.", "P-1.",
+                        "DISPLAY 2"),
+                code("CONTINUE.", "S-1 SECTION.", "GO TO P-1 OF S-2.", "P-1.", "CONTINUE.", "S-2 SECTION.", "P-1.",
+                        "DISPLAY 2"));
+    }
+
+    @Test
+    void whereARangeEndsHasToShow() {
+        assertShowsAndHides(Rule.PERFORM,
+                code("PERFORM P-1", "DISPLAY 1 STOP RUN.", "P-1.", "DISPLAY 2"),
+                code("PERFORM P-1", "STOP RUN.", "P-1.", "DISPLAY 2"));
+        assertShowsAndHides(Rule.PERFORM_SECTION,
+                code("PERFORM S-1 STOP RUN.", "S-1 SECTION.", "P-1.", "DISPLAY 1.", "P-2.", "DISPLAY 2"),
+                code("PERFORM S-1 STOP RUN.", "S-1 SECTION.", "P-1.", "DISPLAY 1.", "P-2.", "CONTINUE"));
+        assertShowsAndHides(Rule.PERFORM_THRU,
+                code("PERFORM P-1 THRU P-2 STOP RUN.", "P-1.", "DISPLAY 1.", "P-2.", "DISPLAY 2"),
+                code("PERFORM P-1 THRU P-2 STOP RUN.", "P-1.", "DISPLAY 1.", "P-2.", "CONTINUE"));
+        assertShowsAndHides(Rule.PERFORM_THRU_BACKWARDS,
+                code("PERFORM P-2 THRU P-1 STOP RUN.", "P-1.", "DISPLAY 1.", "P-2.", "DISPLAY 2.", "P-3.",
+                        "GO TO P-1"),
+                code("PERFORM P-2 THRU P-1 STOP RUN.", "P-1.", "CONTINUE.", "P-2.", "DISPLAY 2.", "P-3.",
+                        "GO TO P-1"));
+        assertShowsAndHides(Rule.PERFORM_OPEN_AT_END,
+                code("PERFORM P-2 THRU P-1", "DISPLAY 1 STOP RUN.", "P-1.", "CONTINUE.", "P-2"),
+                code("PERFORM P-2 THRU P-1", "STOP RUN.", "P-1.", "CONTINUE.", "P-2"));
+        assertShowsAndHides(Rule.PERFORM_EXIT_SECTION,
+                code("PERFORM P-1", "DISPLAY 1 STOP RUN.", "S-1 SECTION.", "P-1.", "EXIT SECTION"),
+                code("PERFORM P-1", "STOP RUN.", "S-1 SECTION.", "P-1.", "EXIT SECTION"));
+    }
+
+    @Test
+    void whichPerformEndsHasToShow() {
+        // P-2 performs a range that it is in itself, and only the older PERFORM ends with it.
+        String inside = "MOVE 6 TO A PERFORM P-1 THRU P-3.";
+        assertShowsAndHides(Rule.PERFORM_NEWEST_ONLY,
+                code("PERFORM P-2 STOP RUN.", "P-1.", "CONTINUE.", "P-2.", "IF A = 5", inside, "P-3.", "DISPLAY 1"),
+                code("PERFORM P-2 STOP RUN.", "P-1.", "CONTINUE.", "P-2.", "IF A = 5", inside, "P-3.", "CONTINUE"));
+        assertShowsAndHides(Rule.PERFORM_LEFT_OPEN,
+                code("PERFORM P-2", "DISPLAY 1 STOP RUN.", "P-1.", "MOVE 6 TO A.", "P-2.", "IF A = 5 GO TO P-1"),
+                code("PERFORM P-2", "STOP RUN.", "P-1.", "MOVE 6 TO A.", "P-2.", "IF A = 5 GO TO P-1"));
+        assertShowsAndHides(Rule.PERFORM_RECURSIVE,
+                code("PERFORM P-1", "DISPLAY 1 STOP RUN.", "P-1.", "IF A = 5 MOVE 6 TO A PERFORM P-1"),
+                code("PERFORM P-1", "STOP RUN.", "P-1.", "IF A = 5 MOVE 6 TO A PERFORM P-1"));
+    }
+
+    @Test
+    void howOftenALoopRunsHasToShow() {
+        assertShowsAndHides(Rule.TIMES_ONCE,
+                "PERFORM B TIMES MOVE 1 TO B DISPLAY 1 END-PERFORM", "PERFORM B TIMES MOVE 1 TO B END-PERFORM");
+        assertShowsAndHides(Rule.TIMES_NONE,
+                "PERFORM 0 TIMES DISPLAY 1 END-PERFORM", "PERFORM 0 TIMES CONTINUE END-PERFORM");
+        String loop = "PERFORM A TIMES DISPLAY 1 END-PERFORM";
+        assertShows(Rule.TIMES_BAD_BYTES, "9(3) VALUE \"  3\"", loop);
+        assertHides(Rule.TIMES_BAD_BYTES, "9(3) VALUE \"  0\"", loop);
+        assertShows(Rule.TIMES_64_BITS, "9(20) VALUE 18446744073709551617", loop);
+        assertHides(Rule.TIMES_64_BITS, "9(20) VALUE 1", loop);
+        assertShowsAndHides(Rule.TIMES_SHARED,
+                code("PERFORM P-1 STOP RUN.", "P-1.", "PERFORM P-2 2 TIMES.", "P-2.", "DISPLAY 1",
+                        "IF A = 5 MOVE 6 TO A PERFORM P-1"),
+                code("PERFORM P-1 STOP RUN.", "P-1.", "PERFORM P-2 2 TIMES.", "P-2.", "CONTINUE",
+                        "IF A = 5 MOVE 6 TO A PERFORM P-1"));
+        assertShowsAndHides(Rule.LOOP_TEST_BEFORE,
+                "PERFORM UNTIL A = 5 DISPLAY 1 END-PERFORM", "PERFORM UNTIL A = 5 CONTINUE END-PERFORM");
+        assertShowsAndHides(Rule.LOOP_TEST_AFTER,
+                code("PERFORM TEST AFTER UNTIL A = 5", "DISPLAY 1 END-PERFORM"),
+                code("PERFORM TEST AFTER UNTIL A = 5", "CONTINUE END-PERFORM"));
+    }
+
+    @Test
+    void whatAnItemOfALoopHoldsHasToShow() {
+        String digit = "9.\n       01 B PIC 9 VALUE 1";
+        assertShows(Rule.VARYING_STEP, digit,
+                code("PERFORM VARYING A FROM 9 BY 1 UNTIL A = 1", "DISPLAY 1 END-PERFORM"));
+        assertHides(Rule.VARYING_STEP, digit,
+                code("PERFORM VARYING A FROM 9 BY 1 UNTIL A = 1", "CONTINUE END-PERFORM"));
+        assertShowsAndHides(Rule.VARYING_STEP_AGAIN,
+                code("PERFORM VARYING A FROM 1 BY B UNTIL A > 9", "ADD 1 TO B END-PERFORM"),
+                code("PERFORM VARYING A FROM 1 BY B UNTIL A > 9", "ADD 0 TO B END-PERFORM"));
+        assertShowsAndHides(Rule.VARYING_TEST_AFTER,
+                code("PERFORM TEST AFTER VARYING A FROM 1 BY 1", "UNTIL A = 2 CONTINUE END-PERFORM"),
+                code("PERFORM TEST AFTER VARYING A FROM 1 BY 1", "UNTIL A = 2 CONTINUE END-PERFORM MOVE 1 TO A"));
+        String levels = code("PERFORM VARYING A FROM 1 BY 1 UNTIL A > 2", "AFTER B FROM 1 BY 1 UNTIL B > 2");
+        assertShowsAndHides(Rule.AFTER_ORDER,
+                levels + " DISPLAY A\n           END-PERFORM MOVE 1 TO A B",
+                levels + " DISPLAY 1\n           END-PERFORM MOVE 1 TO A B");
+        assertShowsAndHides(Rule.AFTER_RESTART,
+                levels + " CONTINUE\n           END-PERFORM",
+                levels + " CONTINUE\n           END-PERFORM MOVE 1 TO A B");
+        assertShowsAndHides(Rule.EXIT_PERFORM_AFTER,
+                levels + " EXIT PERFORM\n           END-PERFORM",
+                levels + " EXIT PERFORM\n           END-PERFORM MOVE 1 TO A B");
+    }
+
+    @Test
+    void whatAnInlinePerformSkipsHasToShow() {
+        assertShowsAndHides(Rule.PERFORM_INLINE, "PERFORM DISPLAY 1 END-PERFORM", "PERFORM CONTINUE END-PERFORM");
+        assertShowsAndHides(Rule.EXIT_PERFORM,
+                "PERFORM EXIT PERFORM DISPLAY 1 END-PERFORM", "PERFORM DISPLAY 1 EXIT PERFORM END-PERFORM");
+        assertShowsAndHides(Rule.EXIT_PERFORM_INNERMOST,
+                code("PERFORM 2 TIMES PERFORM EXIT PERFORM END-PERFORM", "DISPLAY 1 END-PERFORM"),
+                code("PERFORM 2 TIMES PERFORM EXIT PERFORM END-PERFORM", "CONTINUE END-PERFORM"));
+        assertShowsAndHides(Rule.EXIT_PERFORM_CYCLE,
+                "PERFORM 2 TIMES DISPLAY 1 EXIT PERFORM CYCLE END-PERFORM",
+                "PERFORM 1 TIMES DISPLAY 1 EXIT PERFORM CYCLE END-PERFORM");
+        assertShowsAndHides(Rule.EXIT_PERFORM_ON_TWO_LINES,
+                code("PERFORM EXIT", "PERFORM END-PERFORM"), code("EXIT.", "PERFORM CONTINUE END-PERFORM"));
     }
 }

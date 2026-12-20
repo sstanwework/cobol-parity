@@ -54,6 +54,33 @@ final class Bytes {
         return bytes;
     }
 
+    /** Whether a number has a byte that is no digit, and no negative one in the last place of a signed item. */
+    static boolean hasBadByte(Field field) {
+        for (byte b : isSigned(field) ? withoutSign(field.bytes()) : field.bytes()) {
+            if (!isDigit(b)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The whole number in an item, without its decimal places.
+     *
+     * @param byDistance whether a byte that is no digit counts as its distance from the character 0, and not as 0
+     */
+    static long whole(Field field, boolean byDistance) {
+        NumericType type = (NumericType) field.type();
+        byte[] bytes = field.bytes();
+        boolean negative = type.signed() && isNegativeDigit(last(bytes));
+        byte[] digits = negative ? withoutSign(bytes) : bytes;
+        long number = 0;
+        for (int i = 0; i < type.digits() - type.scale(); i++) {
+            number = number * 10 + (byDistance || isDigit(digits[i]) ? digits[i] - '0' : 0);
+        }
+        return negative ? -number : number;
+    }
+
     /** Whether a receiver has no place for a digit in front that is not zero. */
     static boolean losesHighDigits(byte[] digits, int scale, NumericType to) {
         return !isZero(digits, 0, digits.length - scale - (to.digits() - to.scale()));

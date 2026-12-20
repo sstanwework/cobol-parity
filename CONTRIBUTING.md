@@ -156,9 +156,15 @@ refactoring must leave the hashes alone.
 
 If a report still names the old version, class files are stale: run `.\gradlew :oracle:clean :cli:clean`.
 
-Every rule has to stay covered by the 300 programs of the smoke test. `coverage` shows how many
-programs exercise each rule. A rule that fewer than 30 of them need is too rare: write a passage for
-it in `Passages`.
+Every rule has to stay covered by the 300 programs of the smoke test. This shows how many of them
+exercise each rule:
+
+```sh
+./gradlew :cli:run --args="coverage --start-seed 1 --count 300 --size 100"
+```
+
+A new rule that fewer than 35 of them need is too rare: write a passage for it in `Passages`,
+`LoopPassages` or `ParagraphPassages`.
 
 ## Commits and dependencies
 

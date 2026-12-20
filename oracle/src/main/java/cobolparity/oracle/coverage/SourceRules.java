@@ -3,6 +3,7 @@ package cobolparity.oracle.coverage;
 import cobolparity.frontend.Frontend;
 import cobolparity.frontend.UnsupportedFeatureException;
 import cobolparity.ir.DataItem;
+import cobolparity.ir.Procedure;
 import cobolparity.ir.Program;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -10,7 +11,9 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Finds the rules that are about how a program is written down. The program is known to be accepted. */
@@ -23,6 +26,12 @@ final class SourceRules {
     /** A count with a zero in front, or a count behind a run of symbols. */
     private static final Pattern PICTURE_COUNT = Pattern.compile("[X9]\\(0|XX\\(|99\\(", Pattern.CASE_INSENSITIVE);
     private static final Pattern WORD = Pattern.compile("[A-Za-z0-9-]+");
+    private static final Pattern WORD_OR_SYMBOL = Pattern.compile(WORD + "|[^ ]");
+    private static final Set<String> VERBS = Set.of(
+            "ADD", "COMPUTE", "CONTINUE", "DISPLAY", "DIVIDE", "EVALUATE", "EXIT", "GO", "IF", "MOVE", "MULTIPLY",
+            "PERFORM", "SET", "STOP", "SUBTRACT");
+    /** Where area B starts, from 0. */
+    private static final int AREA_B = 11;
 
     private final Findings findings;
     /** The program text without literals, comments and text outside columns 8-72. */
@@ -35,6 +44,8 @@ final class SourceRules {
     /** For rules that decide what a literal holds, the lines that would give it something else, by their index. */
     private final Map<Rule, Map<Integer, String>> otherLines = new EnumMap<>(Rule.class);
     private int index;
+    /** The last word or symbol in front of the current line, in capitals. */
+    private String lastPart = "";
 
     private SourceRules(byte[] source, Findings findings) {
         this.lines = new String(source, StandardCharsets.US_ASCII).lines().toList();
@@ -70,8 +81,8 @@ final class SourceRules {
     }
 
     private void line(String raw) {
-        boolean code = raw.length() > 7 && (raw.charAt(6) == ' ' || raw.charAt(6) == '-');
-        if (!code || open == 0 && raw.substring(7, Math.min(raw.length(), LAST_COLUMN)).isBlank()) {
+        boolean isCode = raw.length() > 7 && (raw.charAt(6) == ' ' || raw.charAt(6) == '-');
+        if (!isCode || open == 0 && raw.substring(7, Math.min(raw.length(), LAST_COLUMN)).isBlank()) {
             return;
         }
         if (raw.length() > LAST_COLUMN && !raw.substring(LAST_COLUMN).isBlank()) {
@@ -82,6 +93,9 @@ final class SourceRules {
         }
         String text = raw.substring(0, Math.min(raw.length(), LAST_COLUMN));
         int start = 7;
+        if (open == 0) {
+            firstWord(text);
+        }
         if (open != 0) {
             start = text.indexOf(open, 7);
             int column = start + 1;
@@ -93,7 +107,9 @@ final class SourceRules {
             }
             start++;
         }
+        int length = code.length();
         characters(text, start);
+        WORD_OR_SYMBOL.matcher(code.substring(length)).results().forEach(result -> lastPart = upper(result.group()));
         code(' ');
         if (open != 0) {
             literalLength += LAST_COLUMN - text.length();
@@ -102,6 +118,16 @@ final class SourceRules {
                     visible + "x".repeat(LAST_COLUMN - visible.length()),
                     text.length() < LAST_COLUMN ? Rule.SOURCE_SHORT_LINE : Rule.SOURCE_TRAILING_SPACES);
         }
+    }
+
+    private void firstWord(String text) {
+        Matcher word = WORD.matcher(text);
+        if (!word.find(7)) {
+            return;
+        }
+        String first = upper(word.group());
+        findings.addIf(word.start() < AREA_B && VERBS.contains(first), Rule.PROCEDURE_AREAS);
+        findings.addIf(lastPart.equals("EXIT") && first.equals("PERFORM"), Rule.EXIT_PERFORM_ON_TWO_LINES);
     }
 
     private void code(char c) {
@@ -152,6 +178,19 @@ final class SourceRules {
             findings.addIf(name.equals(upper(program.programId())), Rule.NAME_OF_PROGRAM);
             findings.addIf(variants.containsKey(name), Rule.NAME_CASE);
         }
+        for (Procedure procedure : program.procedures()) {
+            String name = procedure.name();
+            findings.addIf(name.length() == LONGEST_NAME, Rule.PROCEDURE_NAME_LONGEST);
+            findings.addIf(name.chars().allMatch(Character::isDigit), Rule.PROCEDURE_NAME_DIGITS);
+            findings.addIf(variants.containsKey(name), Rule.PROCEDURE_NAME_CASE);
+            findings.addIf(startsInAreaB(procedure), Rule.PROCEDURE_AREAS);
+        }
+    }
+
+    private boolean startsInAreaB(Procedure procedure) {
+        String line = upper(lines.get(procedure.line() - 1));
+        Matcher header = Pattern.compile("(?<![A-Z0-9-])" + procedure.name() + "(?= *(\\.| SECTION|$))").matcher(line);
+        return header.find(7) && header.start() >= AREA_B;
     }
 
     private static String upper(String word) {

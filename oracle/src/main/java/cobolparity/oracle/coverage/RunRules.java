@@ -60,7 +60,7 @@ final class RunRules extends RuleFinder {
     private void stops(StopRun stop) {
         stopped = true;
         findings.add(Rule.END_STOP_RUN);
-        if (whatIf.hasNext(stop)) {
+        if (whatIf.surroundings().hasNext(stop)) {
             findings.addIf(
                     Rule.END_AFTER_STOP_RUN,
                     () -> whatIf.matters(now(), whatIf.atTheEnd(), now(), whatIf.behind(stop)));

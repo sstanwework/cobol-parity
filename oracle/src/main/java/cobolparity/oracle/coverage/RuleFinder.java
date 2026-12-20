@@ -14,7 +14,7 @@ import java.util.Map;
  * it, but not the other way round.
  */
 abstract class RuleFinder implements RunObserver {
-    private static final int TIMES_LOOKED_AT = 3;
+    static final int TIMES_LOOKED_AT = 3;
 
     final Findings findings;
     final WhatIf whatIf;

@@ -32,6 +32,10 @@ public final class RuleCoverage {
         DecisionRules decisions = new DecisionRules(findings);
         whatIf.watch(decisions);
         decisions.finished();
+        whatIf.watch(new JumpRules(findings));
+        LoopRules loops = new LoopRules(findings);
+        whatIf.watch(loops);
+        loops.finished();
         Repairs repairs = new Repairs(findings);
         whatIf.watch(repairs);
         repairs.finished();

@@ -26,7 +26,7 @@ final class ArithmeticRules extends RuleFinder {
 
     @Override
     void next(Statement statement, boolean isLookedAt) {
-        if (statement instanceof StopRun && whatIf.isInPhrase(statement)) {
+        if (statement instanceof StopRun && whatIf.surroundings().isInPhrase(statement)) {
             findings.addIf(
                     Rule.SIZE_ERROR_STOP_RUN,
                     () -> whatIf.matters(now(), whatIf.atTheEnd(), now(), whatIf.behind(statement)));

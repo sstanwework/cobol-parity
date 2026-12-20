@@ -88,7 +88,7 @@ reported.
   `TransportTest` proves that the launchers change no byte on the way. When GnuCOBOL is missing
   these tests fail; only `-PskipOracle` leaves them out of a run.
 - **The fuzz smoke** is an oracle test too. `FuzzSmokeTest` compares the generated programs of seeds 1
-  to 300 and requires that between them they exercise every rule.
+  to 300, with up to 100 statements each, and requires that between them they exercise every rule.
 
 ## Generated programs
 

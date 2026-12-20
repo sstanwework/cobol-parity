@@ -64,7 +64,11 @@ record Rewriting(Rule rule, UnaryOperator<SourceProgram> change) {
             new Rewriting(Rule.EVALUATE_ALSO, whens(OtherBranches::firstObjectOnly)),
             new Rewriting(Rule.EVALUATE_TRUE, evaluates(OtherBranches::otherTruth)),
             new Rewriting(Rule.EVALUATE_CONDITION, objects(OtherBranches::otherAnswer)),
-            new Rewriting(Rule.EVALUATE_NESTED, statements(OtherBranches::whensFurtherOut)));
+            new Rewriting(Rule.EVALUATE_NESTED, statements(OtherBranches::whensFurtherOut)),
+            new Rewriting(Rule.PROCEDURE_NAME_IN_SECTION, OtherParagraphs::inAnotherSection),
+            new Rewriting(Rule.PROCEDURE_NAME_QUALIFIED, OtherParagraphs::withAnotherQualifier),
+            new Rewriting(Rule.AFTER_ORDER, loops(OtherParagraphs::turnedAround)),
+            new Rewriting(Rule.EXIT, statements(OtherParagraphs::leaves)));
 
     /** Finds the rules without which the program would end in another way. */
     static void find(SourceProgram written, Findings findings) {
@@ -127,14 +131,17 @@ record Rewriting(Rule rule, UnaryOperator<SourceProgram> change) {
             case SourceStatement.If choice -> choice.withCondition(change.apply(choice.condition()));
             case Evaluate evaluate -> evaluate.withSelections(
                     selections.apply(evaluate.subjects()), whens(evaluate, selections));
-            case Perform perform -> perform.withLoop(withConditions(perform.loop(), change));
-            case InlinePerform perform -> perform.withLoop(withConditions(perform.loop(), change));
             default -> statement;
-        });
+        }).andThen(loops(
+                loop -> loop.replaced(UnaryOperator.identity(), UnaryOperator.identity(), change)))::apply;
     }
 
-    private static SourceLoop withConditions(SourceLoop loop, UnaryOperator<SourceCondition> change) {
-        return loop.replaced(UnaryOperator.identity(), UnaryOperator.identity(), change);
+    private static UnaryOperator<SourceProgram> loops(UnaryOperator<SourceLoop> change) {
+        return statements(statement -> switch (statement) {
+            case Perform perform -> perform.withLoop(change.apply(perform.loop()));
+            case InlinePerform perform -> perform.withLoop(change.apply(perform.loop()));
+            default -> statement;
+        });
     }
 
     /** Changes every condition, each one after those inside of it. */

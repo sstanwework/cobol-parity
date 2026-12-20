@@ -5,26 +5,16 @@ import cobolparity.engine.FinishedRun;
 import cobolparity.engine.Interpreter;
 import cobolparity.engine.RunObserver;
 import cobolparity.engine.RunStoppedException;
-import cobolparity.ir.ArithmeticStatement;
-import cobolparity.ir.Branch;
-import cobolparity.ir.Choice;
-import cobolparity.ir.Continue;
-import cobolparity.ir.ControlStatement;
-import cobolparity.ir.Display;
-import cobolparity.ir.InlinePerform;
-import cobolparity.ir.Move;
+import cobolparity.ir.ProcedureReference;
 import cobolparity.ir.Program;
 import cobolparity.ir.Statement;
-import cobolparity.ir.StopRun;
 import cobolparity.oracle.generator.ProgramGenerator;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.util.Arrays;
-import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Finds out whether something changes the end of a run. It takes up the run where it is, with something else in the
@@ -34,20 +24,8 @@ import java.util.Map;
  * a pass.
  */
 final class WhatIf {
-    /** Where a statement stands. */
-    private enum Place {
-        PARAGRAPH,
-        PHRASE,
-        BRANCH,
-        LOOP
-    }
-
-    /** @param hasNext whether another statement follows in the same phrase, branch, loop or paragraph */
-    private record Position(Place place, boolean hasNext) {}
-
     private final Program program;
-    /** Two statements can be equal, so this is about identity. */
-    private final Map<Statement, Position> positions = new IdentityHashMap<>();
+    private final Surroundings surroundings;
 
     // How the program ends
     private final byte[] output;
@@ -59,8 +37,7 @@ final class WhatIf {
 
     WhatIf(Program program) {
         this.program = program;
-        note(program.statements(), Place.PARAGRAPH);
-        program.procedures().forEach(procedure -> note(procedure.statements(), Place.PARAGRAPH));
+        this.surroundings = new Surroundings(program);
         ByteArrayOutputStream all = new ByteArrayOutputStream();
         try {
             this.end = Interpreter.observe(program, all, RunObserver.NONE, ProgramGenerator.MOST_STEPS);
@@ -70,59 +47,44 @@ final class WhatIf {
         this.output = all.toByteArray();
     }
 
-    private void note(List<Statement> body, Place place) {
-        for (int i = 0; i < body.size(); i++) {
-            positions.put(body.get(i), new Position(place, i + 1 < body.size()));
-            switch (body.get(i)) {
-                case ArithmeticStatement arithmetic -> {
-                    note(arithmetic.phrases().onSizeError(), Place.PHRASE);
-                    note(arithmetic.phrases().notOnSizeError(), Place.PHRASE);
-                }
-                case Choice choice -> {
-                    for (Branch branch : choice.branches()) {
-                        note(branch.statements(), Place.BRANCH);
-                    }
-                    note(choice.otherwise(), Place.BRANCH);
-                }
-                case InlinePerform perform -> note(perform.statements(), Place.LOOP);
-                case Display display -> {}
-                case Move move -> {}
-                case ControlStatement control -> {}
-                case Continue nothing -> {}
-                case StopRun stop -> {}
-            }
-        }
+    /** Where each statement stands. */
+    Surroundings surroundings() {
+        return surroundings;
     }
 
-    // Where a statement stands
-
-    /** Whether another statement follows directly. */
-    boolean hasNext(Statement statement) {
-        return positions.get(statement).hasNext();
-    }
-
-    /** Whether the statement stands directly in a SIZE ERROR phrase. */
-    boolean isInPhrase(Statement statement) {
-        return positions.get(statement).place() == Place.PHRASE;
-    }
-
-    /** Whether the statement stands directly in a branch of an IF or EVALUATE. */
-    boolean isInBranch(Statement statement) {
-        return positions.get(statement).place() == Place.BRANCH;
-    }
+    // Positions in the list of steps
 
     /** The position of the first statement in a phrase or branch, or behind the statement around it if it is empty. */
     int startOf(List<Statement> body, Statement around) {
         return body.isEmpty() ? run.behind(around) : run.startOf(body.getFirst());
     }
 
+    int startOf(Statement statement) {
+        return run.startOf(statement);
+    }
+
     int behind(Statement statement) {
         return run.behind(statement);
     }
 
+    /** The position where a paragraph or section starts. */
+    int startOf(ProcedureReference procedure) {
+        return run.startOf(procedure);
+    }
+
+    /** The position where a paragraph or section ends. */
+    int endOf(ProcedureReference procedure) {
+        return run.endOf(procedure);
+    }
+
     /** The position from which the run goes on. */
     int here() {
-        return run.now().position();
+        return now().position();
+    }
+
+    /** How the run goes on. */
+    Detour now() {
+        return run.now();
     }
 
     /** The position where the run is over. */
@@ -157,7 +119,24 @@ final class WhatIf {
         if (position == otherPosition && actual.holdsTheSameAs(other)) {
             return false;
         }
-        Detour detour = run.now().at(otherPosition).holding(other.bytesOf(program.workingStorage()));
+        return endsInAnotherWay(now().at(otherPosition).holding(other.bytesOf(program.workingStorage())));
+    }
+
+    /** Whether the run ends in another way if it goes on like this from here. */
+    boolean matters(Detour other) {
+        return matters(other, now());
+    }
+
+    /** @param actual how the run does go on from here, if it has not got there yet */
+    boolean matters(Detour other, Detour actual) {
+        boolean isSame = other.position() == actual.position()
+                && other.performs().equals(actual.performs())
+                && other.counters().equals(actual.counters())
+                && Arrays.equals(other.storage(), actual.storage());
+        return !isSame && endsInAnotherWay(other);
+    }
+
+    private boolean endsInAnotherWay(Detour detour) {
         return endsInAnotherWay(written.count, stdout -> run.goOn(detour, stdout, ProgramGenerator.MOST_STEPS));
     }
 
