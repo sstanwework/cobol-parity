@@ -21,11 +21,9 @@ private[frontend] final class Comparisons(items: Items):
     else
       (left.what, right.what) match
         case (item: DataReference, other: DataReference) => Relation(item, operator, other)
-        case (item: DataReference, literal) =>
-          withLiteral(item, operator, literal, behind = true, Settling(left, right))
-        case (literal, item: DataReference) =>
-          withLiteral(item, operator, literal, behind = false, Settling(right, left))
-        case (a, b)                                      => throw IllegalStateException(s"no item in $a and $b")
+        case (item: DataReference, _) => withLiteral(item, operator, right, behind = true, Settling(left, right))
+        case (_, item: DataReference) => withLiteral(item, operator, left, behind = false, Settling(right, left))
+        case (a, b) => throw IllegalStateException(s"no item in $a and $b")
 
   /** What a condition name asks: whether its item has one of the values, or one between two of them. */
   def named(name: ConditionName, line: Int): Condition =
@@ -72,15 +70,18 @@ private[frontend] final class Comparisons(items: Items):
   private def withLiteral(
       item: DataReference,
       operator: RelationalOperator,
-      literal: Comparand | FigurativeConstant,
+      literal: Value,
       behind: Boolean,
       settling: Settling,
   ): Condition =
     def compared(literal: Comparand) =
       if behind then Relation(item, operator, literal) else Relation(literal, operator, item)
-    (items(item).`type`, literal) match
-      case (t: NumericType, n: NumericLiteral) if settling.numbers =>
-        settled(t, n, operator, behind).map(Constant(_)).getOrElse(compared(n))
+    (items(item).`type`, literal.what) match
+      case (t: NumericType, n: NumericLiteral) =>
+        val result = if settling.numbers then settled(t, n, operator, behind) else None
+        result.map(Constant(_)).getOrElse:
+          if behind && isSmallestLong(n) then unsupported(s"item compared with -$LargestLongPlusOne", literal.line)
+          compared(n)
       case (t: NumericType, text: AlphanumericLiteral)
           if settling.texts && text.value.forall(c => c >= '0' && c <= '9') =>
         // It is compared as text, but first its length counts as that of a number.
@@ -100,6 +101,16 @@ private[frontend] object Comparisons:
   private val MaxRegisters = 30
 
   private val Zero = NumericLiteral(NumericLiteral.Sign.NONE, "0", 0)
+
+  private val LargestLongPlusOne = "9223372036854775808"
+
+  /**
+   * Whether it is the smallest number of 64 bits. GnuCOBOL writes that into its C code in a way the C compiler warns
+   * about, because a C number has no sign of its own, and this one without its sign is too large.
+   */
+  private def isSmallestLong(literal: NumericLiteral): Boolean =
+    literal.sign == NumericLiteral.Sign.MINUS && literal.scale == 0 &&
+      literal.digits.dropWhile(_ == '0') == LargestLongPlusOne
 
   /**
    * Whether GnuCOBOL's compiler looks at the number of digits. It does not see the item behind parentheses, and not

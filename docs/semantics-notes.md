@@ -317,6 +317,10 @@ does not compile `A = N`, but compiles `A = (N)` and takes it for `N`.
   cannot read. `corpus/m4/rejected/unreadable-number-compared.cbl` has the same `IF` twice, and displays `NOT EQUAL`
   and then `EQUAL`, because the number of an earlier calculation is compared. The item can be compared with a text or
   with an item of the same unsigned picture, and tested for `NUMERIC`. (`compare-long-item`) (surprising)
+- **rejected** In front of `-9223372036854775808`, the smallest number of 64 bits, an item gets the right answer.
+  But GnuCOBOL writes `-9223372036854775808LL` into its C code, and the C compiler warns that this is too large. It
+  does not happen if the number is in front, has decimal places or is compared with an expression, and neither
+  with an item so short that `cobc` settles the comparison. (`compare-smallest-long`) (surprising)
 - **rejected** `IF (A) IS NUMERIC` compiles, and the program crashes when it gets there.
 - **rejected** Beside an expression, GnuCOBOL makes a number of a text: `A + 1 = X` is true for 187 and `"AB"`.
 - **rejected** `cobc` takes `A = B AND > NOT C` for `A = B AND NOT A = C`. The `>` is lost.

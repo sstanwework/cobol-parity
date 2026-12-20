@@ -101,6 +101,8 @@ divisor is zero.
   at run time.
 - **Comparing an expression with a text.** GnuCOBOL turns the text into a number, and `A + 1 = "AB"` is true when
   `A` is 11.
+- **An item in front of -9223372036854775808.** GnuCOBOL generates C code for it that the C compiler warns about. The
+  answer is right with the compiler of the oracle. But a warning means that nobody promises it, so it is not matched.
 - **A class condition for anything but an item.** With parentheses around the item the compiled program crashes.
 
 ## Consequences

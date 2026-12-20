@@ -196,6 +196,22 @@ class ConditionsTest extends Checks:
       "A < (5 OR 1000)" -> "A < 5 OR TRUE",
     )
 
+  /** GnuCOBOL makes doubtful C code of this number, but only behind an item, and if it does not settle the result. */
+  @Test def theSmallestNumberOf64Bits(): Unit =
+    val smallest = "-9223372036854775808"
+    for condition <- Seq(s"L > $smallest", s"L = ($smallest)", "L NOT < -009223372036854775808", s"(A) > $smallest",
+        s"L = 5 OR $smallest") do
+      assertNot(condition, s"item compared with $smallest")
+    assertMeans(
+      s"$smallest < L" -> s"$smallest < L",
+      s"L + 0 > $smallest" -> s"(L + 0) > $smallest",
+      s"A > $smallest" -> "FALSE",
+      s"X = $smallest" -> s"X = '$smallest'",
+      "L > -9223372036854775807" -> "L > -9223372036854775807",
+      "L > -9223372036854775809" -> "L > -9223372036854775809",
+      "L > 9223372036854775808" -> "L > 9223372036854775808",
+    )
+
   @Test def expressions(): Unit =
     assertMeans(
       "A + 1 = C" -> "(A + 1) = C",

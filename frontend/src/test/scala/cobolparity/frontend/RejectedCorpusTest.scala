@@ -71,6 +71,7 @@ class RejectedCorpusTest:
     "m4/rejected/compare-literals.cbl" -> UnsupportedFeature("comparison of two literals", 8),
     "m4/rejected/compare-part-of-item.cbl" ->
       UnsupportedFeature("parenthesis behind an operand (subscript or reference modification)", 8),
+    "m4/rejected/compare-smallest-long.cbl" -> UnsupportedFeature("item compared with -9223372036854775808", 11),
     "m4/rejected/condition-name-or.cbl" -> UnsupportedFeature("OR behind the values of condition name N", 8),
     "m4/rejected/condition-name-qualified.cbl" -> UnsupportedFeature("qualified data name (OF)", 9),
     "m4/rejected/condition-name-twice.cbl" -> UnsupportedFeature("second condition name named N", 8),

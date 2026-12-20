@@ -91,6 +91,7 @@ code must be byte-identical to GnuCOBOL's. Everything else is rejected at compil
 | `A IS ZERO` as the first of several conditions, as in `A IS ZERO AND B = 7` | Rejected, as GnuCOBOL does |
 | Comparing two literals, also if `cobc` makes one literal of several; an expression compared with a text | Rejected, although GnuCOBOL allows it |
 | Class conditions for a literal, an expression or an item in parentheses; sign conditions for a literal | Rejected, although GnuCOBOL allows them |
+| A numeric item compared with `-9223372036854775808` behind it, if the item has enough digits for that. The number can stand in front | Rejected, although GnuCOBOL allows it |
 | `HIGH-VALUE`, `LOW-VALUE`, `QUOTE` and `ALL` literals; functions | Rejected |
 | Comparing the number in an item of 20 or more digits that can hold a byte GnuCOBOL cannot read there | Rejected |
 | Expressions that need more than 30 intermediate results on one side | Rejected, as GnuCOBOL does |
