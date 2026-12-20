@@ -25,8 +25,8 @@ record SignedDigits(byte[] bytes, boolean negative) {
         }
         int last = bytes.length - 1;
         byte sign = bytes[last];
-        if (sign >= '0' + NEGATIVE && sign <= '9' + NEGATIVE) {
-            bytes[last] = (byte) (sign - NEGATIVE);
+        if (isNegativeDigit(sign)) {
+            bytes[last] = withoutSign(sign);
             return new SignedDigits(bytes, true);
         }
         if (!isDigit(sign) && sign != ' ') {
@@ -46,6 +46,16 @@ record SignedDigits(byte[] bytes, boolean negative) {
 
     static boolean isDigit(byte b) {
         return b >= '0' && b <= '9';
+    }
+
+    /** Whether {@code b} is a digit that carries a negative sign. */
+    static boolean isNegativeDigit(byte b) {
+        return isDigit(withoutSign(b));
+    }
+
+    /** The digit that a negative digit stands for. */
+    static byte withoutSign(byte negativeDigit) {
+        return (byte) (negativeDigit - NEGATIVE);
     }
 
     /** Whether every byte is the digit zero. */

@@ -44,6 +44,11 @@ final class Fields {
         if (source.startsWith("\"")) {
             return Field.of(new AlphanumericLiteral(source.substring(1, source.length() - 1)));
         }
+        return Field.of(number(source));
+    }
+
+    /** A numeric literal as written in source. */
+    static NumericLiteral number(String source) {
         Matcher m = LITERAL.matcher(source);
         if (!m.matches()) {
             throw new IllegalArgumentException(source);
@@ -54,7 +59,7 @@ final class Fields {
                     case "-" -> NumericLiteral.Sign.MINUS;
                     default -> NumericLiteral.Sign.NONE;
                 };
-        return Field.of(new NumericLiteral(sign, m.group(2) + m.group(3), m.group(3).length()));
+        return new NumericLiteral(sign, m.group(2) + m.group(3), m.group(3).length());
     }
 
     static String stored(Field field) {
