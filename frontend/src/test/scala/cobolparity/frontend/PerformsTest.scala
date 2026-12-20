@@ -115,6 +115,22 @@ class PerformsTest extends Checks:
     assertReads(perform(0, 0, Until(true, equal(a, "1"))), "PERFORM P-1 WITH TEST AFTER UNTIL A = 1.")
     assertReads(inlined(Until(true, equal(a, "1")), Continue(line)), "PERFORM TEST AFTER UNTIL C CONTINUE END-PERFORM.")
 
+  /** The parser looks at the word behind UNTIL before it reads the condition. */
+  @Test def aFormulaBehindUntil(): Unit =
+    val condition = equal(a, "1")
+    val body = Continue(line)
+    assertReads(perform(0, 0, Until(false, condition)), "PERFORM P-1 UNTIL (A = 1).")
+    assertReads(perform(0, 0, Until(true, condition)), "PERFORM P-1 TEST AFTER UNTIL ((A) = 1).")
+    assertReads(inlined(Until(false, condition), body), "PERFORM UNTIL (A = 1) CONTINUE END-PERFORM.")
+    val choice = Choice(Seq(Branch(condition, Seq(body).asJava)).asJava, Seq().asJava, line)
+    assertReads(inlined(Once.ONCE, choice), "PERFORM IF (A = 1) CONTINUE END-IF END-PERFORM.")
+    val one = number("1")
+    assertReads(
+      perform(0, 0, Varying(false, Seq(level(a, one, one, condition), level(b, one, one, condition)).asJava)),
+      "PERFORM P-1 VARYING A FROM 1 BY 1 UNTIL (A = 1)",
+      "AFTER B FROM 1 BY 1 UNTIL (A = 1).",
+    )
+
   @Test def untilThatIsWrong(): Unit =
     assertNot("TEST with UNTIL where BEFORE or AFTER is expected", "PERFORM P-1 TEST UNTIL A = 1.")
     assertNot("PERFORM with numeric literal where UNTIL or VARYING is expected", "PERFORM P-1 TEST AFTER 2 TIMES.")

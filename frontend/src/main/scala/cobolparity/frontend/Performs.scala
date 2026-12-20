@@ -81,7 +81,8 @@ private[frontend] final class Performs(
 
   private def startsCount: Boolean = token match
     case _: (Token.Number | Token.Literal) => true
-    case w: Token.Word                     => !DataNames.isReserved(w.upper) || isWord("TIMES", 1)
+    // A figurative constant is no count, but nothing else starts with one.
+    case w: Token.Word => !DataNames.isReserved(w.upper) || Vocabulary.supportedFigurative(w.upper).nonEmpty
     case _                                 => false
 
   private def times(): Times =
@@ -120,9 +121,11 @@ private[frontend] final class Performs(
       advance()
       Some(isAfter)
 
-  private def until(): Condition =
+  /** A formula can start behind UNTIL, so the token there has to be read as a part of one. */
+  private def until(): Condition = inFormula {
     if isWord("EXIT", 1) then unsupported("PERFORM UNTIL EXIT", token.line)
     conditions.condition()
+  }
 
   private def levels(line: Int): List[Level] =
     val levels = ArrayBuffer[Level]()
