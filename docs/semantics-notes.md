@@ -396,4 +396,5 @@ does not compile `A = N`, but compiles `A = (N)` and takes it for `N`.
   that compiled also ran correctly. A new construct can bring in other C headers, so repeat this
   when the subset grows. For data items and `MOVE` the generated code brought in eight new names,
   and none of them clashes. Arithmetic brings in the header of the number library GMP. Of the 535
-  names that are new with it, only keywords of C fail, and the list already had those.
+  names that are new with it, only keywords of C fail, and the list already had those. Conditions
+  bring in 24 more names that a program could have. Only `WHEN` fails, which the list has too.
