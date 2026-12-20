@@ -3,8 +3,11 @@ package cobolparity.oracle.fuzz;
 import cobolparity.oracle.fuzz.Finding.Kind;
 import cobolparity.oracle.generator.SourceProgram;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -25,7 +28,7 @@ final class Shrinker {
 
     private SourceProgram current;
     private Finding finding;
-    /** The sources that were run. Only ever asked whether it holds one, so it needs no order. */
+    /** Hashes of the sources that were run. Only ever asked whether it holds one, so it needs no order. */
     private final Set<String> tried = new HashSet<>();
     private final List<Other> others = new ArrayList<>();
 
@@ -34,7 +37,7 @@ final class Shrinker {
         this.current = program;
         this.finding = finding;
         this.progress = progress;
-        tried.add(text(program));
+        tried.add(hash(text(program)));
     }
 
     /** A program that came up on the way and fails in another way. */
@@ -97,7 +100,7 @@ final class Shrinker {
                     }
                     return true;
                 }
-                if (tried.add(text)) {
+                if (tried.add(hash(text))) {
                     group.add(candidate);
                 }
             }
@@ -159,5 +162,15 @@ final class Shrinker {
 
     private static String text(SourceProgram program) {
         return new String(program.source(), StandardCharsets.US_ASCII);
+    }
+
+    /** Short enough to keep for thousands of programs. */
+    private static String hash(String source) {
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(source.getBytes(StandardCharsets.US_ASCII));
+            return HexFormat.of().formatHex(hash);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 }
