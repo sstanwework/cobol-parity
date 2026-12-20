@@ -309,11 +309,12 @@ does not compile `A = N`, but compiles `A = (N)` and takes it for `N`.
 | `evaluate-condition` | With a condition as the subject, `TRUE` and `FALSE` are the objects. | `evaluate-condition` | |
 | `evaluate-reads-again` | Each `WHEN` reads the subjects again. This can be seen, because the lower end of a range stands in front of the subject, and the subject gets its sign repaired. | `evaluate-reads-again` | surprising |
 | `evaluate-nested` | A `WHEN` belongs to the last `EVALUATE` that can still have one. That ends with `END-EVALUATE` and with `WHEN OTHER`. An `IF` in a branch ends at the next `WHEN`. | `evaluate-nested` | |
+| `evaluate-exit` | Behind a `WHEN` that ends with `EXIT` alone, the next `WHEN` is tested. `WHEN OTHER` runs too, although one has matched. | `evaluate-exit` | surprising |
+| `evaluate-go-to-depending` | The same happens behind a `WHEN` that ends with `GO TO ... DEPENDING ON` if there is no paragraph with that number. | `evaluate-go-to-depending` | surprising |
 
 `cobc` writes a jump to the end of the `EVALUATE` behind the statements of a `WHEN`, but not if the last one is an
-`EXIT` alone or a `GO TO`. The first one does nothing, and a `GO TO ... DEPENDING ON` goes on if there is no paragraph
-with that number. In these two cases the next `WHEN` is tested although one has matched, and `WHEN OTHER` runs too
-(`evaluate-exit`, `evaluate-go-to-depending`). A `CONTINUE` behind them helps, and so does an `IF` around them.
+`EXIT` alone or a `GO TO`. This makes the last two rules of the table. A `CONTINUE` behind such a statement helps, and
+so does an `IF` around it.
 
 `cobc` compiles 31 nested `EVALUATE`s and 31 subjects, and no more.
 

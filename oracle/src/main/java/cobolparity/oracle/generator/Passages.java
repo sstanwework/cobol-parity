@@ -340,6 +340,11 @@ final class Passages extends PassageWriter {
 
     // IF and EVALUATE
 
+    /** For the end of a WHEN. Behind an EXIT the next one is tested too. */
+    private String maybeExit() {
+        return oneOf("", "EXIT", "EXIT");
+    }
+
     private String severalWhens() {
         String number = item("9(2)");
         int value = choices.between(5, 80);
@@ -352,7 +357,7 @@ final class Passages extends PassageWriter {
                 "DISPLAY", letter(),
                 maybe("WHEN -" + choices.between(100, 999) + " THRU " + high + " DISPLAY " + letter()),
                 oneOf("WHEN " + value + " WHEN " + far, "WHEN " + (value - 1) + " THRU " + far + " WHEN 0"),
-                "DISPLAY", letter(),
+                "DISPLAY", letter(), maybeExit(),
                 oneOf("WHEN ANY", "WHEN 0 THRU 99", "WHEN NOT 0"), "DISPLAY", letter(),
                 maybe("WHEN OTHER DISPLAY " + letter()),
                 "END-EVALUATE");
@@ -367,8 +372,8 @@ final class Passages extends PassageWriter {
                 "MOVE", value + "", "TO", first,
                 "MOVE", other + "", "TO", second,
                 "EVALUATE", first, "=", value + "", "ALSO", oneOf("FALSE", "FALSE", "TRUE"), "ALSO", second,
-                "WHEN TRUE ALSO", second, "=", other + "", "ALSO", other + 1 + "", "DISPLAY", letter(),
-                "WHEN TRUE ALSO", second, "=", other + 1 + "", "ALSO", other + "", "DISPLAY", letter(),
+                "WHEN TRUE ALSO", second, "=", other + "", "ALSO", other + 1 + "", "DISPLAY", letter(), maybeExit(),
+                "WHEN TRUE ALSO", second, "=", other + 1 + "", "ALSO", other + "", "DISPLAY", letter(), maybeExit(),
                 "WHEN FALSE ALSO ANY ALSO ANY DISPLAY", letter(),
                 maybe("WHEN OTHER DISPLAY " + letter()),
                 "END-EVALUATE");

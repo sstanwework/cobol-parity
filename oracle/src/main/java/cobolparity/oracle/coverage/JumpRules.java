@@ -2,6 +2,7 @@ package cobolparity.oracle.coverage;
 
 import cobolparity.engine.Detour;
 import cobolparity.engine.OpenPerform;
+import cobolparity.ir.Continue;
 import cobolparity.ir.ControlStatement;
 import cobolparity.ir.Exit;
 import cobolparity.ir.GoTo;
@@ -36,6 +37,9 @@ final class JumpRules extends RuleFinder {
 
     @Override
     void next(Statement statement, boolean isLookedAt) {
+        if (isLookedAt && statement instanceof Continue) {
+            staysInside(Rule.EVALUATE_EXIT, statement);
+        }
         if (isLookedAt && statement instanceof ControlStatement control) {
             switch (control) {
                 case GoTo goTo -> {
@@ -49,6 +53,12 @@ final class JumpRules extends RuleFinder {
                 case InlinePerform perform -> {}
             }
         }
+    }
+
+    /** The run goes on with the next WHEN. Without the rule it would leave the EVALUATE. */
+    private void staysInside(Rule rule, Statement last) {
+        surroundings.staysIn(last).ifPresent(evaluate -> findings.addIf(
+                rule, () -> whatIf.matters(whatIf.now().at(whatIf.behind(evaluate)))));
     }
 
     // GO TO
@@ -78,6 +88,7 @@ final class JumpRules extends RuleFinder {
             jump(whatIf.startOf(goTo.targets().get(number - 1)));
         } else {
             isChosen(Rule.GO_TO_DEPENDING_NONE, goTo, goTo.targets().size());
+            staysInside(Rule.EVALUATE_GO_TO_DEPENDING, goTo);
         }
         if (Bytes.hasBadByte(field)) {
             for (boolean byDistance : new boolean[] {false, true}) {

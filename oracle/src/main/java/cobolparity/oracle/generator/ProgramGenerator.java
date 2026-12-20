@@ -30,7 +30,7 @@ public final class ProgramGenerator {
      * Changes whenever the same seed and recipe give another program than before. A test pins the hashes of a
      * few programs, and they are updated together with this number.
      */
-    public static final int VERSION = 9;
+    public static final int VERSION = 10;
 
     /** A generated program that takes more steps is taken for one that does not end. */
     public static final long MOST_STEPS = 1_000_000;
@@ -648,7 +648,7 @@ public final class ProgramGenerator {
                     yield Optional.empty();
                 }
                 remaining--;
-                yield Optional.of(List.of(depth == 0 ? exit("", 0) : jump(depth)));
+                yield Optional.of(List.of(depth == 0 || choices.oneIn(4) ? exit("", depth) : jump(depth)));
             }
         };
     }

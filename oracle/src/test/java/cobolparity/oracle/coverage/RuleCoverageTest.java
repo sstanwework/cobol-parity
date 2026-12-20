@@ -486,6 +486,20 @@ class RuleCoverageTest {
     }
 
     @Test
+    void whatRunsBehindAWhenThatDoesNotLeaveHasToShow() {
+        for (String other : List.of("WHEN 5 DISPLAY 1", "WHEN OTHER DISPLAY 1")) {
+            assertShowsAndHides(Rule.EVALUATE_EXIT,
+                    code("EVALUATE A WHEN 5 EXIT", other), code("EVALUATE A WHEN 5 EXIT CONTINUE", other));
+            assertShowsAndHides(Rule.EVALUATE_GO_TO_DEPENDING,
+                    code("EVALUATE A WHEN 5", "GO TO P-1 DEPENDING ON A", other + ".", "P-1"),
+                    code("EVALUATE A WHEN 6", "GO TO P-1 DEPENDING ON A", other + ".", "P-1"));
+        }
+        assertShowsAndHides(Rule.EVALUATE_EXIT,
+                code("EVALUATE A WHEN 5 DISPLAY 1 EXIT", "WHEN ANY DISPLAY 1"),
+                code("EVALUATE A WHEN 5 DISPLAY 1 EXIT", "WHEN 1 DISPLAY 1"));
+    }
+
+    @Test
     void whereAnExitLeadsHasToShow() {
         assertShowsAndHides(Rule.EXIT, code("EXIT", "DISPLAY 1"), code("DISPLAY 1", "EXIT"));
         assertShowsAndHides(Rule.EXIT_PARAGRAPH,

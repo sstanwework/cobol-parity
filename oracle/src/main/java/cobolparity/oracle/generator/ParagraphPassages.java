@@ -155,14 +155,20 @@ final class ParagraphPassages extends PassageWriter {
         String tooLong = fresh(oneOf("9(10)", "S9(11)", "9(12)"), "4294967298");
         String bad = choices.oneIn(3)
                 ? fresh("S9(3)", quoted(" 01")) : fresh("9(2)", quoted(choices.pick("ABCPQR") + "1"));
+        String noNumber = oneOf("0", "3", "4");
         String nothingChosen = lines(
-                "MOVE", oneOf("0", "3", "4"), "TO", none + ".",
+                "MOVE", noNumber, "TO", none + ".",
                 "GO TO", two, three, oneOf("DEPENDING ON ", "DEPENDING ") + none + ".", show());
+        String nothingChosenInWhen = lines(
+                "MOVE", noNumber, "TO", none + ".",
+                "EVALUATE", none, "WHEN", noNumber, "GO TO", two, three, "DEPENDING ON", none,
+                oneOf("WHEN ANY", "WHEN OTHER"), "DISPLAY", letter(), "END-EVALUATE.");
         String decimalPlaces = lines(
                 "MOVE 1." + choices.between(5, 9), "TO", tenths + ".",
                 "GO TO", two, three, "DEPENDING ON", tenths + ".");
         return lines(
-                first + ".", oneOf(nothingChosen, decimalPlaces, nothingChosen + " " + decimalPlaces),
+                first + ".", oneOf(nothingChosen, nothingChosenInWhen, nothingChosenInWhen),
+                oneOf("", decimalPlaces, decimalPlaces),
                 two + ".", "GO TO", three, four, "DEPENDING ON", tooLong + ".",
                 three + ".", show(),
                 four + ".", "GO TO", five, "DEPENDING ON", bad + ".", show(),

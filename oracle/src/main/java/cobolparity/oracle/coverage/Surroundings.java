@@ -1,6 +1,7 @@
 package cobolparity.oracle.coverage;
 
 import cobolparity.ir.ArithmeticStatement;
+import cobolparity.ir.Branch;
 import cobolparity.ir.Choice;
 import cobolparity.ir.Continue;
 import cobolparity.ir.ControlStatement;
@@ -15,6 +16,7 @@ import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /** Where each statement of a program stands, and how its paragraphs and sections belong together. */
 final class Surroundings {
@@ -49,6 +51,8 @@ final class Surroundings {
     private final List<Procedure> procedures;
     /** Two statements can be equal, so this is about identity. */
     private final Map<Statement, Place> places = new IdentityHashMap<>();
+    /** The last statements of the WHENs behind which the next one is tested, with their EVALUATEs. */
+    private final Map<Statement, Choice> stayingInside = new IdentityHashMap<>();
 
     Surroundings(Program program) {
         procedures = program.procedures();
@@ -69,7 +73,12 @@ final class Surroundings {
                     note(arithmetic.phrases().notOnSizeError(), place.in(Kind.PHRASE));
                 }
                 case Choice choice -> {
-                    choice.branches().forEach(branch -> note(branch.statements(), place.in(Kind.BRANCH)));
+                    for (Branch branch : choice.branches()) {
+                        note(branch.statements(), place.in(Kind.BRANCH));
+                        if (branch.goesOn()) {
+                            stayingInside.put(branch.statements().getLast(), choice);
+                        }
+                    }
                     note(choice.otherwise(), place.in(Kind.BRANCH));
                 }
                 case InlinePerform perform -> note(perform.statements(), place.inside(perform));
@@ -97,6 +106,11 @@ final class Surroundings {
     /** Whether the statement stands directly in a branch of an IF or EVALUATE. */
     boolean isInBranch(Statement statement) {
         return places.get(statement).kind() == Kind.BRANCH;
+    }
+
+    /** The EVALUATE in which the run stays behind the statement, if it is one at the end of a WHEN that does this. */
+    Optional<Choice> staysIn(Statement statement) {
+        return Optional.ofNullable(stayingInside.get(statement));
     }
 
     /** The inline PERFORMs around a statement, the innermost last. */

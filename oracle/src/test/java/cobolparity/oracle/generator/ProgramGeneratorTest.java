@@ -42,6 +42,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.BiConsumer;
 import org.junit.jupiter.api.Test;
@@ -90,17 +91,17 @@ class ProgramGeneratorTest {
      */
     @Test
     void theSourceOfAFewSeedsIsPinned() {
-        assertEquals(9, ProgramGenerator.VERSION);
+        assertEquals(10, ProgramGenerator.VERSION);
         assertEquals("3fa694e987987296", hash(1, SIZE));
-        assertEquals("16c617c59d2f31bd", hash(2, SIZE));
-        assertEquals("af75f9691b5558b2", hash(3, SIZE));
-        assertEquals("7c9b9d1e7d95b42b", hash(20_000, SIZE));
-        assertEquals("c756651ea98755f8", hash(Long.MAX_VALUE, SIZE));
-        assertEquals("8ceb5698cf0dab8c", hash(-1, SIZE));
+        assertEquals("d2b504c48f8b821e", hash(2, SIZE));
+        assertEquals("fe055a6d524ce82c", hash(3, SIZE));
+        assertEquals("cd4905b643b7a75f", hash(20_000, SIZE));
+        assertEquals("67204cd3ee6e197d", hash(Long.MAX_VALUE, SIZE));
+        assertEquals("82f433ede4e8a737", hash(-1, SIZE));
         assertEquals("1f0a496c84c02181", hash(7, 5));
-        assertEquals("4ca5ef60a777719c", hash(7, 300));
-        assertEquals("ab4019976317d281", hash(1, REALISTIC));
-        assertEquals("100df9743c7653ba", hash(20_000, REALISTIC));
+        assertEquals("9680e1abdcd1955b", hash(7, 300));
+        assertEquals("05dede77bb3d2a03", hash(1, REALISTIC));
+        assertEquals("495811fb2cec57cf", hash(20_000, REALISTIC));
         assertEquals("20d178cc12ee7353", hash(7, new Recipe(Profile.REALISTIC, 30)));
     }
 
@@ -580,7 +581,7 @@ class ProgramGeneratorTest {
                 "(item) with number", "(item) with text", "(item) with ZERO", "item with (text)",
                 "(number) with formula", "formula with (number)", "(item) with item", "item with (item)",
                 "(item) with formula", "formula with (item)", "(number) with item", "item with (number)",
-                "number with (item)", "ZERO with (item)"));
+                "(number) with (item)"));
         for (String inner : List.of("Relation", "Test", "Name", "Distributed", "Joined", "Negated", "Grouped")) {
             expected.add("NOT " + inner);
         }
@@ -589,7 +590,27 @@ class ProgramGeneratorTest {
                 "short behind a condition", "AND", "OR", "AND with parentheses on the right",
                 "OR with parentheses on the right"));
         Set<String> found = new TreeSet<>();
-        forSeeds(5000, 200, (seed, program) -> Statements.visit(program.allStatements(), statement -> {
+        forSeeds(5000, 200, (seed, program) -> found.addAll(conditionForms(program)));
+        // So rare that these seeds need not have them. The next test has a seed for each.
+        found.removeAll(RARE_CONDITIONS.keySet());
+        assertTheSame(expected, found);
+    }
+
+    /** Conditions that only one in thousands of programs has, each with a seed that draws it with size 200. */
+    private static final Map<String, Long> RARE_CONDITIONS =
+            new TreeMap<>(Map.of("number with (item)", 874L, "ZERO with (item)", 6190L));
+
+    /** After a change of the generator, look for another seed that draws the form. There has to be one. */
+    @Test
+    void theRareFormsOfConditionCanBeDrawnToo() {
+        RARE_CONDITIONS.forEach((form, seed) -> assertTrue(
+                conditionForms(ProgramGenerator.generate(seed, 200)).contains(form),
+                "seed " + seed + ", size 200, has no condition of the form " + form));
+    }
+
+    private static Set<String> conditionForms(SourceProgram program) {
+        Set<String> found = new TreeSet<>();
+        Statements.visit(program.allStatements(), statement -> {
             switch (statement) {
                 case If choice -> conditionForms(choice.condition(), false, found);
                 case SourceStatement.Perform perform ->
@@ -603,8 +624,8 @@ class ProgramGeneratorTest {
                 });
                 default -> {}
             }
-        }));
-        assertTheSame(expected, found);
+        });
+        return found;
     }
 
     private static List<Selection> selections(Evaluate evaluate) {
