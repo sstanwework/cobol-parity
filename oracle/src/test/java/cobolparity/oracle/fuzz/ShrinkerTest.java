@@ -505,15 +505,21 @@ class ShrinkerTest {
     /** A WHEN cannot be without a statement. Then CONTINUE is left, which does less than EXIT. */
     @Test
     void anExitThatTheErrorDoesNotNeedBecomesContinue() {
-        for (String exit : List.of("EXIT", "EXIT PARAGRAPH", "EXIT SECTION")) {
-            SourceProgram program = SourceProgram.read("""
-                           IDENTIFICATION DIVISION.
-                           PROGRAM-ID. SMALL.
-                           PROCEDURE DIVISION.
-                               EVALUATE TRUE WHEN ANY %s.
-                    """.formatted(exit).getBytes(StandardCharsets.US_ASCII)).orElseThrow();
+        SourceProgram program = SourceProgram.read("""
+                       IDENTIFICATION DIVISION.
+                       PROGRAM-ID. SMALL.
+                       PROCEDURE DIVISION.
+                           EVALUATE TRUE WHEN ANY EXIT.
+                """.getBytes(StandardCharsets.US_ASCII)).orElseThrow();
+        for (String part : List.of("", "PARAGRAPH", "SECTION")) {
+            // It is written as plainly as a CONTINUE would be. So only the word itself can make a difference.
+            SourceStatement exit = new SourceStatement.Exit(part, true, List.of());
+            SourceStatement evaluate = new Evaluate(
+                    List.of(new Selection.Truth(true)),
+                    List.of(new When(List.of(List.of(new Selection.Any())), List.of(exit))),
+                    List.of(), false, true, List.of());
             Judge judge = new InventedError(shrunk -> anyStatement(shrunk, Evaluate.class::isInstance));
-            String source = text(shrink(judge, program).program());
+            String source = text(shrink(judge, program.withStatements(List.of(evaluate))).program());
             assertTrue(source.strip().replaceAll("\\s+", " ").endsWith(" EVALUATE TRUE WHEN ANY CONTINUE."), source);
         }
     }
