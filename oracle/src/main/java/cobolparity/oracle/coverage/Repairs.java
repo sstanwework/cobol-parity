@@ -89,7 +89,7 @@ final class Repairs implements RunObserver {
             case Display display -> Optional.of(Rule.STORED_SIGN_REPAIR);
             case Move move -> Optional.of(Rule.STORED_SIGN_REPAIR);
             case ArithmeticStatement arithmetic -> Optional.of(Rule.OPERAND_SIGN_REPAIR);
-            case Choice choice -> Optional.empty();
+            case Choice choice -> Optional.of(Rule.COMPARE_BAD_SIGN);
             case Continue nothing -> Optional.empty();
             case StopRun stop -> Optional.empty();
         };

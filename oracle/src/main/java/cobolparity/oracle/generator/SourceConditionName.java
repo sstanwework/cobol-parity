@@ -33,6 +33,10 @@ public record SourceConditionName(
         }
     }
 
+    public SourceConditionName withValues(List<Range> values) {
+        return new SourceConditionName(name, values, whenFalse, wording, looks);
+    }
+
     public SourceConditionName withLooks(List<Look> looks) {
         return new SourceConditionName(name, values, whenFalse, wording, looks);
     }

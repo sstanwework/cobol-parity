@@ -224,120 +224,90 @@ Standard COBOL leaves all of these open. GnuCOBOL reads numbers in three ways.
 ## Conditions
 
 [ADR-0006](adr/0006-conditions.md) says how conditions are read and compared. The marks are the same as in the
-tables above. These rules have no ids yet, because the generator does not write conditions.
+tables above.
 
 ### Comparing
 
-1. Two numbers are compared by their value, whatever their sizes and decimal places are. A negative zero equals zero.
-   (`compare-numbers`)
-2. Every operator has a spelling in words. `IS`, `TO` and `THAN` can be left out, and `NOT` in front of an operator
-   turns it around. `A > OR = B` compiles and `A > = B` does not. Behind `NOT`, `cobc` takes `GREATER THAN OR EQUAL
-   TO` but not `GREATER THAN OR =`. `A EQUAL TO(6)` compiles and `A GREATER THAN(6)` does not: where words of an
-   operator belong together, a space has to follow. (`compare-operators`)
-3. Beside a text, a number is its digits: sign and decimal point do not count. So a `PIC 9(3)` that holds 5 equals
-   `"005"` and not `"5"`. (`compare-number-with-text`) (surprising)
-4. Two texts are compared character by character, by their codes. The shorter one counts as filled up with spaces.
-   (`compare-texts`)
-5. A numeric literal beside an alphanumeric item counts as a text: its digits without the decimal point, behind its
-   sign. If it has as many digits as the item has characters, the sign pushes the last digit out, so `"-12"` in a
-   `PIC X(3)` equals -125. An item of one character and -5 behind it are compared without the sign, and with -5 in
-   front only the sign is left. (`compare-text-with-number`) (surprising, open)
-6. `ZERO` is the number 0 beside a number, and a text of zeros in the length of the item beside an alphanumeric one.
-   `SPACE` is a text of spaces, also beside a number. (`compare-figurative`)
-7. `cobc` settles a comparison with a literal that has more digits in front of the decimal point than the item. It
-   does not look at the sign, so nothing is greater than -1000 for a `PIC S9(3)`. A text of digits counts as such a
-   literal too. A literal with more decimal places than the item is never equal to it. (`compare-literal-too-long`)
-   (surprising)
-8. If one side is an expression, both sides are calculated, and an item on the other side is read as in `COMPUTE`.
-   (`compare-expression`)
-9. A division by zero in a condition is no error. The result counts as larger than any number, or smaller if the
-   dividend is negative. It keeps the digits of the dividend, so `A / 0 = A / 0` is true, and so are `0 / 0 = 0` and
-   `1.5 / 0 = 15 / 0`. What is calculated from it has the digits of the left side. (`compare-division-by-zero`)
-   (surprising, open)
-10. A literal behind `+` or `-` in a condition gets decimal places, and keeps them for the rest of the run, as in
-    `COMPUTE`. (`compare-literal-places`) (surprising)
+| Id | Rule | Corpus program | Note |
+|----|------|----------------|------|
+| `compare-numbers` | Two numbers are compared by their value, whatever their sizes and decimal places are. A negative zero equals zero. | `compare-numbers` | |
+| `compare-operators` | Every operator has a spelling in words. `IS`, `TO` and `THAN` can be left out, and `NOT` in front of an operator turns it around. `A > OR = B` compiles and `A > = B` does not. Behind `NOT`, `cobc` takes `GREATER THAN OR EQUAL TO` but not `GREATER THAN OR =`. `A EQUAL TO(6)` compiles and `A GREATER THAN(6)` does not: where words of an operator belong together, a space has to follow. | `compare-operators` | |
+| `compare-number-with-text` | Beside a text, a number is its digits: sign and decimal point do not count. So a `PIC 9(3)` that holds 5 equals `"005"` and not `"5"`. | `compare-number-with-text` | surprising |
+| `compare-texts` | Two texts are compared character by character, by their codes. The shorter one counts as filled up with spaces. | `compare-texts` | |
+| `compare-text-with-number` | A numeric literal beside an alphanumeric item counts as a text: its digits without the decimal point, behind its sign. If it has as many digits as the item has characters, the sign pushes the last digit out, so `"-12"` in a `PIC X(3)` equals -125. An item of one character and -5 behind it are compared without the sign, and with -5 in front only the sign is left. | `compare-text-with-number` | surprising, open |
+| `compare-figurative` | `ZERO` is the number 0 beside a number, and a text of zeros in the length of the item beside an alphanumeric one. `SPACE` is a text of spaces, also beside a number. | `compare-figurative` | |
+| `compare-literal-too-long` | `cobc` settles a comparison with a literal that has more digits in front of the decimal point than the item. It does not look at the sign, so nothing is greater than -1000 for a `PIC S9(3)`. A text of digits counts as such a literal too. A literal with more decimal places than the item is never equal to it. | `compare-literal-too-long` | surprising |
+| `compare-expression` | If one side is an expression, both sides are calculated, and an item on the other side is read as in `COMPUTE`. | `compare-expression` | |
+| `compare-division-by-zero` | A division by zero in a condition is no error. The result counts as larger than any number, or smaller if the dividend is negative. It keeps the digits of the dividend, so `A / 0 = A / 0` is true, and so are `0 / 0 = 0` and `1.5 / 0 = 15 / 0`. What is calculated from it has the digits of the left side. | `compare-division-by-zero` | surprising, open |
+| `compare-literal-places` | A literal behind `+` or `-` in a condition gets decimal places, and keeps them for the rest of the run, as in `COMPUTE`. | `compare-literal-places` | surprising |
 
 ### Comparing bytes that are not digits
 
-1. Two unsigned items with the same digits and decimal places are compared byte by byte. (`compare-equal-pictures`)
-   (open)
-2. Otherwise a byte counts as its distance from the character `0`. For a whole item of up to 18 digits this is so for
-   every byte, if a whole item of that size or a whole literal is on the other side. Everything else is read as in
-   arithmetic, where spaces in front do not count and a number below zero wraps around. So three spaces are less than
-   a `PIC 9` with 0 in it, and greater than a `PIC 9V9` with 0. (`compare-bad-bytes`) (surprising, open)
-3. Reading a signed item repairs a last byte that can be no digit. A whole item in front of another one, or of a whole
-   literal, keeps that byte, but the byte counts as 0 all the same. A space stays in any case. It counts as 0 on the
-   left and as -16 on the right, so `A = A` can be false. (`compare-bad-sign`) (surprising, open)
+| Id | Rule | Corpus program | Note |
+|----|------|----------------|------|
+| `compare-equal-pictures` | Two unsigned items with the same digits and decimal places are compared byte by byte. | `compare-equal-pictures` | open |
+| `compare-bad-bytes` | Otherwise a byte counts as its distance from the character `0`. For a whole item of up to 18 digits this is so for every byte, if a whole item of that size or a whole literal is on the other side. Everything else is read as in arithmetic, where spaces in front do not count and a number below zero wraps around. So three spaces are less than a `PIC 9` with 0 in it, and greater than a `PIC 9V9` with 0. | `compare-bad-bytes` | surprising, open |
+| `compare-bad-sign` | Reading a signed item repairs a last byte that can be no digit. A whole item in front of another one, or of a whole literal, keeps that byte, but the byte counts as 0 all the same. A space stays in any case. It counts as 0 on the left and as -16 on the right, so `A = A` can be false. | `compare-bad-sign` | surprising, open |
 
 ### Class and sign conditions
 
-1. `NUMERIC` is true when every character is a digit. The last digit of a signed item can carry its sign. Spaces are
-   not numeric. (`class-numeric`)
-2. `ALPHABETIC` is true for letters and spaces, and can be asked of a numeric item too. `ALPHABETIC-LOWER` and
-   `ALPHABETIC-UPPER` take letters of one case, and spaces. (`class-alphabetic`)
-3. `POSITIVE`, `NEGATIVE` and `ZERO` compare with zero. An alphanumeric item is compared with a text of zeros, so
-   `"0"` in a `PIC X(3)` is negative. (`sign-condition`) (surprising)
+| Id | Rule | Corpus program | Note |
+|----|------|----------------|------|
+| `class-numeric` | `NUMERIC` is true when every character is a digit. The last digit of a signed item can carry its sign. Spaces are not numeric. | `class-numeric` | |
+| `class-alphabetic` | `ALPHABETIC` is true for letters and spaces, and can be asked of a numeric item too. `ALPHABETIC-LOWER` and `ALPHABETIC-UPPER` take letters of one case, and spaces. | `class-alphabetic` | |
+| `sign-condition` | `POSITIVE`, `NEGATIVE` and `ZERO` compare with zero. An alphanumeric item is compared with a text of zeros, so `"0"` in a `PIC X(3)` is negative. | `sign-condition` | surprising |
 
 ### Conditions of several parts
 
-1. `NOT` is carried out first, then `AND`, then `OR`. Parentheses change that. (`condition-order`)
-2. `AND` stops at the first part that is false, and `OR` at the first one that is true. This can be seen, because a
-   comparison that is not reached does not repair the sign of its item. (`condition-short-circuit`)
-3. Behind `AND` and `OR` the left side can be left out, and the operator too. The last comparison has them: `A = 1 OR
-   B = 2 OR 3` asks whether `B = 3`. Class and sign conditions do not count as a comparison here.
-   (`condition-abbreviated`)
-4. `NOT` beside an operator belongs to it and is carried on: `A NOT = 5 OR 6` is true for every `A`. Any other `NOT` is
-   for one part only: `NOT A = 5 OR 6` means `(NOT A = 5) OR A = 6`. (`condition-abbreviated-not`) (surprising)
-5. With parentheses the last comparison is not always the one in front. `A = (B OR C = D)` means `C = B OR C = D`,
-   `A = (B = C)` means `B = C`, and the `C` in `A = B OR (C AND D > E)` means `D > C`.
-   (`condition-abbreviated-parentheses`) (surprising)
+| Id | Rule | Corpus program | Note |
+|----|------|----------------|------|
+| `condition-order` | `NOT` is carried out first, then `AND`, then `OR`. Parentheses change that. | `condition-order` | |
+| `condition-short-circuit` | `AND` stops at the first part that is false, and `OR` at the first one that is true. This can be seen, because a comparison that is not reached does not repair the sign of its item. | `condition-short-circuit` | |
+| `condition-abbreviated` | Behind `AND` and `OR` the left side can be left out, and the operator too. The last comparison has them: `A = 1 OR B = 2 OR 3` asks whether `B = 3`. Class and sign conditions do not count as a comparison here. | `condition-abbreviated` | |
+| `condition-abbreviated-not` | `NOT` beside an operator belongs to it and is carried on: `A NOT = 5 OR 6` is true for every `A`. Any other `NOT` is for one part only: `NOT A = 5 OR 6` means `(NOT A = 5) OR A = 6`. | `condition-abbreviated-not` | surprising |
+| `condition-abbreviated-parentheses` | With parentheses the last comparison is not always the one in front. `A = (B OR C = D)` means `C = B OR C = D`, `A = (B = C)` means `B = C`, and the `C` in `A = B OR (C AND D > E)` means `D > C`. | `condition-abbreviated-parentheses` | surprising |
 
 `cobc` does not compile `A IS ZERO AND B = 7`, although it compiles `B = 7 AND A IS ZERO`. It also refuses a `NOT` in
 front of a comparison with a `NOT` of its own, as in `NOT A NOT = 1`. The front end does the same.
 
 ### Condition names
 
-1. A condition name asks whether its item has one of the values, or one between two of them. Each value is compared as
-   if it stood in a condition of its own, behind the item. A range whose ends are the wrong way round has no values.
-   (`condition-name`, `condition-name-bad-values`)
-2. `SET ... TO TRUE` moves the first value, or the lower end of the first range, with the rules of `MOVE`. So the
-   condition can still be false: `VALUE -5` puts 005 into an unsigned item. Several names are set from left to right.
-   (`set-true`) (surprising)
-3. `SET ... TO FALSE` moves the value behind `FALSE`. Nothing checks that it makes the condition false. (`set-false`)
+| Id | Rule | Corpus program | Note |
+|----|------|----------------|------|
+| `condition-name` | A condition name asks whether its item has one of the values, or one between two of them. Each value is compared as if it stood in a condition of its own, behind the item. A range whose ends are the wrong way round has no values. | `condition-name`, `condition-name-bad-values` | |
+| `set-true` | `SET ... TO TRUE` moves the first value, or the lower end of the first range, with the rules of `MOVE`. So the condition can still be false: `VALUE -5` puts 005 into an unsigned item. Several names are set from left to right. | `set-true` | surprising |
+| `set-false` | `SET ... TO FALSE` moves the value behind `FALSE`. Nothing checks that it makes the condition false. | `set-false` | |
 
 A condition name does not change the subject for what is left out behind it: `A = 1 OR N OR 2` asks for `A = 2`. `cobc`
 does not compile `A = N`, but compiles `A = (N)` and takes it for `N`.
 
 ### IF
 
-1. `IF` runs the statements behind the condition when it is true, and those behind `ELSE` when it is not. `THEN`,
-   `ELSE` and `END-IF` can be left out. (`if-else`)
-2. `ELSE` belongs to the last `IF` that has none yet. (`if-nearest-else`)
-3. A period ends every `IF` that is still open. (`if-period`)
-4. A `SIZE ERROR` phrase in a branch ends at `ELSE` or `END-IF`. An `IF` in a phrase ends where the other phrase
-   starts. (`if-in-size-error`)
-5. `STOP RUN` in a branch ends the run. (`if-stop-run`)
-6. `CONTINUE` does nothing. It still counts as a statement: with `ON SIZE ERROR CONTINUE` a receiver keeps its bytes
-   when the result is too large. (`continue`)
+| Id | Rule | Corpus program | Note |
+|----|------|----------------|------|
+| `if-else` | `IF` runs the statements behind the condition when it is true, and those behind `ELSE` when it is not. `THEN`, `ELSE` and `END-IF` can be left out. | `if-else` | |
+| `if-nearest-else` | `ELSE` belongs to the last `IF` that has none yet. | `if-nearest-else` | |
+| `if-period` | A period ends every `IF` that is still open. | `if-period` | |
+| `if-in-size-error` | A `SIZE ERROR` phrase in a branch ends at `ELSE` or `END-IF`. An `IF` in a phrase ends where the other phrase starts. | `if-in-size-error` | |
+| `if-stop-run` | `STOP RUN` in a branch ends the run. | `if-stop-run` | |
+| `continue` | `CONTINUE` does nothing. It still counts as a statement: with `ON SIZE ERROR CONTINUE` a receiver keeps its bytes when the result is too large. | `continue` | |
 
 ### EVALUATE
 
 `cobc` makes a chain of ifs from an `EVALUATE`. So the rules for conditions apply, and this is what it compares:
 
-1. The first `WHEN` that matches wins. If none does, `WHEN OTHER` runs. (`evaluate-first-match`)
-2. `WHEN`s without statements between them share the statements behind the last one. (`evaluate-stacked-when`)
-3. The subject stands in front of the object and is compared with it as in an `IF`, so a `PIC 9(3)` with 5 matches
-   `"005"` and not `"5"`. (`evaluate-object`)
-4. `1 THRU 5` asks for `1 <= A AND A <= 5`. (`evaluate-range`)
-5. `NOT` in front of a range is for the whole range. (`evaluate-not`)
-6. With several subjects every object has to match its subject. `ANY` matches everything. (`evaluate-also`)
-7. With `TRUE` as the subject a condition matches when it is true, and with `FALSE` when it is false.
-   (`evaluate-true`)
-8. With a condition as the subject, `TRUE` and `FALSE` are the objects. (`evaluate-condition`)
-9. Each `WHEN` reads the subjects again. This can be seen, because the lower end of a range stands in front of the
-   subject, and the subject gets its sign repaired. (`evaluate-reads-again`) (surprising)
-10. A `WHEN` belongs to the last `EVALUATE` that can still have one. That ends with `END-EVALUATE` and with
-    `WHEN OTHER`. An `IF` in a branch ends at the next `WHEN`. (`evaluate-nested`)
+| Id | Rule | Corpus program | Note |
+|----|------|----------------|------|
+| `evaluate-first-match` | The first `WHEN` that matches wins. If none does, `WHEN OTHER` runs. | `evaluate-first-match` | |
+| `evaluate-stacked-when` | `WHEN`s without statements between them share the statements behind the last one. | `evaluate-stacked-when` | |
+| `evaluate-object` | The subject stands in front of the object and is compared with it as in an `IF`, so a `PIC 9(3)` with 5 matches `"005"` and not `"5"`. | `evaluate-object` | |
+| `evaluate-range` | `1 THRU 5` asks for `1 <= A AND A <= 5`. | `evaluate-range` | |
+| `evaluate-not` | `NOT` in front of a range is for the whole range. | `evaluate-not` | |
+| `evaluate-also` | With several subjects every object has to match its subject. `ANY` matches everything. | `evaluate-also` | |
+| `evaluate-true` | With `TRUE` as the subject a condition matches when it is true, and with `FALSE` when it is false. | `evaluate-true` | |
+| `evaluate-condition` | With a condition as the subject, `TRUE` and `FALSE` are the objects. | `evaluate-condition` | |
+| `evaluate-reads-again` | Each `WHEN` reads the subjects again. This can be seen, because the lower end of a range stands in front of the subject, and the subject gets its sign repaired. | `evaluate-reads-again` | surprising |
+| `evaluate-nested` | A `WHEN` belongs to the last `EVALUATE` that can still have one. That ends with `END-EVALUATE` and with `WHEN OTHER`. An `IF` in a branch ends at the next `WHEN`. | `evaluate-nested` | |
 
 `cobc` compiles 31 nested `EVALUATE`s and 31 subjects, and no more.
 

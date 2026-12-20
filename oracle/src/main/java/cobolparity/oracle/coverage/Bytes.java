@@ -21,6 +21,12 @@ final class Bytes {
         return !isDigit(b) && !isNegativeDigit(b) && b != ' ';
     }
 
+    /** Whether a signed item ends with a byte that is neither a digit nor a negative one. */
+    static boolean hasBadSign(Field field) {
+        byte last = last(field.bytes());
+        return isSigned(field) && !isDigit(last) && !isNegativeDigit(last);
+    }
+
     static byte last(byte[] bytes) {
         return bytes[bytes.length - 1];
     }

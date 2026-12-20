@@ -5,6 +5,7 @@ import cobolparity.engine.RunObserver;
 import cobolparity.frontend.Frontend;
 import cobolparity.frontend.UnsupportedFeatureException;
 import cobolparity.ir.Program;
+import cobolparity.oracle.generator.SourceProgram;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
@@ -31,9 +32,13 @@ public final class RuleCoverage {
         runRules.finished();
         run(program, new MoveRules(findings));
         run(program, new ArithmeticRules(new WrittenStatements(code, program, unfolded.orElse(program)), findings));
+        DecisionRules decisions = new DecisionRules(findings);
+        run(program, decisions);
+        decisions.finished();
         Repairs repairs = new Repairs(findings);
         run(program, repairs);
         repairs.finished();
+        SourceProgram.read(source).ifPresent(written -> Rewriting.find(program, written, findings));
         findings.addIf(Rule.COMPUTE_CONSTANTS, () -> unfolded.isEmpty() || WhatIf.differ(program, unfolded.get()));
         return findings.rules();
     }

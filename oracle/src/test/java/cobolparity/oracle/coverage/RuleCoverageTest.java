@@ -311,6 +311,126 @@ class RuleCoverageTest {
                 .contains(Rule.LITERAL_KEEPS_PLACES));
     }
 
+    // Conditions
+
+    /** What every test about conditions has: A is 5, B is 6, X is a text, and the last byte of S is no digit. */
+    private static final String ITEMS = String.join("\n       ",
+            "9(3) VALUE 5.",
+            "01 B PIC 9(3) VALUE 6.",
+            "01 D PIC 9V9 VALUE 5.",
+            "01 X PIC X(3) VALUE \"5\".",
+            "01 S PIC S9(3) VALUE \"12A\"");
+
+    /** @param hiding the same statement with something in it that makes the rule not matter */
+    private static void assertShowsAndHides(Rule rule, String showing, String hiding) {
+        assertShows(rule, ITEMS, showing);
+        assertHides(rule, ITEMS, hiding);
+    }
+
+    /** Both answers have to lead to something else, and without the rule the answer has to be another one. */
+    @Test
+    void aComparisonCountsOnlyIfItsResultShows() {
+        assertShowsAndHides(Rule.COMPARE_NUMBERS, "IF A = D DISPLAY 1", "IF A = D CONTINUE");
+        assertShowsAndHides(Rule.COMPARE_OPERATORS, "IF A NOT > 5 DISPLAY 1", "IF A NOT > 5 CONTINUE");
+        assertShowsAndHides(Rule.COMPARE_NUMBER_WITH_TEXT, "IF A = \"005\" DISPLAY 1", "IF A = \"777\" DISPLAY 1");
+        assertShowsAndHides(Rule.COMPARE_TEXTS, "IF X = \"5\" DISPLAY 1", "IF X = \"6\" DISPLAY 1");
+        assertShowsAndHides(Rule.COMPARE_TEXT_WITH_NUMBER,
+                "MOVE \"50\" TO X IF X = 5.0 DISPLAY 1", "MOVE \"50\" TO X IF X = 7.0 DISPLAY 1");
+        assertShowsAndHides(Rule.COMPARE_FIGURATIVE,
+                "MOVE \"0\" TO X IF X = ZERO DISPLAY 1", "MOVE \"5\" TO X IF X = ZERO DISPLAY 1");
+        assertShowsAndHides(Rule.COMPARE_LITERAL_TOO_LONG, "IF A > -1000 DISPLAY 1", "IF A < 1000 DISPLAY 1");
+        assertShowsAndHides(Rule.COMPARE_EXPRESSION, "IF A / 2 > 2 DISPLAY 1", "IF A / 2 < 9 DISPLAY 1");
+        assertShowsAndHides(Rule.COMPARE_DIVISION_BY_ZERO, "IF A / 0 > 9 DISPLAY 1", "IF A / 0 > -9 DISPLAY 1");
+    }
+
+    @Test
+    void howBytesThatAreNoDigitsAreComparedHasToShow() {
+        String blank = "9(3) VALUE \"  5\".\n       01 B PIC ";
+        assertShows(Rule.COMPARE_EQUAL_PICTURES, blank + "9(3) VALUE 5", "IF A < B DISPLAY 1");
+        assertHides(Rule.COMPARE_EQUAL_PICTURES, blank + "9(3) VALUE 5", "IF A NOT > B DISPLAY 1");
+        assertShows(Rule.COMPARE_BAD_BYTES, blank + "9(4) VALUE 5", "IF A < B DISPLAY 1");
+        assertHides(Rule.COMPARE_BAD_BYTES, blank + "9(4) VALUE 5", "IF A < 999 DISPLAY 1");
+        // This one is about the item as well: whether it keeps its last byte.
+        assertShowsAndHides(Rule.COMPARE_BAD_SIGN, "IF 0 < S CONTINUE", "IF A = 5 CONTINUE");
+    }
+
+    @Test
+    void aTestCountsOnlyIfItsResultShows() {
+        assertShowsAndHides(Rule.CLASS_NUMERIC, "IF S NUMERIC DISPLAY 1", "IF S NUMERIC CONTINUE");
+        assertShowsAndHides(Rule.CLASS_ALPHABETIC, "IF X ALPHABETIC DISPLAY 1", "IF X NUMERIC DISPLAY 1");
+        assertShowsAndHides(Rule.SIGN_CONDITION, "IF A POSITIVE DISPLAY 1", "IF A POSITIVE CONTINUE");
+    }
+
+    /** Another way to read the condition has to give another answer. */
+    @Test
+    void howAConditionIsReadHasToShow() {
+        assertShowsAndHides(Rule.CONDITION_ORDER,
+                "IF A = 5 OR B = 6 AND B = 7 DISPLAY 1", "IF A = 5 OR B = 6 AND B = 6 DISPLAY 1");
+        assertShowsAndHides(Rule.CONDITION_SHORT_CIRCUIT,
+                "IF A = 5 OR 0 < S CONTINUE", "IF A = 6 OR 0 < S CONTINUE");
+        assertShowsAndHides(Rule.CONDITION_ABBREVIATED,
+                "IF A = 4 OR 5 DISPLAY 1", "IF A = 5 OR 4 DISPLAY 1");
+        assertShowsAndHides(Rule.CONDITION_ABBREVIATED_NOT,
+                "IF A NOT = 5 OR 6 DISPLAY 1", "IF A NOT = 7 OR 8 DISPLAY 1");
+        assertShowsAndHides(Rule.CONDITION_ABBREVIATED_PARENTHESES,
+                "IF A = (6 OR B = 7) DISPLAY 1", "IF A = (5 OR 6) DISPLAY 1");
+    }
+
+    @Test
+    void aConditionNameCountsOnlyIfItShows() {
+        String items = "9 VALUE 5.\n         88 N VALUES 1 4 THRU 6 FALSE 2";
+        assertShows(Rule.CONDITION_NAME, items, "IF N DISPLAY 1");
+        assertHides(Rule.CONDITION_NAME, items, "MOVE 1 TO A IF N DISPLAY 1");
+        assertShows(Rule.SET_TRUE, items, "SET N TO TRUE");
+        assertHides(Rule.SET_TRUE, items, "SET N TO TRUE MOVE 1 TO A");
+        assertShows(Rule.SET_FALSE, items, "SET N TO FALSE");
+        assertHides(Rule.SET_FALSE, items, "SET N TO FALSE MOVE 1 TO A");
+    }
+
+    /** The statements have to stand in another branch without the rule, and that has to make a difference. */
+    @Test
+    void whereABranchEndsHasToShow() {
+        assertShowsAndHides(Rule.IF_ELSE,
+                "IF A = 5 DISPLAY 1 ELSE DISPLAY 2", "IF A = 5 DISPLAY 1 ELSE DISPLAY 1");
+        assertShowsAndHides(Rule.IF_NEAREST_ELSE,
+                "IF A = 6 IF A = 5 DISPLAY 1 ELSE DISPLAY 2", "IF A = 5 IF A = 5 DISPLAY 1 ELSE DISPLAY 2");
+        assertShowsAndHides(Rule.IF_PERIOD,
+                "IF A = 6 DISPLAY 1. DISPLAY 2", "IF A = 5 DISPLAY 1. DISPLAY 2");
+        assertShowsAndHides(Rule.IF_IN_SIZE_ERROR,
+                "IF A = 5 ADD 999 TO A SIZE ERROR DISPLAY 1\n           ELSE DISPLAY 2",
+                "IF A = 5 ADD 9 TO A SIZE ERROR DISPLAY 1\n           ELSE DISPLAY 2");
+        assertShowsAndHides(Rule.IF_STOP_RUN,
+                "IF A = 5 STOP RUN END-IF DISPLAY 1", "IF A = 5 STOP RUN END-IF STOP RUN");
+        assertShowsAndHides(Rule.CONTINUE,
+                "ADD 999 TO A SIZE ERROR CONTINUE", "ADD 9 TO A SIZE ERROR CONTINUE");
+    }
+
+    @Test
+    void whichWhenWinsHasToShow() {
+        assertShowsAndHides(Rule.EVALUATE_FIRST_MATCH,
+                "EVALUATE A WHEN 5 DISPLAY 1 WHEN 5 DISPLAY 2", "EVALUATE A WHEN 5 DISPLAY 1 WHEN 6 DISPLAY 2");
+        assertShowsAndHides(Rule.EVALUATE_STACKED_WHEN,
+                "EVALUATE A WHEN 5 WHEN 6 DISPLAY 1", "EVALUATE A WHEN 6 WHEN 5 DISPLAY 1");
+        assertShowsAndHides(Rule.EVALUATE_OBJECT,
+                "EVALUATE A WHEN 5 DISPLAY 1", "EVALUATE A WHEN 5 CONTINUE");
+        assertShowsAndHides(Rule.EVALUATE_RANGE,
+                "EVALUATE A WHEN 1 THRU 9 DISPLAY 1", "EVALUATE A WHEN 5 THRU 9 DISPLAY 1");
+        assertShowsAndHides(Rule.EVALUATE_NOT,
+                "EVALUATE A WHEN NOT 1 THRU 9 DISPLAY 1", "EVALUATE A WHEN NOT 6 DISPLAY 1");
+        assertShowsAndHides(Rule.EVALUATE_ALSO,
+                "EVALUATE A ALSO B WHEN 5 ALSO 5 DISPLAY 1", "EVALUATE A ALSO B WHEN 5 ALSO 6 DISPLAY 1");
+        assertShowsAndHides(Rule.EVALUATE_TRUE,
+                "EVALUATE TRUE WHEN A = 5 DISPLAY 1", "EVALUATE TRUE WHEN A = 5 CONTINUE");
+        assertShowsAndHides(Rule.EVALUATE_CONDITION,
+                "EVALUATE A = 5 WHEN TRUE DISPLAY 1", "EVALUATE A = 5 WHEN ANY DISPLAY 1");
+        assertShowsAndHides(Rule.EVALUATE_READS_AGAIN,
+                "EVALUATE S ALSO S NUMERIC WHEN 0 THRU 1 ALSO ANY\n           CONTINUE WHEN ANY ALSO TRUE DISPLAY 1",
+                "EVALUATE S NUMERIC WHEN TRUE DISPLAY 1\n           WHEN FALSE DISPLAY 2");
+        assertShowsAndHides(Rule.EVALUATE_NESTED,
+                "EVALUATE A WHEN 5 EVALUATE B\n           WHEN 7 DISPLAY 1 WHEN 6 DISPLAY 2",
+                "EVALUATE A WHEN 5 EVALUATE B\n           WHEN 6 DISPLAY 1 WHEN 7 DISPLAY 2");
+    }
+
     @Test
     void theReportCountsProgramsAndNamesWhatIsMissing() {
         int all = Rule.values().length;

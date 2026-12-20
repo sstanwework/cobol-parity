@@ -96,6 +96,11 @@ final class WhatIf {
         return positions.get(statement).place() == Place.PHRASE;
     }
 
+    /** Whether the statement stands directly in a branch of an IF or EVALUATE. */
+    boolean isInBranch(Statement statement) {
+        return positions.get(statement).place() == Place.BRANCH;
+    }
+
     /** Whether the run ends in another way if the items hold something else before {@code rest} runs. */
     boolean matters(State actual, State other, List<Statement> rest) {
         return matters(actual, rest, other, rest);

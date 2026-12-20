@@ -39,6 +39,14 @@ public record SourceProgram(
         }
     }
 
+    public SourceProgram withItems(List<SourceItem> items) {
+        return new SourceProgram(name, emptyData, items, statements, openingLooks, procedureLooks, linesAtEnd);
+    }
+
+    public SourceProgram withStatements(List<SourceStatement> statements) {
+        return new SourceProgram(name, emptyData, items, statements, openingLooks, procedureLooks, linesAtEnd);
+    }
+
     /** The same program with one token after the other in the plainest layout. */
     public SourceProgram withPlainLayout() {
         return new SourceProgram(
