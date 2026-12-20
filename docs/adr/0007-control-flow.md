@@ -89,10 +89,11 @@ is one million, and the generator stays far below it.
 - The shrinker drops a candidate that is stopped, unless it reduces a finding of that kind.
 
 The generator writes programs that end because of how they are built, not because of a trial run. `PERFORM` and `GO TO`
-only lead to paragraphs further down. Then every step makes the sequence of the return positions, followed by the
-current position, larger in the order of a dictionary. The sequence cannot get longer than the program, so it cannot
-grow for ever, however the ranges overlap. Loops have a fixed bound, and the few jumps back are behind a counter that is never
-set again.
+only lead to paragraphs further down. Then each frame goes back to a later place than the one before it, so there cannot
+be more frames than the program has steps. Take these places from the oldest frame to the newest, followed by the
+current position. Every step makes this sequence larger, in the order of a dictionary where the end of a word comes
+behind all letters. So the run ends, however the ranges overlap. Loops have a fixed bound, and the few jumps back are
+behind a counter that is never set again.
 
 ## Consequences
 

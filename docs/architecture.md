@@ -23,10 +23,10 @@ Gradle multi-module build. A module depends only on modules above it in this tab
 
 | Module     | Language          | Responsibility | State |
 |------------|-------------------|----------------|-------|
-| `ir`       | Java              | Typed intermediate representation: sealed interfaces and records. No logic. | M4 subset |
-| `frontend` | Scala 3           | Fixed-format lexer, COPY/REPLACE preprocessing, parser, PIC typing. Emits `ir`. | M4 subset |
+| `ir`       | Java              | Typed intermediate representation: sealed interfaces and records. No logic. | M5 subset |
+| `frontend` | Scala 3           | Fixed-format lexer, COPY/REPLACE preprocessing, parser, PIC typing. Emits `ir`. | M5 subset |
 | `runtime`  | Java              | Storage and data representation: decimals, overlays, collation, MOVE and arithmetic rules. | fields over bytes, `MOVE`, exact decimals, comparing, character classes, what `DISPLAY` shows |
-| `engine`   | Java              | Interprets `ir` over `runtime`: control flow, file I/O, SORT. | M4 subset |
+| `engine`   | Java              | Interprets `ir` over `runtime`: control flow, file I/O, SORT. | M5 subset |
 | `oracle`   | Java              | GnuCOBOL harness, program and data generators, byte differ, seed shrinker. | harness, byte differ, program generator, fuzz runner, shrinker, rule coverage |
 | `jobs`     | Java              | Step chains as DAGs, condition codes, checkpoint/restart, crash injection, Airflow export. | not started |
 | `shadow`   | Java, Spring Boot | Side-by-side reconciliation service and performance lab. | not started |
@@ -73,6 +73,18 @@ reported.
 - `engine` tries the branches of a `Choice` in order. It stops reading a condition as soon as the answer is
   certain, because reading can change storage.
 
+## Control flow
+
+[ADR-0007](adr/0007-control-flow.md) has the reasons.
+
+- `frontend` reads a name of a paragraph or section before it knows whether there is one. `Procedures` collects the
+  names, and finds out at the end what each of them stands for. A `VARYING` becomes a `Move` and an `Update` for each
+  of its items.
+- `ir` keeps sections, paragraphs and nested statements as they are written.
+- `engine` turns a program into a flat list of `Steps`. A run is a position in this list, the open `PERFORM`s and the
+  counters of the loops with `TIMES`. At the end of a paragraph or section only the newest open `PERFORM` can go back,
+  as in GnuCOBOL. Two limits stop a run with a `RunStoppedException`: 254 open `PERFORM`s and a number of steps.
+
 ## Tests
 
 - **Unit tests** live next to each module's code.
@@ -105,8 +117,10 @@ reported.
   long. `SourceReader` turns the text of an accepted program back into the model.
 - `fuzz` runs a program on both sides. GnuCOBOL builds it twice, once as it is and once with its storage
   shown wherever the run can end. `SideBySide` compares exit code, output and stored bytes, and reads
-  the compiler's warnings. `FailureFolder` keeps what a finding needs. `Shrinker` makes the model
-  smaller, step by step, while the program fails in the same way and the front end accepts it.
+  the compiler's warnings. Our side runs first. A program that the engine stops is a finding and never gets to
+  GnuCOBOL, and so is one that only GnuCOBOL does not finish in time. `FailureFolder` keeps what a finding needs.
+  `Shrinker` makes the model smaller, step by step, while the program fails in the same way and the front end accepts
+  it.
 - `coverage` counts the programs that exercise each rule. `Rule` lists the ids that
   `semantics-notes.md` gives its rules. `RuleCoverage` finds the rules of one program. It watches the run
   through `RunObserver`, works out what a statement would have done without a rule, and lets `WhatIf` run

@@ -17,6 +17,7 @@ The subset is deliberately small:
 - `ADD`, `SUBTRACT`, `MULTIPLY`, `DIVIDE` and `COMPUTE`, with `GIVING`, `REMAINDER`, `ROUNDED` and the
   `SIZE ERROR` phrases, calculated with exact decimals
 - `IF` and `EVALUATE` with comparisons, class and sign conditions, condition names (level 88), and `SET`
+- paragraphs and sections, `PERFORM` in all its forms, `GO TO` with `DEPENDING ON`, and `EXIT`
 - `DISPLAY` of items and literals, and `STOP RUN`
 - fixed-format source: sequence numbers, comment lines, literals continued across lines
 
@@ -35,7 +36,7 @@ That is enough for a program like this one, which prints `REFUND  -00042.50`:
            STOP RUN.
 ```
 
-There are no paragraphs, no `PERFORM` and no file handling yet. A program that uses anything outside the subset is
+There are no tables, no `CALL` and no file handling yet. A program that uses anything outside the subset is
 rejected at compile time, with the construct and its line. It is never run approximately:
 
 ```
@@ -43,7 +44,7 @@ corpus/m0/rejected/display-upon.cbl: line 6: unsupported: DISPLAY UPON
 ```
 
 [docs/conformance.md](docs/conformance.md) has the exact list of what is supported and what is
-rejected.
+rejected. A program that does not end is stopped after 100 million steps, with a message.
 
 ## How it is verified
 
@@ -108,10 +109,9 @@ Without GnuCOBOL, `./gradlew test -PskipOracle` runs the tests that do not need 
 
 None of this exists yet. In the order planned:
 
-1. Paragraphs and `PERFORM`
-2. Files and `SORT`
-3. A job layer: chains of steps with checkpoint and restart
-4. Shadow run: a service that compares two systems side by side
+1. Files and `SORT`
+2. A job layer: chains of steps with checkpoint and restart
+3. Shadow run: a service that compares two systems side by side
 
 ## More
 
