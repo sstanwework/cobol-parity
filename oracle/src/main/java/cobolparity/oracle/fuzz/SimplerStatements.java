@@ -8,13 +8,18 @@ import cobolparity.oracle.generator.Calculation.Computed;
 import cobolparity.oracle.generator.Calculation.Listing;
 import cobolparity.oracle.generator.Selection;
 import cobolparity.oracle.generator.SourceCondition;
+import cobolparity.oracle.generator.SourceProcedure;
 import cobolparity.oracle.generator.SourceStatement;
 import cobolparity.oracle.generator.SourceStatement.Arithmetic;
 import cobolparity.oracle.generator.SourceStatement.Continue;
 import cobolparity.oracle.generator.SourceStatement.Display;
 import cobolparity.oracle.generator.SourceStatement.Evaluate;
+import cobolparity.oracle.generator.SourceStatement.Exit;
+import cobolparity.oracle.generator.SourceStatement.GoTo;
 import cobolparity.oracle.generator.SourceStatement.If;
+import cobolparity.oracle.generator.SourceStatement.InlinePerform;
 import cobolparity.oracle.generator.SourceStatement.Move;
+import cobolparity.oracle.generator.SourceStatement.Perform;
 import cobolparity.oracle.generator.SourceStatement.Phrase;
 import cobolparity.oracle.generator.SourceStatement.Receiver;
 import cobolparity.oracle.generator.SourceStatement.Set;
@@ -142,6 +147,12 @@ final class SimplerStatements {
                         ? Optional.empty()
                         : Optional.of(new Set(settings, set.period(), set.looks()));
             }
+            case Perform perform ->
+                Optional.of(perform.withLoop(SimplerLoops.withoutItems(perform.loop(), names)));
+            case InlinePerform perform ->
+                Optional.of(perform.withLoop(SimplerLoops.withoutItems(perform.loop(), names)));
+            case GoTo jump -> names.contains(jump.number()) ? Optional.empty() : Optional.of(jump);
+            case Exit exit -> Optional.of(exit);
             case Continue nothing -> Optional.of(nothing);
             case Stop stop -> Optional.of(stop);
         };
@@ -248,8 +259,45 @@ final class SimplerStatements {
                 }
                 others.removeIf(SimplerStatements::setsNothing);
             }
+            case Perform perform -> {
+                SimplerLoops.withFewerTerms(perform.loop()).forEach(loop -> others.add(perform.withLoop(loop)));
+                perform.last().ifPresent(last -> {
+                    others.add(perform.withRange(perform.first(), Optional.empty()));
+                    others.add(perform.withRange(last, Optional.empty()));
+                });
+                others.add(perform.withRange(unqualified(perform.first()), perform.last()));
+                others.add(perform.withRange(
+                        perform.first(), perform.last().map(SimplerStatements::unqualified)));
+            }
+            case InlinePerform perform -> SimplerLoops.withFewerTerms(perform.loop())
+                    .forEach(loop -> others.add(perform.withLoop(loop)));
+            case GoTo jump -> others.addAll(withFewerTerms(jump));
+            case Exit exit -> {}
             case Continue nothing -> {}
             case Stop stop -> {}
+        }
+        return others;
+    }
+
+    private static SourceProcedure.Name unqualified(SourceProcedure.Name name) {
+        return new SourceProcedure.Name(name.name(), "");
+    }
+
+    /** One target alone, fewer of them, or without a section behind one. */
+    private static List<SourceStatement> withFewerTerms(GoTo jump) {
+        List<SourceStatement> others = new ArrayList<>();
+        if (!jump.number().isEmpty()) {
+            jump.targets().forEach(
+                    target -> others.add(GoTo.always(target).with(jump.period(), jump.looks())));
+        }
+        for (Part part : Part.allOf(jump.targets().size())) {
+            List<SourceProcedure.Name> rest = part.removedFrom(jump.targets());
+            if (!rest.isEmpty()) {
+                others.add(jump.withTargets(rest));
+            }
+        }
+        for (int i = 0; i < jump.targets().size(); i++) {
+            others.add(jump.withTargets(with(jump.targets(), i, unqualified(jump.targets().get(i)))));
         }
         return others;
     }
@@ -396,6 +444,14 @@ final class SimplerStatements {
                 variants.addAll(withOtherObjects(evaluate, selections));
                 yield variants;
             }
+            case Perform perform -> SimplerLoops.withOtherTerms(perform.loop(), others).stream()
+                    .<SourceStatement>map(perform::withLoop)
+                    .toList();
+            case InlinePerform perform -> SimplerLoops.withOtherTerms(perform.loop(), others).stream()
+                    .<SourceStatement>map(perform::withLoop)
+                    .toList();
+            case GoTo jump -> List.of();
+            case Exit exit -> List.of();
             case Set set -> List.of();
             case Continue nothing -> List.of();
             case Stop stop -> List.of();
@@ -477,6 +533,10 @@ final class SimplerStatements {
                             .toList(),
                     set.period(),
                     set.looks());
+            case Perform perform -> perform.withLoop(SimplerLoops.replaced(perform.loop(), terms, names));
+            case InlinePerform perform -> perform.withLoop(SimplerLoops.replaced(perform.loop(), terms, names));
+            case GoTo jump -> jump.withNumber(names.apply(jump.number()));
+            case Exit exit -> exit;
             case Continue nothing -> nothing;
             case Stop stop -> stop;
         };
@@ -489,6 +549,8 @@ final class SimplerStatements {
             case Evaluate evaluate -> withSelections(evaluate, selection -> selection instanceof Selection.Whole whole
                     ? new Selection.Whole(SimplerConditions.withCondition(whole.condition(), name, other))
                     : selection);
+            case Perform perform -> perform.withLoop(SimplerLoops.withCondition(perform.loop(), name, other));
+            case InlinePerform perform -> perform.withLoop(SimplerLoops.withCondition(perform.loop(), name, other));
             default -> statement;
         };
     }
@@ -533,6 +595,23 @@ final class SimplerStatements {
             case Display display -> display.with(true, display.looks());
             case Move move -> move.with(true, move.looks());
             case Set set -> set.with(true, set.looks());
+            case Perform perform -> new Perform(
+                    perform.first().inPlainWords(),
+                    perform.last().map(SourceProcedure.Name::inPlainWords),
+                    "THRU",
+                    SimplerLoops.plain(perform.loop()),
+                    true,
+                    perform.looks());
+            case InlinePerform perform ->
+                perform.withLoop(SimplerLoops.plain(perform.loop())).with(true, perform.looks());
+            case GoTo jump -> new GoTo(
+                    "GO TO",
+                    jump.targets().stream().map(SourceProcedure.Name::inPlainWords).toList(),
+                    jump.depending().isEmpty() ? "" : "DEPENDING ON",
+                    jump.number(),
+                    true,
+                    jump.looks());
+            case Exit exit -> exit.with(true, exit.looks());
             case Continue nothing -> nothing.with(true, nothing.looks());
             case Stop stop -> stop.with(true, stop.looks());
         };

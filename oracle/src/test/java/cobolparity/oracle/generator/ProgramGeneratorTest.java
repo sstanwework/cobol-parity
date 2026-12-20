@@ -336,6 +336,10 @@ class ProgramGeneratorTest {
                     case SourceStatement.Set set -> found.add("SET in a phrase");
                     case If choice -> found.add("IF in a phrase");
                     case Evaluate evaluate -> found.add("EVALUATE in a phrase");
+                    case SourceStatement.Perform perform -> found.add("PERFORM in a phrase");
+                    case SourceStatement.InlinePerform perform -> found.add("inline PERFORM in a phrase");
+                    case SourceStatement.GoTo jump -> found.add("GO TO in a phrase");
+                    case SourceStatement.Exit exit -> found.add("EXIT in a phrase");
                     case Arithmetic inner -> {}
                 }
             }
@@ -361,6 +365,11 @@ class ProgramGeneratorTest {
                                 .map(when -> nesting(when.statements()) + "|")
                                 .reduce("", String::concat)
                         + nesting(evaluate.other()) + "]";
+                case SourceStatement.Perform perform -> "P";
+                case SourceStatement.InlinePerform perform -> "I(" + nesting(perform.statements()) + ")";
+                case SourceStatement.GoTo jump -> "G";
+                // EXIT alone does nothing.
+                case SourceStatement.Exit exit -> exit.part().isEmpty() ? "C" : "E";
             });
         }
         return text.toString();
@@ -611,6 +620,10 @@ class ProgramGeneratorTest {
             case SourceStatement.Set set -> "SET";
             case If choice -> "IF";
             case Evaluate evaluate -> "EVALUATE";
+            case SourceStatement.Perform perform -> "PERFORM";
+            case SourceStatement.InlinePerform perform -> "inline PERFORM";
+            case SourceStatement.GoTo jump -> "GO TO";
+            case SourceStatement.Exit exit -> "EXIT";
             case Arithmetic arithmetic -> "arithmetic";
         };
     }

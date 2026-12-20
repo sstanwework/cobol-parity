@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 /** Statements together with the ones inside of them, in phrases and branches. */
 public final class Statements {
@@ -16,6 +17,13 @@ public final class Statements {
             visitor.accept(statement);
             statement.bodies().forEach(body -> visit(body, visitor));
         }
+    }
+
+    /** Whether the test holds for a statement, wherever it stands. */
+    public static boolean any(List<SourceStatement> statements, Predicate<SourceStatement> test) {
+        return statements.stream()
+                .anyMatch(statement ->
+                        test.test(statement) || statement.bodies().stream().anyMatch(body -> any(body, test)));
     }
 
     public static int count(List<SourceStatement> statements) {

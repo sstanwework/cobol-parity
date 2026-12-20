@@ -77,11 +77,30 @@ final class Limits {
             case SourceStatement.Evaluate evaluate -> allow(evaluate);
             case SourceStatement.Set set -> set.settings().stream()
                     .allMatch(setting -> setting.names().stream().allMatch(name -> allowSet(name, setting.value())));
+            case SourceStatement.Perform perform -> allow(perform.loop());
+            case SourceStatement.InlinePerform perform -> allow(perform.loop());
+            case SourceStatement.GoTo jump -> true;
+            case SourceStatement.Exit exit -> true;
             case SourceStatement.Display display -> true;
             case SourceStatement.Continue nothing -> true;
             case SourceStatement.Stop stop -> true;
         }));
         return !answers.contains(false);
+    }
+
+    /** VARYING moves to an item and adds to it. */
+    private boolean allow(SourceLoop loop) {
+        boolean allowed = loop.conditions().stream().allMatch(this::allowCondition);
+        if (loop instanceof SourceLoop.Varying varying) {
+            for (SourceLoop.Level level : varying.levels()) {
+                List<String> added = new ArrayList<>(List.of(level.item()));
+                if (level.by() instanceof Term.Item by) {
+                    added.add(by.name());
+                }
+                allowed = allowed && allowMove(level.from(), List.of(level.item())) && allowCalculation(added);
+            }
+        }
+        return allowed;
     }
 
     private boolean allowSet(String name, boolean value) {

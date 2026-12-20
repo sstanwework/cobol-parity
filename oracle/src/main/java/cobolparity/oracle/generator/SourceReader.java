@@ -30,9 +30,10 @@ final class SourceReader {
     private static final Set<String> FIGURATIVE = Set.of("SPACE", "SPACES", "ZERO", "ZEROS", "ZEROES");
     private static final Set<String> VERBS = Set.of(
             "DISPLAY", "MOVE", "ADD", "SUBTRACT", "MULTIPLY", "DIVIDE", "COMPUTE", "IF", "EVALUATE", "SET", "CONTINUE",
-            "STOP");
+            "STOP", "PERFORM", "GO", "EXIT");
     private static final Set<String> LINKS = Set.of("TO", "FROM", "BY", "INTO");
     private static final Pattern SYMBOLS = Pattern.compile("([SVX9])(?:\\((\\d+)\\))?");
+    private static final Pattern DIGITS = Pattern.compile("\\d+");
 
     /** Something that the printer does not write. */
     private static final class Unknown extends RuntimeException {
@@ -115,17 +116,47 @@ final class SourceReader {
             }
         }
         expect("PROCEDURE", "DIVISION", ".");
-        return new SourceProgram(name, EmptyData.NOTHING, items, sentences(), List.of(), List.of(), List.of());
+        List<SourceStatement> statements = sentences();
+        return new SourceProgram(
+                name, EmptyData.NOTHING, items, statements, procedures(), List.of(), List.of(), List.of());
     }
 
-    /** All statements up to the end of the text. */
+    /** All paragraphs and sections up to the end of the text. */
+    private List<SourceProcedure> procedures() {
+        List<SourceProcedure> procedures = new ArrayList<>();
+        while (token().kind() != Kind.END) {
+            String name = take().text();
+            boolean isSection = takeIf("SECTION");
+            expect(".");
+            procedures.add(new SourceProcedure(name, isSection, sentences(), List.of()));
+        }
+        return procedures;
+    }
+
+    /** All statements up to the next header or the end of the text. */
     private List<SourceStatement> sentences() {
         List<SourceStatement> statements = new ArrayList<>();
-        while (token().kind() != Kind.END) {
+        while (token().kind() != Kind.END && !atProcedureName()) {
             SourceStatement statement = statement();
             statements.add(statement.with(takeIf("."), List.of()));
         }
         return statements;
+    }
+
+    /** Whether this can be the name of a paragraph or section. One that has only digits looks like a number. */
+    private boolean atProcedureName() {
+        Token token = token();
+        return token.kind() == Kind.WORD && !SourceTokens.isReserved(token)
+                || token.kind() == Kind.NUMBER && DIGITS.matcher(token.text()).matches();
+    }
+
+    private SourceProcedure.Name procedureName() {
+        if (!atProcedureName()) {
+            throw new Unknown(token());
+        }
+        String name = take().text();
+        return new SourceProcedure.Name(
+                name, at("OF") || at("IN") ? take().upper() + " " + take().text() : "");
     }
 
     private SourceItem item() {
@@ -281,6 +312,16 @@ final class SourceReader {
                 }
                 yield new SourceStatement.Set(settings, false, List.of());
             }
+            case "PERFORM" -> perform();
+            case "GO" -> goTo();
+            case "EXIT" -> {
+                String part = List.of("PARAGRAPH", "SECTION", "PERFORM").stream()
+                        .filter(this::takeIf)
+                        .findFirst()
+                        .orElse("");
+                String cycle = part.equals("PERFORM") && takeIf("CYCLE") ? " CYCLE" : "";
+                yield new SourceStatement.Exit(part + cycle, false, List.of());
+            }
             case "CONTINUE" -> new SourceStatement.Continue(false, List.of());
             case "STOP" -> {
                 expect("RUN");
@@ -296,6 +337,62 @@ final class SourceReader {
             case "ADD", "SUBTRACT", "MULTIPLY", "DIVIDE" -> listing(verb.upper());
             default -> throw new Unknown(verb);
         };
+    }
+
+    private SourceStatement perform() {
+        if (atProcedureName() && !isAt(1, "TIMES")) {
+            SourceProcedure.Name first = procedureName();
+            Optional<SourceProcedure.Name> last = thru() ? Optional.of(procedureName()) : Optional.empty();
+            return new SourceStatement.Perform(first, last, "THRU", loop(), false, List.of());
+        }
+        SourceLoop loop = loop();
+        List<SourceStatement> statements = statements();
+        expect("END-PERFORM");
+        return new SourceStatement.InlinePerform(loop, statements, false, List.of());
+    }
+
+    private SourceLoop loop() {
+        if (atTerm()) {
+            Term count = term();
+            expect("TIMES");
+            return new SourceLoop.Times(count);
+        }
+        String test = "";
+        if (at("WITH") || at("TEST")) {
+            takeIf("WITH");
+            expect("TEST");
+            test = "TEST " + take().upper();
+        }
+        if (takeIf("UNTIL")) {
+            return new SourceLoop.Until(test, condition());
+        }
+        if (!takeIf("VARYING")) {
+            return new SourceLoop.Once();
+        }
+        List<SourceLoop.Level> levels = new ArrayList<>();
+        do {
+            String item = word();
+            expect("FROM");
+            Term from = term();
+            expect("BY");
+            Term by = term();
+            expect("UNTIL");
+            levels.add(new SourceLoop.Level(item, from, by, condition()));
+        } while (takeIf("AFTER"));
+        return new SourceLoop.Varying(test, levels);
+    }
+
+    private SourceStatement.GoTo goTo() {
+        takeIf("TO");
+        List<SourceProcedure.Name> targets = new ArrayList<>();
+        while (atProcedureName()) {
+            targets.add(procedureName());
+        }
+        if (!takeIf("DEPENDING")) {
+            return SourceStatement.GoTo.always(targets.getFirst());
+        }
+        takeIf("ON");
+        return new SourceStatement.GoTo("GO TO", targets, "DEPENDING ON", word(), false, List.of());
     }
 
     private Arithmetic listing(String verb) {

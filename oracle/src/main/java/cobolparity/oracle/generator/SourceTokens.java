@@ -15,15 +15,16 @@ final class SourceTokens {
     private static final Pattern NUMBER = Pattern.compile("[+-]?(\\d+(\\.\\d+)?|\\.\\d+)(?![A-Za-z0-9-])");
     private static final Pattern WORD = Pattern.compile("[A-Za-z0-9-]+");
     private static final Pattern SYMBOL = Pattern.compile("<=|>=|<>|[-+*/=<>().]");
-    /** Words that end a list of items. */
+    /** Words that end a list of items, and cannot be the name of a paragraph. */
     private static final Set<String> RESERVED = Set.of(
-            "ADD", "ADVANCING", "ALSO", "AND", "ANY", "ARE", "BY", "COMPUTE", "CONTINUE", "DISPLAY", "DIVIDE", "ELSE",
-            "END-ADD", "END-COMPUTE", "END-DIVIDE", "END-EVALUATE", "END-IF", "END-MULTIPLY", "END-SUBTRACT", "EQUAL",
-            "EQUALS", "ERROR", "EVALUATE", "FALSE", "FROM", "GIVING", "GREATER", "IF", "INTO", "IS", "LESS", "MOVE",
-            "MULTIPLY", "NO", "NOT", "ON", "OR", "OTHER", "REMAINDER", "ROUNDED", "RUN", "SET", "SIZE", "STOP",
-            "SUBTRACT", "THAN", "THEN", "THROUGH", "THRU", "TO", "TRUE", "WHEN", "WITH", "NUMERIC", "ALPHABETIC",
-            "ALPHABETIC-LOWER", "ALPHABETIC-UPPER", "POSITIVE", "NEGATIVE", "SPACE", "SPACES", "ZERO", "ZEROS",
-            "ZEROES");
+            "ADD", "ADVANCING", "AFTER", "ALSO", "AND", "ANY", "ARE", "BY", "COMPUTE", "CONTINUE", "DEPENDING",
+            "DISPLAY", "DIVIDE", "ELSE", "END-ADD", "END-COMPUTE", "END-DIVIDE", "END-EVALUATE", "END-IF",
+            "END-MULTIPLY", "END-PERFORM", "END-SUBTRACT", "EQUAL", "EQUALS", "ERROR", "EVALUATE", "EXIT", "FALSE",
+            "FROM", "GIVING", "GO", "GREATER", "IF", "IN", "INTO", "IS", "LESS", "MOVE", "MULTIPLY", "NO", "NOT", "OF",
+            "ON", "OR", "OTHER", "PERFORM", "REMAINDER", "ROUNDED", "RUN", "SECTION", "SET", "SIZE", "STOP",
+            "SUBTRACT", "TEST", "THAN", "THEN", "THROUGH", "THRU", "TIMES", "TO", "TRUE", "UNTIL", "VARYING", "WHEN",
+            "WITH", "NUMERIC", "ALPHABETIC", "ALPHABETIC-LOWER", "ALPHABETIC-UPPER", "POSITIVE", "NEGATIVE", "SPACE",
+            "SPACES", "ZERO", "ZEROS", "ZEROES");
 
     enum Kind {
         WORD,

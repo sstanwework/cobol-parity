@@ -3,7 +3,10 @@ package cobolparity.oracle.generator;
 import cobolparity.oracle.generator.SourceProgram.EmptyData;
 import cobolparity.oracle.generator.SourceStatement.Arithmetic;
 import cobolparity.oracle.generator.SourceStatement.Evaluate;
+import cobolparity.oracle.generator.SourceStatement.Exit;
 import cobolparity.oracle.generator.SourceStatement.If;
+import cobolparity.oracle.generator.SourceStatement.InlinePerform;
+import cobolparity.oracle.generator.SourceStatement.Perform;
 import cobolparity.oracle.generator.SourceStatement.Phrase;
 import cobolparity.oracle.generator.SourceStatement.Receiver;
 import cobolparity.oracle.generator.SourceStatement.Setting;
@@ -26,6 +29,7 @@ final class Printer {
     private static final int LAST_INDENT = 32;
     /** Keeps the continuation lines of a very long literal from holding a few characters each. */
     private static final int LONG_LITERAL = 1000;
+    private static final String STORAGE_SECTION = "SHOW-STORAGE";
 
     // How tightly the parts of a formula hold together.
     private static final int SUM = 1;
@@ -45,7 +49,7 @@ final class Printer {
     private String beyond = "";
     /** Whether the next token of a formula needs a space in front of it, whatever it is. */
     private boolean needsSpace;
-    /** How many items a STOP RUN has to display. It is 0 when storage is not shown, or was shown for good. */
+    /** How many items are displayed when storage is shown. It is 0 if it is not. */
     private int itemsToShow;
 
     private Printer() {}
@@ -55,7 +59,8 @@ final class Printer {
         /** The end of the sentence. */
         record Nothing() implements Next {}
 
-        record Statement() implements Next {}
+        /** Another statement in the same sentence or body. */
+        record Statement(SourceStatement statement) implements Next {}
 
         /** A SIZE ERROR phrase of a statement further out. */
         record OtherPhrase(boolean negated) implements Next {}
@@ -82,22 +87,47 @@ final class Printer {
         }
         printer.sentence(AREA_A, List.of("PROCEDURE", "DIVISION"), program.procedureLooks());
         printer.itemsToShow = showStorage ? program.items().size() : 0;
-        for (int i = 0; i < program.statements().size(); i++) {
-            SourceStatement statement = program.statements().get(i);
-            boolean period = statement.period() || i == program.statements().size() - 1;
-            Tokens tokens = printer.statement(statement, AREA_B, period ? new Next.Nothing() : new Next.Statement());
-            if (period) {
-                tokens.period();
-            }
-            if (statement instanceof SourceStatement.Stop) {
-                // Nothing behind it runs.
-                printer.itemsToShow = 0;
-            }
+        printer.statements(program.statements());
+        for (SourceProcedure procedure : program.procedures()) {
+            printer.header(procedure);
+            printer.statements(procedure.statements());
         }
-        printer.showStorage(true);
+        printer.storageAtEnd(program);
         printer.endLine();
         printer.wholeLines(program.linesAtEnd());
         return printer.source.toString().getBytes(StandardCharsets.US_ASCII);
+    }
+
+    /** Writes the statements of a paragraph, or those in front of the first one. */
+    private void statements(List<SourceStatement> statements) {
+        for (int i = 0; i < statements.size(); i++) {
+            SourceStatement statement = statements.get(i);
+            boolean period = statement.period() || i == statements.size() - 1;
+            Tokens tokens = statement(
+                    statement, AREA_B, period ? new Next.Nothing() : new Next.Statement(statements.get(i + 1)));
+            if (period) {
+                tokens.period();
+            }
+        }
+    }
+
+    private void header(SourceProcedure procedure) {
+        Tokens tokens = new Tokens(procedure.looks());
+        tokens.word(procedure.name(), AREA_A).words(procedure.isSection() ? "SECTION" : "").period();
+    }
+
+    /**
+     * Displays the storage behind the last statement. It needs a section of its own if there are paragraphs, or if an
+     * EXIT can jump to the end of what is there.
+     */
+    private void storageAtEnd(SourceProgram program) {
+        boolean jumps = !program.procedures().isEmpty() || Statements.any(program.statements(), Exit.class::isInstance);
+        if (itemsToShow > 0 && jumps) {
+            sentence(AREA_A, List.of(STORAGE_SECTION, "SECTION"), List.of());
+        }
+        if (jumps || program.statements().stream().noneMatch(SourceStatement.Stop.class::isInstance)) {
+            showStorage(true);
+        }
     }
 
     private void opening(SourceProgram program) {
@@ -200,6 +230,28 @@ final class Printer {
                     tokens.word("TO").word(setting.value() ? "TRUE" : "FALSE");
                 }
             }
+            case Perform perform -> {
+                tokens.word("PERFORM", column).procedure(perform.first());
+                perform.last().ifPresent(last -> tokens.word(perform.thru()).procedure(last));
+                tokens.loop(perform.loop());
+            }
+            case InlinePerform perform -> {
+                tokens.word("PERFORM", column).loop(perform.loop());
+                body(perform.statements(), indented(column), new Next.EndWord("PERFORM"));
+                tokens.word("END-PERFORM", column);
+            }
+            case SourceStatement.GoTo jump -> {
+                String[] words = jump.words().split(" ");
+                tokens.word(words[0], column).words(words.length > 1 ? words[1] : "");
+                jump.targets().forEach(tokens::procedure);
+                tokens.words(jump.depending()).words(jump.number());
+            }
+            case Exit exit -> {
+                tokens.word("EXIT", column).words(exit.part());
+                if (next instanceof Next.Statement behind && exit.wouldTake(behind.statement())) {
+                    tokens.word("CONTINUE");
+                }
+            }
             case SourceStatement.Continue nothing -> tokens.word("CONTINUE", column);
             case SourceStatement.Stop stop -> {
                 showStorage(false);
@@ -257,7 +309,10 @@ final class Printer {
     /** Writes the statements of a phrase or branch. */
     private void body(List<SourceStatement> statements, int column, Next behind) {
         for (int i = 0; i < statements.size(); i++) {
-            statement(statements.get(i), column, i == statements.size() - 1 ? behind : new Next.Statement());
+            statement(
+                    statements.get(i),
+                    column,
+                    i == statements.size() - 1 ? behind : new Next.Statement(statements.get(i + 1)));
         }
     }
 
@@ -507,6 +562,30 @@ final class Printer {
                 }
             }
             needsSpace = needsSpaceBehind(operator);
+            return this;
+        }
+
+        /** Writes the name of a paragraph or section, with the section it is qualified by. */
+        Tokens procedure(SourceProcedure.Name name) {
+            return word(name.name()).words(name.qualifier());
+        }
+
+        Tokens loop(SourceLoop loop) {
+            switch (loop) {
+                case SourceLoop.Once once -> {}
+                case SourceLoop.Times times -> term(times.count()).word("TIMES");
+                case SourceLoop.Until until -> words(until.test()).word("UNTIL").condition(until.condition(), OR);
+                case SourceLoop.Varying varying -> {
+                    words(varying.test());
+                    for (int i = 0; i < varying.levels().size(); i++) {
+                        SourceLoop.Level level = varying.levels().get(i);
+                        word(i == 0 ? "VARYING" : "AFTER").word(level.item());
+                        word("FROM").term(level.from());
+                        word("BY").term(level.by());
+                        word("UNTIL").condition(level.until(), OR);
+                    }
+                }
+            }
             return this;
         }
 

@@ -416,10 +416,19 @@ public final class ProgramGenerator {
             case Evaluate evaluate -> tokens(evaluate);
             case SourceStatement.Set set ->
                 2 + set.settings().stream().mapToInt(setting -> setting.names().size() + 2).sum();
+            case SourceStatement.Perform perform -> 8 + tokens(perform.loop());
+            case SourceStatement.InlinePerform perform -> 3 + tokens(perform.loop());
+            case SourceStatement.GoTo jump -> 6 + 3 * jump.targets().size();
+            case SourceStatement.Exit exit -> 5;
             case SourceStatement.Continue nothing -> 2;
             case Stop stop -> 3;
         };
         return statement.with(statement.period(), layout.looks(tokens));
+    }
+
+    private static int tokens(SourceLoop loop) {
+        // The words around each condition, and those of TEST or TIMES.
+        return 4 + loop.conditions().stream().mapToInt(condition -> 7 + tokens(condition)).sum();
     }
 
     private static int tokens(Evaluate evaluate) {

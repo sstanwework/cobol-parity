@@ -8,6 +8,7 @@ import cobolparity.oracle.generator.SourceConditionName;
 import cobolparity.oracle.generator.SourceConditionName.Range;
 import cobolparity.oracle.generator.SourceItem;
 import cobolparity.oracle.generator.SourceItem.Wording;
+import cobolparity.oracle.generator.SourceProcedure;
 import cobolparity.oracle.generator.SourceProgram;
 import cobolparity.oracle.generator.SourceProgram.EmptyData;
 import cobolparity.oracle.generator.SourceStatement;
@@ -46,20 +47,43 @@ final class Simplifications {
 
     /** The first one is a STOP RUN and nothing else, for a difference that needs no statement. */
     private static List<SourceProgram> fewerStatements(SourceProgram program) {
-        List<SourceProgram> candidates = new ArrayList<>();
-        for (Part part : Part.allOf(program.statements().size())) {
-            candidates.add(with(program, program.items(), part.removedFrom(program.statements())));
-        }
+        List<SourceProgram> candidates = new ArrayList<>(withOtherLists(program, statements ->
+                Part.allOf(statements.size()).stream().map(part -> part.removedFrom(statements)).toList()));
         candidates.addAll(withOtherStatements(program, SimplerStatements::takenApart));
         return candidates;
+    }
+
+    /**
+     * One program for each way to put another list in the place of the statements in front of the first header, or of
+     * those behind one.
+     */
+    private static List<SourceProgram> withOtherLists(
+            SourceProgram program, Function<List<SourceStatement>, List<List<SourceStatement>>> others) {
+        List<SourceProgram> candidates = new ArrayList<>();
+        for (List<SourceStatement> other : others.apply(program.statements())) {
+            candidates.add(program.withStatements(neverNothing(program, other)));
+        }
+        for (int i = 0; i < program.procedures().size(); i++) {
+            SourceProcedure procedure = program.procedures().get(i);
+            for (List<SourceStatement> other : others.apply(procedure.statements())) {
+                candidates.add(program.withProcedures(
+                        SimplerFormulas.with(program.procedures(), i, procedure.withStatements(other))));
+            }
+        }
+        return candidates;
+    }
+
+    /** Without any paragraph there has to be a statement, so it is a STOP RUN if none is left. */
+    private static List<SourceStatement> neverNothing(SourceProgram program, List<SourceStatement> statements) {
+        return statements.isEmpty() && program.procedures().isEmpty()
+                ? List.of(new Stop(true, List.of()))
+                : statements;
     }
 
     /** One program for each way to put other statements in the place of a statement. */
     private static List<SourceProgram> withOtherStatements(
             SourceProgram program, Function<SourceStatement, List<List<SourceStatement>>> others) {
-        return SimplerStatements.variants(program.statements(), others).stream()
-                .map(statements -> with(program, program.items(), statements))
-                .toList();
+        return withOtherLists(program, statements -> SimplerStatements.variants(statements, others));
     }
 
     /** One program for each way to put one other statement in the place of a statement. */
@@ -78,7 +102,7 @@ final class Simplifications {
             List<String> names = program.items().subList(part.from(), part.to()).stream()
                     .flatMap(item -> namesOf(item).stream())
                     .toList();
-            candidates.add(with(program, part.removedFrom(program.items()), withoutItems(program.statements(), names)));
+            candidates.add(withoutItems(program.withItems(part.removedFrom(program.items())), names));
         }
         for (int i = 0; i < program.items().size(); i++) {
             SourceItem item = program.items().get(i);
@@ -104,16 +128,18 @@ final class Simplifications {
     /** Without one item, with {@code term} where it is used and {@code receiver} where it gets something. */
     private static SourceProgram withoutItem(SourceProgram program, int index, Term term, String receiver) {
         String name = program.items().get(index).name();
-        List<SourceStatement> statements = Statements.changed(program.statements(), statement ->
-                Optional.of(SimplerStatements.replaced(
+        SourceProgram without = withEachStatement(
+                program.withItems(new Part(index, index + 1).removedFrom(program.items())),
+                statement -> SimplerStatements.replaced(
                         statement,
                         used -> used.equals(new Term.Item(name)) ? term : used,
-                        used -> used.equals(name) ? receiver : used)));
+                        used -> used.equals(name) ? receiver : used));
         // Statements that still mention the item go with it.
-        return with(
-                program,
-                new Part(index, index + 1).removedFrom(program.items()),
-                withoutItems(statements, namesOf(program.items().get(index))));
+        return withoutItems(without, namesOf(program.items().get(index)));
+    }
+
+    private static SourceProgram withEachStatement(SourceProgram program, UnaryOperator<SourceStatement> change) {
+        return program.withChangedStatements(statement -> Optional.of(change.apply(statement)));
     }
 
     /**
@@ -129,16 +155,14 @@ final class Simplifications {
                 SourceItem without =
                         item.withConditionNames(new Part(j, j + 1).removedFrom(item.conditionNames()));
                 List<String> gone = List.of(name.name());
-                candidates.add(with(
-                        program, withItem(program, i, without).items(), withoutItems(program.statements(), gone)));
+                candidates.add(withoutItems(withItem(program, i, without), gone));
                 SourceCondition comparison = new SourceCondition.Relation(
                         Optional.of(new Formula.Value(new Term.Item(item.name()))),
                         "=",
                         new Formula.Value(name.values().getFirst().low()));
-                List<SourceStatement> compared = Statements.changed(program.statements(), statement ->
-                        Optional.of(SimplerStatements.withCondition(statement, name.name(), comparison)));
-                candidates.add(with(
-                        program, withItem(program, i, without).items(), withoutItems(compared, gone)));
+                SourceProgram compared = withEachStatement(withItem(program, i, without), statement ->
+                        SimplerStatements.withCondition(statement, name.name(), comparison));
+                candidates.add(withoutItems(compared, gone));
                 for (SourceConditionName less : withFewerValues(name)) {
                     candidates.add(withItem(program, i, withConditionName(item, j, less)));
                 }
@@ -175,8 +199,10 @@ final class Simplifications {
         return item.withConditionNames(SimplerFormulas.with(item.conditionNames(), index, name));
     }
 
-    private static List<SourceStatement> withoutItems(List<SourceStatement> statements, List<String> names) {
-        return Statements.changed(statements, statement -> SimplerStatements.withoutItems(statement, names));
+    /** Without everything in the statements that mentions an item or condition name. */
+    private static SourceProgram withoutItems(SourceProgram program, List<String> names) {
+        return program.withEachList(statements -> neverNothing(program, Statements.changed(
+                statements, statement -> SimplerStatements.withoutItems(statement, names))));
     }
 
     /** Fewer operands and receivers, and items without a value. */
@@ -290,14 +316,7 @@ final class Simplifications {
                 candidates.add(renamed(program, i, j));
             }
         }
-        candidates.add(new SourceProgram(
-                "SMALL",
-                program.emptyData(),
-                program.items(),
-                program.statements(),
-                program.openingLooks(),
-                program.procedureLooks(),
-                program.linesAtEnd()));
+        candidates.add(program.withName("SMALL"));
         return candidates;
     }
 
@@ -319,13 +338,14 @@ final class Simplifications {
         UnaryOperator<String> rename = old -> old.equals(item.name()) ? name : old;
         UnaryOperator<Term> renameTerm =
                 term -> term instanceof Term.Item used ? new Term.Item(rename.apply(used.name())) : term;
-        List<SourceStatement> statements = Statements.changed(program.statements(), statement ->
-                Optional.of(SimplerStatements.replaced(statement, renameTerm, rename)));
-        return with(program, withItem(program, index, shorter).items(), statements);
+        return withEachStatement(
+                withItem(program, index, shorter),
+                statement -> SimplerStatements.replaced(statement, renameTerm, rename));
     }
 
     private static boolean isTaken(SourceProgram program, String name) {
-        return program.items().stream().anyMatch(item -> namesOf(item).contains(name));
+        return program.items().stream().anyMatch(item -> namesOf(item).contains(name))
+                || program.procedures().stream().anyMatch(procedure -> procedure.name().equals(name));
     }
 
     /** The program with a short name for a condition name, or as it is if that name is taken. */
@@ -341,11 +361,9 @@ final class Simplifications {
         SourceConditionName old = program.items().get(item).conditionNames().get(index);
         SourceConditionName shorter =
                 new SourceConditionName(name, old.values(), old.whenFalse(), old.wording(), old.looks());
-        List<SourceStatement> statements = Statements.changed(program.statements(), statement ->
-                Optional.of(SimplerStatements.replaced(
-                        statement, term -> term, used -> used.equals(old.name()) ? name : used)));
         SourceItem renamed = withConditionName(program.items().get(item), index, shorter);
-        return with(program, withItem(program, item, renamed).items(), statements);
+        return withEachStatement(withItem(program, item, renamed), statement -> SimplerStatements.replaced(
+                statement, term -> term, used -> used.equals(old.name()) ? name : used));
     }
 
     private static List<SourceProgram> plainerWording(SourceProgram program) {
@@ -371,17 +389,9 @@ final class Simplifications {
                         .toList()))));
         candidates.addAll(withOtherTerms(program, term ->
                 term instanceof Term.Text text ? List.of(new Term.Text(text.content(), '"')) : List.of()));
-        candidates.add(with(program, program.items(), Statements.changed(
-                program.statements(), statement -> Optional.of(SimplerStatements.plain(statement)))));
+        candidates.add(withEachStatement(program, SimplerStatements::plain));
         candidates.addAll(withOtherStatement(program, statement -> List.of(SimplerStatements.plain(statement))));
-        candidates.add(new SourceProgram(
-                program.name(),
-                EmptyData.NOTHING,
-                program.items(),
-                program.statements(),
-                program.openingLooks(),
-                program.procedureLooks(),
-                program.linesAtEnd()));
+        candidates.add(program.withEmptyData(EmptyData.NOTHING));
         return candidates;
     }
 
@@ -399,14 +409,8 @@ final class Simplifications {
     private static List<SourceProgram> plainerLayout(SourceProgram program) {
         List<SourceProgram> candidates = new ArrayList<>();
         for (Part part : Part.allOf(program.linesAtEnd().size())) {
-            candidates.add(new SourceProgram(
-                    program.name(),
-                    program.emptyData(),
-                    program.items(),
-                    program.statements(),
-                    program.openingLooks(),
-                    program.procedureLooks(),
-                    part.removedFrom(program.linesAtEnd())));
+            candidates.add(program.withLooks(
+                    program.openingLooks(), program.procedureLooks(), part.removedFrom(program.linesAtEnd())));
         }
         List<Look> looks = looks(program);
         for (Part part : Part.allOf(looks.size())) {
@@ -449,6 +453,10 @@ final class Simplifications {
         }
         looks.addAll(program.procedureLooks());
         Statements.visit(program.statements(), statement -> looks.addAll(statement.looks()));
+        for (SourceProcedure procedure : program.procedures()) {
+            looks.addAll(procedure.looks());
+            Statements.visit(procedure.statements(), statement -> looks.addAll(statement.looks()));
+        }
         return looks;
     }
 
@@ -465,11 +473,22 @@ final class Simplifications {
             }
             items.add(changed.withConditionNames(names));
         }
-        List<Look> procedure = next(next, program.procedureLooks().size());
-        List<SourceStatement> statements = Statements.changed(program.statements(), statement ->
-                Optional.of(statement.with(statement.period(), next(next, statement.looks().size()))));
-        return new SourceProgram(
-                program.name(), program.emptyData(), items, statements, opening, procedure, program.linesAtEnd());
+        List<Look> division = next(next, program.procedureLooks().size());
+        List<SourceStatement> statements = withLooks(program.statements(), next);
+        List<SourceProcedure> procedures = new ArrayList<>();
+        for (SourceProcedure procedure : program.procedures()) {
+            SourceProcedure changed = procedure.withLooks(next(next, procedure.looks().size()));
+            procedures.add(changed.withStatements(withLooks(procedure.statements(), next)));
+        }
+        return program.withItems(items)
+                .withStatements(statements)
+                .withProcedures(procedures)
+                .withLooks(opening, division, program.linesAtEnd());
+    }
+
+    private static List<SourceStatement> withLooks(List<SourceStatement> statements, Iterator<Look> looks) {
+        return Statements.changed(statements, statement ->
+                Optional.of(statement.with(statement.period(), next(looks, statement.looks().size()))));
     }
 
     private static List<Look> next(Iterator<Look> looks, int count) {
@@ -484,7 +503,7 @@ final class Simplifications {
     private static List<SourceProgram> withOtherItems(SourceProgram program, List<UnaryOperator<SourceItem>> steps) {
         List<SourceProgram> candidates = new ArrayList<>();
         for (UnaryOperator<SourceItem> step : steps) {
-            candidates.add(with(program, program.items().stream().map(step).toList(), program.statements()));
+            candidates.add(program.withItems(program.items().stream().map(step).toList()));
         }
         for (int i = 0; i < program.items().size(); i++) {
             for (UnaryOperator<SourceItem> step : steps) {
@@ -495,9 +514,7 @@ final class Simplifications {
     }
 
     private static SourceProgram withItem(SourceProgram program, int index, SourceItem item) {
-        List<SourceItem> items = new ArrayList<>(program.items());
-        items.set(index, item);
-        return with(program, items, program.statements());
+        return program.withItems(SimplerFormulas.with(program.items(), index, item));
     }
 
     private static SourceItem withLevel(SourceItem item, String level) {
@@ -518,18 +535,5 @@ final class Simplifications {
     private static SourceItem withWording(SourceItem item, Wording wording) {
         return new SourceItem(item.level(), item.name(), item.picture(), item.value(), item.conditionNames(), wording,
                 item.looks());
-    }
-
-    /** With other items and statements. There has to be a statement, so without any it gets a STOP RUN. */
-    private static SourceProgram with(
-            SourceProgram program, List<SourceItem> items, List<SourceStatement> statements) {
-        return new SourceProgram(
-                program.name(),
-                program.emptyData(),
-                items,
-                statements.isEmpty() ? List.of(new Stop(true, List.of())) : statements,
-                program.openingLooks(),
-                program.procedureLooks(),
-                program.linesAtEnd());
     }
 }

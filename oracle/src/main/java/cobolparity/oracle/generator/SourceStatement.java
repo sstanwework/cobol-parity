@@ -2,6 +2,7 @@ package cobolparity.oracle.generator;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /** A statement and its layout. */
 public sealed interface SourceStatement {
@@ -273,6 +274,134 @@ public sealed interface SourceStatement {
     record Setting(List<String> names, boolean value) {
         public Setting {
             names = List.copyOf(names);
+        }
+    }
+
+    /**
+     * {@code PERFORM} of a paragraph, a section, or everything from one to another.
+     *
+     * @param last what stands behind THRU, if it is there
+     * @param thru {@code THRU} or {@code THROUGH}
+     */
+    record Perform(
+            SourceProcedure.Name first,
+            Optional<SourceProcedure.Name> last,
+            String thru,
+            SourceLoop loop,
+            boolean period,
+            List<Look> looks)
+            implements SourceStatement {
+        public Perform {
+            looks = List.copyOf(looks);
+        }
+
+        @Override
+        public Perform with(boolean period, List<Look> looks) {
+            return new Perform(first, last, thru, loop, period, looks);
+        }
+
+        public Perform withLoop(SourceLoop loop) {
+            return new Perform(first, last, thru, loop, period, looks);
+        }
+
+        public Perform withRange(SourceProcedure.Name first, Optional<SourceProcedure.Name> last) {
+            return new Perform(first, last, thru, loop, period, looks);
+        }
+    }
+
+    /** {@code PERFORM ... END-PERFORM}. @param statements at least one */
+    record InlinePerform(SourceLoop loop, List<SourceStatement> statements, boolean period, List<Look> looks)
+            implements SourceStatement {
+        public InlinePerform {
+            statements = List.copyOf(statements);
+            looks = List.copyOf(looks);
+            if (statements.isEmpty()) {
+                throw new IllegalArgumentException("an inline PERFORM needs a statement");
+            }
+        }
+
+        @Override
+        public InlinePerform with(boolean period, List<Look> looks) {
+            return new InlinePerform(loop, statements, period, looks);
+        }
+
+        @Override
+        public List<List<SourceStatement>> bodies() {
+            return List.of(statements);
+        }
+
+        @Override
+        public InlinePerform withBodies(List<List<SourceStatement>> bodies) {
+            return new InlinePerform(loop, atLeastContinue(bodies.getFirst()), period, looks);
+        }
+
+        public InlinePerform withLoop(SourceLoop loop) {
+            return new InlinePerform(loop, statements, period, looks);
+        }
+    }
+
+    /**
+     * {@code GO TO}, with or without DEPENDING ON.
+     *
+     * @param words {@code GO TO} or {@code GO}
+     * @param targets one, or at least one if there is a number
+     * @param depending {@code DEPENDING ON} or {@code DEPENDING}, or nothing if there is no number
+     * @param number an item, or nothing
+     */
+    record GoTo(
+            String words,
+            List<SourceProcedure.Name> targets,
+            String depending,
+            String number,
+            boolean period,
+            List<Look> looks)
+            implements SourceStatement {
+        public GoTo {
+            targets = List.copyOf(targets);
+            looks = List.copyOf(looks);
+            if (targets.isEmpty() || depending.isEmpty() && targets.size() > 1) {
+                throw new IllegalArgumentException("GO TO with " + targets.size() + " targets");
+            }
+        }
+
+        /** Without DEPENDING ON. */
+        public static GoTo always(SourceProcedure.Name target) {
+            return new GoTo("GO TO", List.of(target), "", "", false, List.of());
+        }
+
+        @Override
+        public GoTo with(boolean period, List<Look> looks) {
+            return new GoTo(words, targets, depending, number, period, looks);
+        }
+
+        public GoTo withTargets(List<SourceProcedure.Name> targets) {
+            return new GoTo(words, targets, depending, number, period, looks);
+        }
+
+        public GoTo withNumber(String number) {
+            return new GoTo(words, targets, depending, number, period, looks);
+        }
+    }
+
+    /**
+     * {@code EXIT}. The printer puts a CONTINUE behind one that has no part if a PERFORM follows, because GnuCOBOL
+     * would read EXIT PERFORM.
+     *
+     * @param part PARAGRAPH, SECTION, PERFORM, PERFORM CYCLE or nothing
+     */
+    record Exit(String part, boolean period, List<Look> looks) implements SourceStatement {
+        public Exit {
+            looks = List.copyOf(looks);
+        }
+
+        @Override
+        public Exit with(boolean period, List<Look> looks) {
+            return new Exit(part, period, looks);
+        }
+
+        /** Whether the next statement would change its meaning. */
+        boolean wouldTake(SourceStatement next) {
+            return part.isEmpty() && (next instanceof Perform || next instanceof InlinePerform);
         }
     }
 

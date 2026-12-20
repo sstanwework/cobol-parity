@@ -9,6 +9,8 @@ import cobolparity.oracle.generator.Selection;
 import cobolparity.oracle.generator.SourceCondition;
 import cobolparity.oracle.generator.SourceConditionName;
 import cobolparity.oracle.generator.SourceItem;
+import cobolparity.oracle.generator.SourceLoop;
+import cobolparity.oracle.generator.SourceProcedure;
 import cobolparity.oracle.generator.SourceProgram;
 import cobolparity.oracle.generator.SourceProgram.EmptyData;
 import cobolparity.oracle.generator.SourceStatement;
@@ -16,8 +18,12 @@ import cobolparity.oracle.generator.SourceStatement.Arithmetic;
 import cobolparity.oracle.generator.SourceStatement.Continue;
 import cobolparity.oracle.generator.SourceStatement.Display;
 import cobolparity.oracle.generator.SourceStatement.Evaluate;
+import cobolparity.oracle.generator.SourceStatement.Exit;
+import cobolparity.oracle.generator.SourceStatement.GoTo;
 import cobolparity.oracle.generator.SourceStatement.If;
+import cobolparity.oracle.generator.SourceStatement.InlinePerform;
 import cobolparity.oracle.generator.SourceStatement.Move;
+import cobolparity.oracle.generator.SourceStatement.Perform;
 import cobolparity.oracle.generator.SourceStatement.Receiver;
 import cobolparity.oracle.generator.SourceStatement.Set;
 import cobolparity.oracle.generator.SourceStatement.Stop;
@@ -31,17 +37,20 @@ import java.util.List;
  * How much there is to read in a program. The shrinker only tries programs that are smaller than the one it
  * has. No number here can go below zero, so it has to end.
  *
- * @param statements counting those in SIZE ERROR phrases and branches
+ * @param statements counting those in SIZE ERROR phrases, branches and loops
+ * @param headers of paragraphs and sections. SECTION is a term
  * @param terms operands, receivers, senders and values, the words of NO ADVANCING and ROUNDED, the operators and
- *     parentheses of formulas and conditions, condition names, SIZE ERROR phrases and WHENs
+ *     parentheses of formulas and conditions, condition names, SIZE ERROR phrases and WHENs, the names of paragraphs
+ *     and sections, the items that VARYING steps, TIMES, UNTIL and TEST AFTER
  * @param symbols the characters of literals, and the length, sign and decimal point of pictures
  * @param names the characters of all names
  * @param oddities everything that is not written in the plainest way
  */
-record ProgramSize(int statements, int items, int terms, int symbols, int names, int oddities)
+record ProgramSize(int statements, int headers, int items, int terms, int symbols, int names, int oddities)
         implements Comparable<ProgramSize> {
 
     private static final Comparator<ProgramSize> ORDER = Comparator.comparingInt(ProgramSize::statements)
+            .thenComparingInt(ProgramSize::headers)
             .thenComparingInt(ProgramSize::items)
             .thenComparingInt(ProgramSize::terms)
             .thenComparingInt(ProgramSize::symbols)
@@ -62,9 +71,11 @@ record ProgramSize(int statements, int items, int terms, int symbols, int names,
                 + oddities(program.openingLooks())
                 + oddities(program.procedureLooks());
         program.items().forEach(counter::add);
-        Statements.visit(program.statements(), counter::add);
+        program.procedures().forEach(counter::add);
+        Statements.visit(program.allStatements(), counter::add);
         return new ProgramSize(
                 counter.statements,
+                program.procedures().size(),
                 program.items().size(),
                 counter.terms,
                 counter.symbols,
@@ -99,6 +110,39 @@ record ProgramSize(int statements, int items, int terms, int symbols, int names,
                 range.high().ifPresent(this::add);
             }
             name.whenFalse().ifPresent(this::add);
+        }
+
+        void add(SourceProcedure procedure) {
+            terms += one(procedure.isSection());
+            names += procedure.name().length();
+            oddities += oddities(procedure.looks());
+        }
+
+        void add(SourceProcedure.Name name) {
+            terms += 1 + one(!name.qualifier().isEmpty());
+            oddities += one(name.qualifier().startsWith("IN "));
+        }
+
+        void add(SourceLoop loop) {
+            terms += one(loop.testsAfter());
+            switch (loop) {
+                case SourceLoop.Once once -> {}
+                case SourceLoop.Times times -> terms++;
+                case SourceLoop.Until until -> {
+                    terms++;
+                    addTest(until.test());
+                }
+                case SourceLoop.Varying varying -> {
+                    terms += varying.levels().size();
+                    addTest(varying.test());
+                }
+            }
+            loop.terms().forEach(this::add);
+            loop.conditions().forEach(this::add);
+        }
+
+        private void addTest(String words) {
+            oddities += one(!words.isEmpty() && !words.equals("TEST AFTER"));
         }
 
         void add(Term term) {
@@ -196,6 +240,19 @@ record ProgramSize(int statements, int items, int terms, int symbols, int names,
                     oddities += one(evaluate.endWord());
                 }
                 case Set set -> set.settings().forEach(setting -> terms += 1 + setting.names().size());
+                case Perform perform -> {
+                    add(perform.first());
+                    perform.last().ifPresent(this::add);
+                    add(perform.loop());
+                    oddities += one(!perform.thru().equals("THRU"));
+                }
+                case InlinePerform perform -> add(perform.loop());
+                case GoTo jump -> {
+                    jump.targets().forEach(this::add);
+                    terms += one(!jump.number().isEmpty());
+                    oddities += one(!jump.words().equals("GO TO")) + one(jump.depending().equals("DEPENDING"));
+                }
+                case Exit exit -> {}
                 case Continue nothing -> {}
                 case Stop stop -> {}
             }
