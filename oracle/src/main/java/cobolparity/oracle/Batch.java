@@ -17,10 +17,17 @@ import java.util.Optional;
 final class Batch {
     /** Ends each here-document. A program with this line is refused. */
     private static final String END = "@@END-OF-PROGRAM@@";
+    /** The exit code of timeout(1) when it stopped the command. The script uses it for too much output as well. */
+    static final int STOPPED = 124;
+    /** A program that writes more bytes is stopped. ulimit counts in blocks of 512. */
+    private static final int MOST_OUTPUT = 32 << 20;
 
     private Batch() {}
 
-    /** The script for these programs. {@code compile} and {@code run} must not need quoting. */
+    /**
+     * The script for these programs. {@code compile} and {@code run} must not need quoting, and have to exit with
+     * {@link #STOPPED} if they take too long.
+     */
     static byte[] script(List<byte[]> sources, String compile, String run) {
         StringBuilder script = new StringBuilder(
                 """
@@ -34,8 +41,14 @@ final class Batch {
                 ran=0
                 : > output
                 if [ "$compiled" -eq 0 ]; then
-                    RUN > output 2> /dev/null < /dev/null
+                    (ulimit -f BLOCKS; RUN > output 2> /dev/null < /dev/null)
                     ran=$?
+                    if [ "$(wc -c < output)" -ge BYTES ]; then
+                        ran=STOPPED
+                    fi
+                    if [ "$ran" -eq STOPPED ]; then
+                        : > output
+                    fi
                 fi
                 {
                     echo "$compiled $ran $(wc -c < messages) $(wc -c < output)"
@@ -44,7 +57,10 @@ final class Batch {
                 @@END-OF-SCRIPT@@
                 """
                         .replace("COMPILE", compile)
-                        .replace("RUN", run));
+                        .replace("RUN", run)
+                        .replace("BLOCKS", String.valueOf(MOST_OUTPUT / 512))
+                        .replace("BYTES", String.valueOf(MOST_OUTPUT))
+                        .replace("STOPPED", String.valueOf(STOPPED)));
         for (int i = 0; i < sources.size(); i++) {
             script.append("mkdir ").append(i).append("\ncat > ").append(i).append("/prog.cbl <<'").append(END)
                     .append("'\n").append(text(sources.get(i))).append(END).append('\n');
@@ -73,8 +89,8 @@ final class Batch {
         return text;
     }
 
-    /** Takes the answers apart. {@code timedOut} is the exit code that stands for a time limit. */
-    static List<BatchResult> results(byte[] answers, int count, int timedOut) {
+    /** Takes the answers apart. */
+    static List<BatchResult> results(byte[] answers, int count) {
         List<BatchResult> results = new ArrayList<>();
         int position = 0;
         for (int i = 0; i < count; i++) {
@@ -89,8 +105,8 @@ final class Batch {
             String[] numbers = header.split(" ");
             int compiled = Integer.parseInt(numbers[0]);
             int ran = Integer.parseInt(numbers[1]);
-            if (compiled == timedOut || ran == timedOut) {
-                throw new OracleException("program " + i + " of a batch did not finish in time");
+            if (compiled == STOPPED) {
+                throw new OracleException("cobc did not finish with program " + i + " of a batch in time");
             }
             int messages = end + 1;
             int output = messages + Integer.parseInt(numbers[2]);
@@ -98,10 +114,12 @@ final class Batch {
             if (position > answers.length) {
                 throw new OracleException("the answer for program " + i + " of a batch is cut off");
             }
-            Optional<ProgramResult> run = compiled == 0
+            boolean stopped = ran == STOPPED;
+            Optional<ProgramResult> run = compiled == 0 && !stopped
                     ? Optional.of(new ProgramResult(Arrays.copyOfRange(answers, output, position), ran))
                     : Optional.empty();
-            results.add(new BatchResult(new String(answers, messages, output - messages, StandardCharsets.UTF_8), run));
+            results.add(new BatchResult(
+                    new String(answers, messages, output - messages, StandardCharsets.UTF_8), run, stopped));
         }
         if (position != answers.length) {
             throw new OracleException(answers.length - position + " bytes too many after the last answer of a batch");

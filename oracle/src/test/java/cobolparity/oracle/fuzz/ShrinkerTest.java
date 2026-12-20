@@ -490,6 +490,24 @@ class ShrinkerTest {
         assertTrue(report.contains("On the way, other-1.cbl failed in another way: the exit codes differ\n"), report);
     }
 
+    /** A loop that lost its end says nothing about the failure. */
+    @Test
+    void aProgramThatDoesNotEndIsDropped() {
+        Finding endless = new Finding(Kind.STOPPED_ON_OUR_SIDE, "", "");
+        SourceProgram program = failing(ShrinkerTest::movesNegativeToUnsigned, 1).getFirst();
+        Judge judge = programs -> programs.stream()
+                .map(candidate -> Optional.of(movesNegativeToUnsigned(candidate) ? OUTPUT : endless))
+                .toList();
+        Shrinker.Shrunk shrunk = shrink(judge, program);
+        assertTrue(movesNegativeToUnsigned(shrunk.program()));
+        assertEquals(List.of(), shrunk.others());
+        // Such a finding can be reduced itself.
+        Shrinker.Shrunk stopped = Shrinker.shrink(
+                programs -> programs.stream().map(candidate -> Optional.of(endless)).toList(), program, endless,
+                text -> {});
+        assertEquals(1, ProgramSize.of(stopped.program()).statements());
+    }
+
     @Test
     void aResultThatDoesNotRepeatIsReported() {
         SourceProgram program = ProgramGenerator.generate(1, 10);

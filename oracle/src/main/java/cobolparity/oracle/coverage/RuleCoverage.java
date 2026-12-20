@@ -5,6 +5,7 @@ import cobolparity.engine.RunObserver;
 import cobolparity.frontend.Frontend;
 import cobolparity.frontend.UnsupportedFeatureException;
 import cobolparity.ir.Program;
+import cobolparity.oracle.generator.ProgramGenerator;
 import cobolparity.oracle.generator.SourceProgram;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -54,7 +55,7 @@ public final class RuleCoverage {
 
     private static void run(Program program, RunObserver observer) {
         try {
-            Interpreter.observe(program, OutputStream.nullOutputStream(), observer);
+            Interpreter.observe(program, OutputStream.nullOutputStream(), observer, ProgramGenerator.MOST_STEPS);
         } catch (IOException e) {
             throw new UncheckedIOException("writing to nowhere failed", e);
         }

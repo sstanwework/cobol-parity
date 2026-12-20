@@ -141,6 +141,10 @@ final class Shrinker {
             // The front end decides what is in the subset, and this program is not.
             return;
         }
+        if (other.kind() == Kind.STOPPED_ON_OUR_SIDE) {
+            // What ends a loop can go before the loop does.
+            return;
+        }
         for (int i = 0; i < others.size(); i++) {
             if (others.get(i).finding().sameFailureAs(other)) {
                 if (ProgramSize.of(program).compareTo(ProgramSize.of(others.get(i).program())) < 0) {

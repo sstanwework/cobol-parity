@@ -3,6 +3,7 @@ package cobolparity.oracle.fuzz;
 import cobolparity.engine.FinishedRun;
 import cobolparity.engine.Interpreter;
 import cobolparity.engine.RunObserver;
+import cobolparity.engine.RunStoppedException;
 import cobolparity.frontend.Frontend;
 import cobolparity.frontend.UnsupportedFeatureException;
 import cobolparity.oracle.BatchResult;
@@ -10,17 +11,20 @@ import cobolparity.oracle.HexDiff;
 import cobolparity.oracle.Oracle;
 import cobolparity.oracle.ProgramResult;
 import cobolparity.oracle.fuzz.Finding.Kind;
+import cobolparity.oracle.generator.ProgramGenerator;
 import cobolparity.oracle.generator.SourceProgram;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
 
-/** Runs programs on GnuCOBOL and on our side, and compares everything that can be seen. */
+/** Runs programs on our side and on GnuCOBOL, and compares everything that can be seen. */
 final class SideBySide implements Judge {
+    private static final BatchResult NOT_RUN = new BatchResult("not given to GnuCOBOL\n", Optional.empty());
+
     private final Oracle oracle;
 
     SideBySide(Oracle oracle) {
@@ -32,55 +36,79 @@ final class SideBySide implements Judge {
         return run(programs).stream().map(Trial::finding).toList();
     }
 
-    /** Runs the programs in one batch, each in its two builds. */
+    /**
+     * Runs the programs on our side first, and then all that our side did not stop in one batch with GnuCOBOL, each in
+     * its two builds.
+     */
     List<Trial> run(List<SourceProgram> programs) {
+        List<OurRun> ours = programs.stream().map(program -> runOurs(program.source())).toList();
         List<byte[]> sources = new ArrayList<>();
-        for (SourceProgram program : programs) {
-            sources.add(program.source());
-            sources.add(program.sourceWithStorageShown());
+        for (int i = 0; i < programs.size(); i++) {
+            if (!ours.get(i).isStopped()) {
+                sources.add(programs.get(i).source());
+                sources.add(programs.get(i).sourceWithStorageShown());
+            }
         }
-        List<BatchResult> results = oracle.compileAndRunAll(sources);
+        Iterator<BatchResult> results = oracle.compileAndRunAll(sources).iterator();
         List<Trial> trials = new ArrayList<>();
         for (int i = 0; i < programs.size(); i++) {
-            trials.add(trial(programs.get(i), sources.get(2 * i), results.get(2 * i), results.get(2 * i + 1)));
+            OurRun run = ours.get(i);
+            BatchResult reference = run.isStopped() ? NOT_RUN : results.next();
+            BatchResult withStorage = run.isStopped() ? NOT_RUN : results.next();
+            Optional<Finding> finding =
+                    run.finding().or(() -> compare(run.ended().orElseThrow(), reference, withStorage));
+            trials.add(new Trial(programs.get(i), run.ended(), reference, withStorage, finding));
         }
         return trials;
     }
 
-    private static Trial trial(SourceProgram program, byte[] source, BatchResult reference, BatchResult withStorage) {
-        Trial.Ours ours;
+    /**
+     * A run on our side.
+     *
+     * @param ended what it did, if it got to its end
+     * @param finding why it did not, otherwise
+     */
+    record OurRun(Optional<Trial.Ours> ended, Optional<Finding> finding) {
+        boolean isStopped() {
+            return finding.filter(reason -> reason.kind() == Kind.STOPPED_ON_OUR_SIDE).isPresent();
+        }
+    }
+
+    static OurRun runOurs(byte[] source) {
+        LimitedOutput stdout = new LimitedOutput();
         try {
-            ours = runOurs(source);
+            FinishedRun run = Interpreter.observe(
+                    Frontend.compile(source), stdout, RunObserver.NONE, ProgramGenerator.MOST_STEPS);
+            ProgramResult result = new ProgramResult(stdout.toByteArray(), run.exitCode());
+            return new OurRun(Optional.of(new Trial.Ours(result, run.workingStorage())), Optional.empty());
         } catch (UnsupportedFeatureException e) {
-            Finding finding = new Finding(
-                    Kind.REJECTED_BY_FRONT_END, withoutDetails(e.diagnostic().construct()), e.getMessage() + "\n");
-            return new Trial(program, Optional.empty(), reference, withStorage, Optional.of(finding));
+            return failed(Kind.REJECTED_BY_FRONT_END, withoutDetails(e.diagnostic().construct()), e.getMessage());
+        } catch (RunStoppedException | LimitedOutput.Exceeded e) {
+            return failed(Kind.STOPPED_ON_OUR_SIDE, withoutDetails(e.getMessage()), e.getMessage());
         } catch (RuntimeException e) {
             StackTraceElement origin = e.getStackTrace()[0];
             String signature = e.getClass().getName() + " in " + origin.getClassName() + "." + origin.getMethodName();
-            Finding finding = new Finding(Kind.FAILED_ON_OUR_SIDE, signature, e + "\nat " + origin + "\n");
-            return new Trial(program, Optional.empty(), reference, withStorage, Optional.of(finding));
-        }
-        return new Trial(program, Optional.of(ours), reference, withStorage, compare(ours, reference, withStorage));
-    }
-
-    private static Trial.Ours runOurs(byte[] source) {
-        ByteArrayOutputStream stdout = new ByteArrayOutputStream();
-        try {
-            FinishedRun run = Interpreter.observe(Frontend.compile(source), stdout, RunObserver.NONE);
-            return new Trial.Ours(new ProgramResult(stdout.toByteArray(), run.exitCode()), run.workingStorage());
+            return failed(Kind.FAILED_ON_OUR_SIDE, signature, e + "\nat " + origin);
         } catch (IOException e) {
             throw new UncheckedIOException("writing to memory failed", e);
         }
     }
 
+    private static OurRun failed(Kind kind, String signature, String explanation) {
+        return new OurRun(Optional.empty(), finding(kind, signature, explanation));
+    }
+
     /** Compares our side with GnuCOBOL's two builds. */
     static Optional<Finding> compare(Trial.Ours ours, BatchResult reference, BatchResult withStorage) {
         for (BatchResult result : List.of(reference, withStorage)) {
-            if (result.run().isEmpty()) {
+            if (result.run().isEmpty() && !result.stopped()) {
                 String error = firstError(result.compilerMessages());
                 return finding(Kind.NOT_COMPILED_BY_GNUCOBOL, withoutDetails(error), result.compilerMessages());
             }
+        }
+        if (reference.stopped() || withStorage.stopped()) {
+            return finding(Kind.NOT_ENDED_BY_GNUCOBOL, "", "cobol-parity ends with exit code "
+                    + ours.result().exitCode() + " after " + ours.result().stdout().length + " bytes of output");
         }
         for (BatchResult result : List.of(reference, withStorage)) {
             Optional<String> warning = result.cCompilerWarnings().stream().findFirst();

@@ -1,5 +1,6 @@
 package cobolparity.cli;
 
+import cobolparity.engine.RunStoppedException;
 import cobolparity.frontend.UnsupportedFeatureException;
 import cobolparity.oracle.Oracle;
 import cobolparity.oracle.coverage.RuleCoverage;
@@ -123,6 +124,9 @@ final class GeneratedPrograms {
                 coverage.add(RuleCoverage.rulesIn(ProgramGenerator.generate(seed, size).source()));
             } catch (UnsupportedFeatureException e) {
                 print("seed " + seed + ": the front end rejects the program: " + e.getMessage() + "\n");
+                return true;
+            } catch (RunStoppedException e) {
+                print("seed " + seed + ": " + e.getMessage() + "\n");
                 return true;
             }
         }

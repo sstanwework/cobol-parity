@@ -31,6 +31,8 @@ public final class ProgramGenerator {
 
     /** The size used when none is given. */
     public static final int DEFAULT_SIZE = 60;
+    /** A generated program that takes more steps is taken for one that does not end. */
+    public static final long MOST_STEPS = 1_000_000;
 
     private static final int MAX_DIGITS = NumberChoices.MAX_DIGITS;
     private static final int MAX_LITERAL = 8191;

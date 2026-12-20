@@ -15,8 +15,6 @@ public final class Oracle {
     /** Time limits enforced on the Linux side, where killing wsl.exe might not reach. */
     private static final String COMPILE_SECONDS = "60";
     private static final String RUN_SECONDS = "20";
-    /** What timeout(1) returns when it stopped the command. */
-    private static final int TIMED_OUT = 124;
 
     private static final byte[] NO_INPUT = {};
 
@@ -61,30 +59,34 @@ public final class Oracle {
 
     /**
      * Compiles and runs many programs in one call, several at a time. Each one is treated as
-     * {@link #compileAndRun} treats it. On Windows this is much faster, because a call has to start
-     * wsl.exe.
+     * {@link #compileAndRun} treats it, but one that does not end only has a result that says so. On Windows this
+     * is much faster, because a call has to start wsl.exe.
      *
      * @param sources printable ASCII, each with a line feed at its end
      * @return one result for each program, in the same order
      */
     public List<BatchResult> compileAndRunAll(List<byte[]> sources) {
+        return compileAndRunAll(sources, RUN_SECONDS);
+    }
+
+    List<BatchResult> compileAndRunAll(List<byte[]> sources, String runSeconds) {
         if (sources.isEmpty()) {
             return List.of();
         }
         String compile = "timeout " + COMPILE_SECONDS + " " + String.join(" ", COMPILE);
-        String run = "timeout " + RUN_SECONDS + " ./prog";
+        String run = "timeout " + runSeconds + " ./prog";
         CommandResult result = runClean(List.of(), List.of("sh"), Batch.script(sources, compile, run));
         if (result.exitCode() != 0) {
             throw new OracleException("a batch of " + sources.size() + " programs gave " + result.describeFailure());
         }
-        return Batch.results(result.stdout(), sources.size(), TIMED_OUT);
+        return Batch.results(result.stdout(), sources.size());
     }
 
     private CommandResult runIn(WorkDirectory directory, String seconds, List<String> command) {
         List<String> limited = new ArrayList<>(List.of("timeout", seconds));
         limited.addAll(command);
         CommandResult result = runClean(List.of("-C", directory.path()), limited, NO_INPUT);
-        if (result.exitCode() == TIMED_OUT) {
+        if (result.exitCode() == Batch.STOPPED) {
             throw new OracleException(String.join(" ", command) + " did not finish in " + seconds + " seconds");
         }
         return result;

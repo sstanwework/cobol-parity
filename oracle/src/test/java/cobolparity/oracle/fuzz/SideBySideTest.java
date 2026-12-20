@@ -8,6 +8,7 @@ import cobolparity.oracle.BatchResult;
 import cobolparity.oracle.Oracle;
 import cobolparity.oracle.ProgramResult;
 import cobolparity.oracle.fuzz.Finding.Kind;
+import cobolparity.oracle.generator.SourceProgram;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -101,6 +102,67 @@ class SideBySideTest {
     @Test
     void theUsualMessagesAreNotAFinding() {
         assertEquals(List.of(), new BatchResult(USUAL_MESSAGES, Optional.empty()).cCompilerWarnings());
+    }
+
+    @Test
+    void aProgramThatOnlyWeFinishIsFound() {
+        BatchResult stopped = new BatchResult(USUAL_MESSAGES, Optional.empty(), true);
+        assertFinding(Kind.NOT_ENDED_BY_GNUCOBOL, stopped, stopped);
+        assertFinding(Kind.NOT_ENDED_BY_GNUCOBOL, gnuCobol("OUT\n", 0), stopped);
+        assertFinding(Kind.NOT_ENDED_BY_GNUCOBOL, stopped, gnuCobol("OUT\n12", 0));
+    }
+
+    private static byte[] endless(String statement) {
+        return ascii("""
+                       IDENTIFICATION DIVISION.
+                       PROGRAM-ID. ENDLESS.
+                       PROCEDURE DIVISION.
+                       P-1.
+                           %s.
+                           PERFORM P-1.
+                """.formatted(statement));
+    }
+
+    private static Finding finding(byte[] source) {
+        SideBySide.OurRun run = SideBySide.runOurs(source);
+        assertEquals(Optional.empty(), run.ended());
+        assertTrue(run.isStopped());
+        return run.finding().orElseThrow();
+    }
+
+    @Test
+    void aProgramThatWeStopIsFound() {
+        Finding steps = finding(endless("GO TO P-1"));
+        assertEquals(
+                new Finding(
+                        Kind.STOPPED_ON_OUR_SIDE,
+                        "stopped at line # after # steps, because the program may never end",
+                        "stopped at line 5 after 1000000 steps, because the program may never end\n"),
+                steps);
+        Finding performs = finding(endless("CONTINUE"));
+        assertEquals(Kind.STOPPED_ON_OUR_SIDE, performs.kind());
+        assertFalse(performs.sameFailureAs(steps));
+        String fiftyBytes = "\n           \"" + "A".repeat(50) + "\"";
+        Finding output = finding(endless(
+                "PERFORM 250000 TIMES DISPLAY" + fiftyBytes + fiftyBytes + "\n           END-PERFORM"));
+        assertEquals(
+                new Finding(
+                        Kind.STOPPED_ON_OUR_SIDE, "stopped after # bytes of output",
+                        "stopped after 16777216 bytes of output\n"),
+                output);
+    }
+
+    /** GnuCOBOL would run it for as long as it can. */
+    @Tag("oracle")
+    @Test
+    void aProgramThatWeStopIsNotGivenToGnuCobol() {
+        SourceProgram endless = SourceProgram.read(endless("GO TO P-1")).orElseThrow();
+        SourceProgram other = SourceProgram.read(endless("STOP RUN")).orElseThrow();
+        List<Trial> trials = new SideBySide(Oracle.open()).run(List.of(endless, other));
+        assertEquals(Kind.STOPPED_ON_OUR_SIDE, trials.get(0).finding().orElseThrow().kind());
+        assertEquals(new BatchResult("not given to GnuCOBOL\n", Optional.empty()), trials.get(0).reference());
+        assertEquals(Optional.empty(), trials.get(1).finding());
+        assertTrue(trials.get(1).reference().run().isPresent());
     }
 
     /** The program that showed why such warnings matter. */

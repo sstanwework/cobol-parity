@@ -13,7 +13,11 @@ public record Finding(Kind kind, String signature, String explanation) {
     public enum Kind {
         REJECTED_BY_FRONT_END("the front end rejects the program"),
         FAILED_ON_OUR_SIDE("our side throws an exception"),
+        /** The program is not run by GnuCOBOL then, where it may not end either. */
+        STOPPED_ON_OUR_SIDE("our side stops the program"),
         NOT_COMPILED_BY_GNUCOBOL("GnuCOBOL does not compile the program"),
+        /** Our side does. */
+        NOT_ENDED_BY_GNUCOBOL("GnuCOBOL does not get to the end of the program"),
         C_COMPILER_WARNING("the C compiler warns about the code GnuCOBOL generated"),
         GNUCOBOL_BUILDS_DIFFER("GnuCOBOL's own two builds of the program differ"),
         EXIT_CODE("the exit codes differ"),

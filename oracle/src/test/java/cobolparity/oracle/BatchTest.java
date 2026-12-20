@@ -2,6 +2,7 @@ package cobolparity.oracle;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -32,7 +33,7 @@ class BatchTest {
     }
 
     private static List<BatchResult> results(String answers, int count) {
-        return Batch.results(ascii(answers), count, 124);
+        return Batch.results(ascii(answers), count);
     }
 
     @Tag("oracle")
@@ -104,10 +105,30 @@ class BatchTest {
         }
     }
 
+    /** It has no result, so that it cannot pass for one that agrees. The others in the batch have theirs. */
     @Test
     void aProgramThatDoesNotFinishFails() {
-        assertThrows(OracleException.class, () -> results("0 124 0 0\n", 1));
+        List<BatchResult> results = results("0 124 2 0\nm\n" + "0 0 0 3\nEND", 2);
+        assertEquals(new BatchResult("m\n", Optional.empty(), true), results.get(0));
+        assertFalse(results.get(1).stopped());
+        assertArrayEquals(ascii("END"), results.get(1).run().orElseThrow().stdout());
+        // cobc itself has to finish.
         assertThrows(OracleException.class, () -> results("124 0 0 0\n", 1));
+    }
+
+    @Tag("oracle")
+    @Test
+    void programsThatNeverEndAreStopped() {
+        List<BatchResult> results = Oracle.open().compileAndRunAll(
+                List.of(
+                        program("GO TO P-1.", "P-1.", "GO TO P-1."),
+                        program("DISPLAY \"LOUD\".", "P-1.", "DISPLAY \"LOUD\".", "GO TO P-1."),
+                        program("DISPLAY \"END\".")),
+                "3");
+        assertEquals(List.of(true, true, false), results.stream().map(BatchResult::stopped).toList());
+        assertEquals(Optional.empty(), results.get(0).run());
+        assertEquals(Optional.empty(), results.get(1).run());
+        assertArrayEquals(ascii("END\n"), results.get(2).run().orElseThrow().stdout());
     }
 
     @Test
