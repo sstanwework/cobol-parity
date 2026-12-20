@@ -134,7 +134,8 @@ private[frontend] object Procedures:
 private final class Targets(replaced: ProcedureReference => ProcedureReference):
   def of(statements: List[Statement]): List[Statement] = statements.map(of)
 
-  private def of(statements: java.util.List[Statement]): java.util.List[Statement] = of(statements.asScala.toList).asJava
+  private def of(statements: java.util.List[Statement]): java.util.List[Statement] =
+    of(statements.asScala.toList).asJava
 
   private def of(statement: Statement): Statement = statement match
     case g: GoTo          => GoTo(replaced(g.target), g.line)
