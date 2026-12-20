@@ -4,14 +4,30 @@ import cobolparity.ir.ArithmeticStatement;
 import cobolparity.ir.Branch;
 import cobolparity.ir.Choice;
 import cobolparity.ir.Continue;
+import cobolparity.ir.ControlStatement;
 import cobolparity.ir.Display;
+import cobolparity.ir.Exit;
+import cobolparity.ir.GoTo;
+import cobolparity.ir.GoToDepending;
+import cobolparity.ir.InlinePerform;
+import cobolparity.ir.Level;
+import cobolparity.ir.Loop;
 import cobolparity.ir.Move;
+import cobolparity.ir.Once;
+import cobolparity.ir.Perform;
+import cobolparity.ir.Procedure;
+import cobolparity.ir.ProcedureReference;
 import cobolparity.ir.Program;
+import cobolparity.ir.SizeErrorPhrases;
 import cobolparity.ir.Statement;
 import cobolparity.ir.StopRun;
+import cobolparity.ir.Times;
+import cobolparity.ir.Until;
+import cobolparity.ir.Varying;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
-import java.util.function.IntFunction;
 
 /**
  * A program as a flat list of steps, in the order of its source. A run can go on from any of them, whatever it has
@@ -19,13 +35,50 @@ import java.util.function.IntFunction;
  */
 final class Steps {
     private final List<Step> steps = new ArrayList<>();
+    private int counters;
 
-    private Steps() {}
+    // Where the procedures of the program start and end. An end is the position of an End step.
+    private final int[] starts;
+    private final int[] ends;
+    /** Steps that lead to a procedure. They can only be written when all procedures have their place. */
+    private final List<Runnable> whenAllHaveTheirPlace = new ArrayList<>();
+
+    // Positions with room for a jump that leaves what is being written.
+    private final List<Integer> paragraphExits = new ArrayList<>();
+    private final List<Integer> sectionExits = new ArrayList<>();
+    /** The inline PERFORMs around the current statement, the innermost first. */
+    private final Deque<LoopExits> loops = new ArrayDeque<>();
+
+    /** The jumps that EXIT PERFORM and EXIT PERFORM CYCLE need. */
+    private record LoopExits(List<Integer> leave, List<Integer> cycle) {}
+
+    private Steps(Program program) {
+        List<Procedure> procedures = program.procedures();
+        starts = new int[procedures.size()];
+        ends = new int[procedures.size()];
+        addAll(program.statements());
+        jumpHereFrom(paragraphExits);
+        int section = -1;
+        for (int i = 0; i < procedures.size(); i++) {
+            Procedure procedure = procedures.get(i);
+            if (procedure.isSection()) {
+                endSection(section);
+                section = i;
+            }
+            starts[i] = end();
+            addAll(procedure.statements());
+            jumpHereFrom(paragraphExits);
+            if (!procedure.isSection()) {
+                ends[i] = end();
+                steps.add(new Step.End());
+            }
+        }
+        endSection(section);
+        whenAllHaveTheirPlace.forEach(Runnable::run);
+    }
 
     static Steps of(Program program) {
-        Steps steps = new Steps();
-        steps.addAll(program.statements());
-        return steps;
+        return new Steps(program);
     }
 
     Step get(int position) {
@@ -35,6 +88,20 @@ final class Steps {
     /** The position behind the last step, where a run ends. */
     int end() {
         return steps.size();
+    }
+
+    /** How many counters the loops need. */
+    int counters() {
+        return counters;
+    }
+
+    /** @param section what ends here. It is negative for the paragraphs in front of the first section */
+    private void endSection(int section) {
+        jumpHereFrom(sectionExits);
+        if (section >= 0) {
+            ends[section] = end();
+            steps.add(new Step.End());
+        }
     }
 
     private void addAll(List<Statement> statements) {
@@ -49,11 +116,19 @@ final class Steps {
             case StopRun stop -> steps.add(new Step.Stop(stop));
             case ArithmeticStatement arithmetic -> add(arithmetic);
             case Choice choice -> add(choice);
+            case ControlStatement control -> {
+                steps.add(new Step.Begin(control));
+                addJumps(control);
+            }
         }
     }
 
     private void add(ArithmeticStatement statement) {
         int calculation = leaveRoom();
+        if (statement.phrases().equals(SizeErrorPhrases.NONE)) {
+            steps.set(calculation, new Step.Calculate(statement, end(), end()));
+            return;
+        }
         int onSizeError = end();
         addAll(statement.phrases().onSizeError());
         int behind = leaveRoom();
@@ -73,7 +148,105 @@ final class Steps {
             steps.set(test, new Step.Unless(branch.condition(), end()));
         }
         addAll(choice.otherwise());
-        fill(ends, Step.Jump::new);
+        jumpHereFrom(ends);
+    }
+
+    private void addJumps(ControlStatement statement) {
+        switch (statement) {
+            case GoTo goTo -> {
+                int jump = leaveRoom();
+                whenAllHaveTheirPlace.add(() -> steps.set(jump, new Step.Jump(start(goTo.target()))));
+            }
+            case GoToDepending goTo -> {
+                int jump = leaveRoom();
+                whenAllHaveTheirPlace.add(() -> steps.set(
+                        jump, new Step.Choose(goTo, goTo.targets().stream().map(this::start).toList())));
+            }
+            case Exit exit -> exits(exit.part()).add(leaveRoom());
+            case Perform perform -> addLoop(perform.loop(), () -> {
+                int open = leaveRoom();
+                whenAllHaveTheirPlace.add(() -> steps.set(
+                        open, new Step.Open(start(perform.first()), ends[perform.last().index()], perform.line())));
+            });
+            case InlinePerform perform -> {
+                LoopExits exits = new LoopExits(new ArrayList<>(), new ArrayList<>());
+                loops.push(exits);
+                addLoop(perform.loop(), () -> {
+                    addAll(perform.statements());
+                    jumpHereFrom(exits.cycle());
+                });
+                jumpHereFrom(exits.leave());
+                loops.pop();
+            }
+        }
+    }
+
+    private int start(ProcedureReference procedure) {
+        return starts[procedure.index()];
+    }
+
+    private List<Integer> exits(Exit.Part part) {
+        return switch (part) {
+            case PARAGRAPH -> paragraphExits;
+            case SECTION -> sectionExits;
+            case PERFORM -> loops.element().leave();
+            case PERFORM_CYCLE -> loops.element().cycle();
+        };
+    }
+
+    /** @param pass adds the steps of one pass */
+    private void addLoop(Loop loop, Runnable pass) {
+        switch (loop) {
+            case Once once -> pass.run();
+            case Times times -> {
+                int counter = counters++;
+                steps.add(new Step.SetCounter(counter, times.count()));
+                int test = leaveRoom();
+                pass.run();
+                steps.add(new Step.Jump(test));
+                steps.set(test, new Step.CountDown(counter, end()));
+            }
+            case Until until when until.testAfter() -> {
+                int top = end();
+                pass.run();
+                steps.add(new Step.Unless(until.condition(), top));
+            }
+            case Until until -> {
+                int test = leaveRoom();
+                pass.run();
+                steps.add(new Step.Jump(test));
+                steps.set(test, new Step.When(until.condition(), end()));
+            }
+            case Varying varying -> {
+                add(varying.levels().getFirst().start());
+                addLevel(varying, 0, pass);
+            }
+        }
+    }
+
+    /**
+     * Adds the loop of one level of VARYING, with those inside of it. Its item has its start value already. Each pass
+     * gives the next item its start value before it tests the condition of this one.
+     */
+    private void addLevel(Varying varying, int number, Runnable pass) {
+        Level level = varying.levels().get(number);
+        boolean isInnermost = number == varying.levels().size() - 1;
+        int top = end();
+        if (!isInnermost) {
+            add(varying.levels().get(number + 1).start());
+        }
+        int test = varying.testAfter() ? -1 : leaveRoom();
+        if (isInnermost) {
+            pass.run();
+        } else {
+            addLevel(varying, number + 1, pass);
+        }
+        if (varying.testAfter()) {
+            test = leaveRoom();
+        }
+        add(level.step());
+        steps.add(new Step.Jump(top));
+        steps.set(test, new Step.When(level.until(), end()));
     }
 
     /** Adds a step that has to know where a later one stands. Returns its position, to be filled afterwards. */
@@ -82,10 +255,11 @@ final class Steps {
         return end() - 1;
     }
 
-    /** Puts a step that leads to the current end into each of the positions. */
-    private void fill(List<Integer> positions, IntFunction<Step> step) {
+    /** Puts a jump to the current end into each of the positions, and forgets them. */
+    private void jumpHereFrom(List<Integer> positions) {
         for (int position : positions) {
-            steps.set(position, step.apply(end()));
+            steps.set(position, new Step.Jump(end()));
         }
+        positions.clear();
     }
 }

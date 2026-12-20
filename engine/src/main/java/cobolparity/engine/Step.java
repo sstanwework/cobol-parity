@@ -2,10 +2,13 @@ package cobolparity.engine;
 
 import cobolparity.ir.ArithmeticStatement;
 import cobolparity.ir.Condition;
+import cobolparity.ir.Count;
 import cobolparity.ir.Display;
+import cobolparity.ir.GoToDepending;
 import cobolparity.ir.Move;
 import cobolparity.ir.Statement;
 import cobolparity.ir.StopRun;
+import java.util.List;
 
 /**
  * One entry in the list that a run goes through. It goes on with the next one, unless the step says something else.
@@ -22,10 +25,33 @@ sealed interface Step {
     /** Calculates and stores, and goes on with one of the two SIZE ERROR phrases, or behind them. */
     record Calculate(ArithmeticStatement statement, int onSizeError, int notOnSizeError) implements Step {}
 
-    /** Goes on with {@code otherwise} if the condition is false. */
-    record Unless(Condition condition, int otherwise) implements Step {}
+    /** Goes on with {@code to} if the condition is true. */
+    record When(Condition condition, int to) implements Step {}
+
+    /** Goes on with {@code to} if the condition is false. */
+    record Unless(Condition condition, int to) implements Step {}
 
     record Jump(int to) implements Step {}
+
+    /** Reads the number and goes on with the target that has it, if there is one. */
+    record Choose(GoToDepending statement, List<Integer> targets) implements Step {}
+
+    /** Reads the count of a loop. @param counter the number of the counter that belongs to the loop */
+    record SetCounter(int counter, Count count) implements Step {}
+
+    /** Counts down by one, or goes on with {@code behind} if nothing is left. */
+    record CountDown(int counter, int behind) implements Step {}
+
+    /**
+     * Goes on with {@code to}, and comes back when the run gets to {@code end}.
+     *
+     * @param end the position of an {@link End}
+     * @param line where the PERFORM stands
+     */
+    record Open(int to, int end, int line) implements Step {}
+
+    /** The end of a paragraph or section. Goes back if the newest open PERFORM waits for it. */
+    record End() implements Step {}
 
     /** Ends the run. */
     record Stop(StopRun statement) implements Step {}

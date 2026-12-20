@@ -4,6 +4,7 @@ import cobolparity.engine.RunObserver;
 import cobolparity.ir.ArithmeticStatement;
 import cobolparity.ir.Choice;
 import cobolparity.ir.Continue;
+import cobolparity.ir.ControlStatement;
 import cobolparity.ir.DataItem;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.Display;
@@ -79,6 +80,7 @@ final class Repairs implements RunObserver {
                     WithoutRule.receivers(arithmetic).stream().map(receiver -> receiver.item().name()).toList();
             case Display display -> List.of();
             case Choice choice -> List.of();
+            case ControlStatement control -> List.of();
             case Continue nothing -> List.of();
             case StopRun stop -> List.of();
         };
@@ -90,6 +92,7 @@ final class Repairs implements RunObserver {
             case Move move -> Optional.of(Rule.STORED_SIGN_REPAIR);
             case ArithmeticStatement arithmetic -> Optional.of(Rule.OPERAND_SIGN_REPAIR);
             case Choice choice -> Optional.of(Rule.COMPARE_BAD_SIGN);
+            case ControlStatement control -> Optional.empty();
             case Continue nothing -> Optional.empty();
             case StopRun stop -> Optional.empty();
         };

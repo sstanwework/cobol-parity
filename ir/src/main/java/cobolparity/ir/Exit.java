@@ -7,7 +7,7 @@ import java.util.Objects;
  *
  * @param line the 1-based source line of the verb
  */
-public record Exit(Part part, int line) {
+public record Exit(Part part, int line) implements ControlStatement {
     /** What is left. */
     public enum Part {
         PARAGRAPH,

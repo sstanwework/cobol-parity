@@ -4,6 +4,7 @@ import cobolparity.ir.ArithmeticStatement;
 import cobolparity.ir.Choice;
 import cobolparity.ir.Compute;
 import cobolparity.ir.Continue;
+import cobolparity.ir.ControlStatement;
 import cobolparity.ir.Display;
 import cobolparity.ir.DivideWithRemainder;
 import cobolparity.ir.Expression;
@@ -96,6 +97,7 @@ final class WrittenStatements {
                 }
                 case Display display -> {}
                 case Move move -> {}
+                case ControlStatement control -> {}
                 case Continue nothing -> {}
                 case StopRun stop -> {}
             }

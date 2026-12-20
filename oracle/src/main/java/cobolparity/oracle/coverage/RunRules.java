@@ -6,6 +6,7 @@ import cobolparity.ir.AlphanumericType;
 import cobolparity.ir.ArithmeticStatement;
 import cobolparity.ir.Choice;
 import cobolparity.ir.Continue;
+import cobolparity.ir.ControlStatement;
 import cobolparity.ir.DataItem;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.Display;
@@ -63,6 +64,7 @@ final class RunRules implements RunObserver {
             case Move move -> {}
             case ArithmeticStatement arithmetic -> {}
             case Choice choice -> {}
+            case ControlStatement control -> {}
             case Continue nothing -> {}
         }
     }

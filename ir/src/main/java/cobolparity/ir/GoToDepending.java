@@ -10,7 +10,8 @@ import java.util.Objects;
  * @param number a numeric item
  * @param line the 1-based source line of the verb
  */
-public record GoToDepending(List<ProcedureReference> targets, DataReference number, int line) {
+public record GoToDepending(List<ProcedureReference> targets, DataReference number, int line)
+        implements ControlStatement {
     public GoToDepending {
         targets = List.copyOf(targets);
         Objects.requireNonNull(number, "number");

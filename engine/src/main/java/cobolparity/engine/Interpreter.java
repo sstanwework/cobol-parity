@@ -1,6 +1,7 @@
 package cobolparity.engine;
 
 import cobolparity.ir.AlphanumericLiteral;
+import cobolparity.ir.Count;
 import cobolparity.ir.DataItem;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.Display;
@@ -12,6 +13,7 @@ import cobolparity.ir.Statement;
 import cobolparity.ir.StopRun;
 import cobolparity.runtime.DisplayText;
 import cobolparity.runtime.Field;
+import cobolparity.runtime.Numbers;
 import java.io.IOException;
 import java.io.OutputStream;
 
@@ -29,6 +31,9 @@ public final class Interpreter {
     private final OutputStream stdout;
     private final RunObserver observer;
     private final Steps steps;
+    private final OpenPerforms performs = new OpenPerforms();
+    /** How many passes are left for each loop with TIMES. */
+    private final long[] counters;
     private final long maxSteps;
     /** The step that comes next. */
     private int position;
@@ -42,6 +47,7 @@ public final class Interpreter {
         this.stdout = stdout;
         this.observer = observer;
         this.steps = Steps.of(program);
+        this.counters = new long[steps.counters()];
         this.maxSteps = maxSteps;
     }
 
@@ -57,7 +63,7 @@ public final class Interpreter {
      * @param maxSteps how many steps the run can take. A statement takes one or a few
      * @return the exit code of the run
      * @throws IOException if {@code stdout} cannot be written
-     * @throws RunStoppedException if the run would go on for longer than that
+     * @throws RunStoppedException if the run would go on for longer than that, or if too many PERFORMs are open
      */
     public static int run(Program program, OutputStream stdout, long maxSteps) throws IOException {
         return observe(program, stdout, RunObserver.NONE, maxSteps).exitCode();
@@ -72,7 +78,8 @@ public final class Interpreter {
      * Runs a program like {@link #run}, for a caller that wants to see more than its output.
      *
      * @throws IOException if {@code stdout} cannot be written
-     * @throws RunStoppedException if the run would take more steps than {@code maxSteps}
+     * @throws RunStoppedException if the run would take more steps than {@code maxSteps}, or if too many PERFORMs are
+     *     open
      */
     public static FinishedRun observe(Program program, OutputStream stdout, RunObserver observer, long maxSteps)
             throws IOException {
@@ -112,12 +119,36 @@ public final class Interpreter {
                     boolean sizeError = calculator.execute(calculation.statement());
                     position = sizeError ? calculation.onSizeError() : calculation.notOnSizeError();
                 }
+                case Step.When test -> {
+                    if (conditions.holds(test.condition())) {
+                        position = test.to();
+                    }
+                }
                 case Step.Unless test -> {
                     if (!conditions.holds(test.condition())) {
-                        position = test.otherwise();
+                        position = test.to();
                     }
                 }
                 case Step.Jump jump -> position = jump.to();
+                case Step.Choose choice -> {
+                    int number = Numbers.readChoice(storage.field(choice.statement().number()));
+                    if (number >= 1 && number <= choice.targets().size()) {
+                        position = choice.targets().get(number - 1);
+                    }
+                }
+                case Step.SetCounter loop -> counters[loop.counter()] = Numbers.readInteger(field(loop.count()));
+                case Step.CountDown loop -> {
+                    if (counters[loop.counter()] > 0) {
+                        counters[loop.counter()]--;
+                    } else {
+                        position = loop.behind();
+                    }
+                }
+                case Step.Open perform -> {
+                    performs.open(perform.end(), position, perform.line());
+                    position = perform.to();
+                }
+                case Step.End end -> position = performs.next(position - 1);
                 case Step.Stop(StopRun statement) -> {
                     begin(statement);
                     position = steps.end();
@@ -157,6 +188,13 @@ public final class Interpreter {
     private Field field(Operand operand) {
         return switch (operand) {
             case AlphanumericLiteral literal -> Field.of(literal);
+            case NumericLiteral literal -> Field.of(literal);
+            case DataReference reference -> storage.field(reference);
+        };
+    }
+
+    private Field field(Count count) {
+        return switch (count) {
             case NumericLiteral literal -> Field.of(literal);
             case DataReference reference -> storage.field(reference);
         };

@@ -7,7 +7,7 @@ import java.util.Objects;
  *
  * @param line the 1-based source line of the verb
  */
-public record GoTo(ProcedureReference target, int line) {
+public record GoTo(ProcedureReference target, int line) implements ControlStatement {
     public GoTo {
         Objects.requireNonNull(target, "target");
     }

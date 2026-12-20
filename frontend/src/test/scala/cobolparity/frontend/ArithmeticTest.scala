@@ -206,6 +206,7 @@ class ArithmeticTest extends Checks:
     statement match
       case d: Display  => Display(d.operands, d.advancing, 11)
       case m: Move     => Move(m.sender, m.receivers, 11)
+      case c: ControlStatement => c
       case _: Continue => Continue(11)
       case _: StopRun  => StopRun(11)
       case u: Update   => Update(u.operator, u.operand, u.receivers, both(u.phrases), 11)

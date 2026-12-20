@@ -16,4 +16,10 @@ public final class RunStoppedException extends RuntimeException {
         return new RunStoppedException(
                 "stopped at line " + line + " after " + maxSteps + " steps, because the program may never end");
     }
+
+    /** @param line the line of the PERFORM that would be one too many */
+    static RunStoppedException tooManyPerforms(int max, int line) {
+        return new RunStoppedException(
+                "stopped at line " + line + ", because " + max + " PERFORMs are open, the most that GnuCOBOL can hold");
+    }
 }
