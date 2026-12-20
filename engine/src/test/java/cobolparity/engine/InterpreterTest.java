@@ -228,6 +228,23 @@ class InterpreterTest {
     }
 
     @Test
+    void aRunIsStoppedWhenItTakesMoreStepsThanAllowed() throws IOException {
+        Program program = new Program("TEST", List.of(
+                new Display(List.of(new AlphanumericLiteral("A")), true, 7),
+                new Display(List.of(new AlphanumericLiteral("B")), true, 8),
+                new Display(List.of(new AlphanumericLiteral("C")), true, 9)));
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        assertEquals(0, Interpreter.run(program, out, 3));
+        assertEquals("A\nB\nC\n", out.toString(StandardCharsets.US_ASCII));
+
+        ByteArrayOutputStream stopped = new ByteArrayOutputStream();
+        RunStoppedException e = assertThrows(
+                RunStoppedException.class, () -> Interpreter.run(program, new BufferedOutputStream(stopped), 2));
+        assertEquals("stopped at line 8 after 2 steps, because the program may never end", e.getMessage());
+        assertEquals("A\nB\n", stopped.toString(StandardCharsets.US_ASCII));
+    }
+
+    @Test
     void outputIsFlushed() throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         Interpreter.run(new Program("TEST", List.of(display(true, "A"))), new BufferedOutputStream(out));

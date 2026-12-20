@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import cobolparity.oracle.generator.ProgramGenerator;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -51,6 +52,51 @@ class MainTest {
         assertEquals(0, stdout.size());
     }
 
+    private static Path threeSteps(Path directory) throws IOException {
+        return Files.writeString(directory.resolve("three.cbl"), """
+                       IDENTIFICATION DIVISION.
+                       PROGRAM-ID. THREE.
+                       PROCEDURE DIVISION.
+                           DISPLAY "1".
+                           DISPLAY "2".
+                           DISPLAY "3".
+                """);
+    }
+
+    private static String stopped(Path file) {
+        return file + ": stopped at line 5 after 2 steps, because the program may never end" + System.lineSeparator();
+    }
+
+    @Test
+    void aRunThatTakesTooManyStepsIsStopped(@TempDir Path directory) throws IOException {
+        Path file = threeSteps(directory);
+        assertEquals(2, execute("run", file.toString(), "--max-steps", "2"));
+        assertEquals(stopped(file), errors());
+        assertEquals("1\n2\n", output());
+    }
+
+    @Test
+    @Tag("oracle")
+    void aRunThatWasStoppedIsNotCompared(@TempDir Path directory) throws IOException {
+        Path file = threeSteps(directory);
+        assertEquals(2, execute("diff", file.toString(), "--max-steps", "2"));
+        assertEquals(stopped(file), errors());
+        assertEquals("", output());
+    }
+
+    @Test
+    void aRunCanTakeAsManyStepsAsTheLimitSays() {
+        assertEquals(0, execute("run", corpus("m0/accepted/hello.cbl"), "--max-steps", "2"), errors());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1", "many", "1000000000000000000"})
+    void aLimitHasToBeANumber(String limit) {
+        assertEquals(2, execute("run", "a.cbl", "--max-steps", limit));
+        assertEquals(
+                "--max-steps needs a whole number of at least 1, not " + limit + System.lineSeparator(), errors());
+    }
+
     @Test
     void aMissingFileIsAnError() {
         assertEquals(2, execute("run", "no-such-file.cbl"));
@@ -63,7 +109,9 @@ class MainTest {
         assertEquals(2, execute("run"));
         assertEquals(2, execute("run", "a.cbl", "b.cbl"));
         assertEquals(2, execute("compile", "a.cbl"));
-        assertEquals(4, errors().lines().filter(line -> line.startsWith("usage: ")).count());
+        assertEquals(2, execute("run", "a.cbl", "--max-steps"));
+        assertEquals(2, execute("run", "a.cbl", "--size", "5"));
+        assertEquals(6, errors().lines().filter(line -> line.startsWith("usage: ")).count());
         assertEquals(0, stdout.size());
     }
 

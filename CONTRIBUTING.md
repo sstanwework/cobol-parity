@@ -43,6 +43,8 @@ On Windows, use `.\gradlew` in place of `./gradlew`.
 - `./gradlew :cli:run --args="run path/to/prog.cbl"` runs one program.
 - `./gradlew :cli:run --args="diff path/to/prog.cbl"` compares one program with GnuCOBOL.
   Paths are relative to the repository root.
+  Both stop a program that takes more than 100 million steps and return exit code 2, because it may
+  never end. `--max-steps N` behind the file changes the limit.
 - `./gradlew :cli:run --args="fuzz --start-seed 1 --count 1000"` compares the generated
   programs of a range of seeds with GnuCOBOL. It ends with exit code 1 if it finds something,
   and leaves a folder for each finding in `build/fuzz`.

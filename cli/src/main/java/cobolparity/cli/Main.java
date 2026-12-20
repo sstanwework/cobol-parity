@@ -1,6 +1,7 @@
 package cobolparity.cli;
 
 import cobolparity.engine.Interpreter;
+import cobolparity.engine.RunStoppedException;
 import cobolparity.frontend.Frontend;
 import cobolparity.frontend.UnsupportedFeatureException;
 import cobolparity.ir.Program;
@@ -34,10 +35,11 @@ public final class Main {
                    cobol-parity coverage --start-seed S --count N
                                               count the generated programs that exercise each rule
 
+            run and diff also take --max-steps behind the file, and stop a run that needs more steps.
             The last four also take --size, the largest number of statements in a program.
 
             run returns the program's exit code. The others return 0 if both sides are identical and
-            1 if they differ. All return 2 if they could not do their job.
+            1 if they differ. All return 2 if they could not do their job, or had to stop a run.
             """;
 
     private static final int IDENTICAL = 0;
@@ -57,11 +59,20 @@ public final class Main {
         if (args.length > 0 && GeneratedPrograms.isCommand(args[0])) {
             return generatedPrograms(args, stdout, stderr);
         }
-        if (args.length != 2 || !(args[0].equals("run") || args[0].equals("diff"))) {
+        boolean hasLimit = args.length == 4 && args[2].equals("--max-steps");
+        if (!(args.length == 2 || hasLimit) || !(args[0].equals("run") || args[0].equals("diff"))) {
             stderr.print(USAGE);
             return FAILED;
         }
         String file = args[1];
+        long maxSteps = Interpreter.DEFAULT_MAX_STEPS;
+        if (hasLimit) {
+            if (!args[3].matches("[1-9][0-9]{0,17}")) {
+                stderr.println("--max-steps needs a whole number of at least 1, not " + args[3]);
+                return FAILED;
+            }
+            maxSteps = Long.parseLong(args[3]);
+        }
         byte[] source;
         try {
             source = Files.readAllBytes(Path.of(file));
@@ -70,8 +81,8 @@ public final class Main {
             return FAILED;
         }
         try {
-            return args[0].equals("run") ? run(source, stdout) : diff(source, stdout);
-        } catch (UnsupportedFeatureException e) {
+            return args[0].equals("run") ? run(source, stdout, maxSteps) : diff(source, stdout, maxSteps);
+        } catch (UnsupportedFeatureException | RunStoppedException e) {
             stderr.println(file + ": " + e.getMessage());
         } catch (OracleException e) {
             stderr.println(e.getMessage());
@@ -95,16 +106,16 @@ public final class Main {
         return FAILED;
     }
 
-    private static int run(byte[] source, OutputStream stdout) throws IOException {
+    private static int run(byte[] source, OutputStream stdout, long maxSteps) throws IOException {
         Program program = Frontend.compile(source);
-        return Interpreter.run(program, stdout);
+        return Interpreter.run(program, stdout, maxSteps);
     }
 
-    private static int diff(byte[] source, OutputStream stdout) throws IOException {
+    private static int diff(byte[] source, OutputStream stdout, long maxSteps) throws IOException {
         String report;
         int exitCode;
         try {
-            Comparison comparison = Comparison.of(Oracle.open(), source);
+            Comparison comparison = Comparison.of(Oracle.open(), source, maxSteps);
             report = comparison.report();
             exitCode = comparison.identical() ? IDENTICAL : DIFFERENT;
         } catch (RejectedByOracleException e) {

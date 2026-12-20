@@ -3,6 +3,7 @@ package cobolparity.oracle;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
+import cobolparity.engine.Interpreter;
 import cobolparity.oracle.fuzz.ReplayCommands;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -48,7 +49,8 @@ class DifferentialTest {
     private static void requireIdentical(Oracle oracle, Path file) throws IOException {
         String name = name(file);
         try {
-            Comparison comparison = Comparison.of(oracle, Files.readAllBytes(file));
+            byte[] source = Files.readAllBytes(file);
+            Comparison comparison = Comparison.of(oracle, source, Interpreter.DEFAULT_MAX_STEPS);
             if (!comparison.identical()) {
                 fail(name + ": " + comparison.report() + replay(name));
             }

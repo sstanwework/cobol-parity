@@ -17,20 +17,22 @@ import java.util.Arrays;
 public record Comparison(ProgramResult reference, ProgramResult ours) {
 
     /**
-     * Runs the same source bytes on both sides.
+     * Runs the same source bytes on both sides, on ours first. GnuCOBOL has no limit that would stop a program.
      *
+     * @param maxSteps how many steps our side can take
      * @throws cobolparity.frontend.UnsupportedFeatureException if the program is outside the subset
+     * @throws cobolparity.engine.RunStoppedException if our side needs more steps. Then nothing has been compared
      * @throws RejectedByOracleException if only GnuCOBOL refuses to compile the program
      */
-    public static Comparison of(Oracle oracle, byte[] source) throws RejectedByOracleException {
-        ProgramResult ours = runOurs(source);
+    public static Comparison of(Oracle oracle, byte[] source, long maxSteps) throws RejectedByOracleException {
+        ProgramResult ours = runOurs(source, maxSteps);
         return new Comparison(oracle.compileAndRun(source), ours);
     }
 
-    private static ProgramResult runOurs(byte[] source) {
+    private static ProgramResult runOurs(byte[] source, long maxSteps) {
         ByteArrayOutputStream stdout = new ByteArrayOutputStream();
         try {
-            int exitCode = Interpreter.run(Frontend.compile(source), stdout);
+            int exitCode = Interpreter.run(Frontend.compile(source), stdout, maxSteps);
             return new ProgramResult(stdout.toByteArray(), exitCode);
         } catch (IOException e) {
             throw new UncheckedIOException("writing to memory failed", e);
