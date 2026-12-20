@@ -502,6 +502,22 @@ class ShrinkerTest {
                 statement instanceof SourceStatement.Perform perform && perform.last().isPresent()));
     }
 
+    /** A WHEN cannot be without a statement. Then CONTINUE is left, which does less than EXIT. */
+    @Test
+    void anExitThatTheErrorDoesNotNeedBecomesContinue() {
+        for (String exit : List.of("EXIT", "EXIT PARAGRAPH", "EXIT SECTION")) {
+            SourceProgram program = SourceProgram.read("""
+                           IDENTIFICATION DIVISION.
+                           PROGRAM-ID. SMALL.
+                           PROCEDURE DIVISION.
+                               EVALUATE TRUE WHEN ANY %s.
+                    """.formatted(exit).getBytes(StandardCharsets.US_ASCII)).orElseThrow();
+            Judge judge = new InventedError(shrunk -> anyStatement(shrunk, Evaluate.class::isInstance));
+            String source = text(shrink(judge, program).program());
+            assertTrue(source.strip().replaceAll("\\s+", " ").endsWith(" EVALUATE TRUE WHEN ANY CONTINUE."), source);
+        }
+    }
+
     private static boolean adds(SourceStatement statement) {
         return statement instanceof Arithmetic;
     }

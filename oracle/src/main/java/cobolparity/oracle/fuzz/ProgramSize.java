@@ -252,7 +252,8 @@ record ProgramSize(int statements, int headers, int items, int terms, int symbol
                     terms += one(!jump.number().isEmpty());
                     oddities += one(!jump.words().equals("GO TO")) + one(jump.depending().equals("DEPENDING"));
                 }
-                case Exit exit -> {}
+                // Where something has to stand, CONTINUE is the plainest.
+                case Exit exit -> oddities++;
                 case Continue nothing -> {}
                 case Stop stop -> {}
             }
