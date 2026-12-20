@@ -11,7 +11,8 @@ import cobolparity.ir.RelationalOperator.*
  * condition = side relation side
  *           | item [IS] [NOT] {NUMERIC | ALPHABETIC | ALPHABETIC-LOWER | ALPHABETIC-UPPER}
  *           | side [IS] [NOT] {POSITIVE | NEGATIVE | ZERO}
- *           | ( condition )
+ *           | NOT condition | ( condition )
+ *           | condition {AND | OR} condition
  * relation  = [IS] [NOT] {= | < | > | <= | >= | <>}
  *           | [IS] [NOT] {EQUAL | EQUALS} [TO]
  *           | [IS] [NOT] {GREATER | LESS} [THAN] [OR {EQUAL | EQUALS | =} [TO]]
@@ -19,7 +20,7 @@ import cobolparity.ir.RelationalOperator.*
  * side      = expression | item | literal | SPACE | SPACES | ZERO | ZEROS | ZEROES
  * }}}
  *
- * [[ConditionStack]] puts the parts together.
+ * Behind AND and OR, the left side can be missing, and the relation as well. [[ConditionStack]] says what is meant.
  */
 private[frontend] final class Conditions(tokens: Tokens, items: Items):
   import Conditions.*
@@ -81,8 +82,13 @@ private[frontend] final class Conditions(tokens: Tokens, items: Items):
         if !followsIs(next) then unsupported(s"IS followed by ${describe(next)}", next.line)
       case "NOT" =>
         advance()
-        stack.not(word.line)
-      case "AND" | "OR" => unsupported(s"${word.upper} in a condition", word.line)
+        stack.not()
+      case "AND" =>
+        advance()
+        stack.and()
+      case "OR" =>
+        advance()
+        stack.or()
       case "EQUAL" | "EQUALS" =>
         advance()
         if isWord("TO") then advance()

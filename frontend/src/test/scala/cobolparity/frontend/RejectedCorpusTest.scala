@@ -72,6 +72,7 @@ class RejectedCorpusTest:
     "m4/rejected/compare-literals.cbl" -> UnsupportedFeature("comparison of two literals", 8),
     "m4/rejected/compare-part-of-item.cbl" ->
       UnsupportedFeature("parenthesis behind an operand (subscript or reference modification)", 8),
+    "m4/rejected/condition-operator-not.cbl" -> UnsupportedFeature("condition where a value is expected", 11),
     "m4/rejected/if-without-statements.cbl" ->
       UnsupportedFeature("IF with ELSE where a statement is expected", 9),
     "m4/rejected/next-sentence.cbl" -> UnsupportedFeature("NEXT SENTENCE", 9),

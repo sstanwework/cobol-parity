@@ -272,6 +272,23 @@ tables above. These rules have no ids yet, because the generator does not write 
 3. `POSITIVE`, `NEGATIVE` and `ZERO` compare with zero. An alphanumeric item is compared with a text of zeros, so
    `"0"` in a `PIC X(3)` is negative. (`sign-condition`) (surprising)
 
+### Conditions of several parts
+
+1. `NOT` is carried out first, then `AND`, then `OR`. Parentheses change that. (`condition-order`)
+2. `AND` stops at the first part that is false, and `OR` at the first one that is true. This can be seen, because a
+   comparison that is not reached does not repair the sign of its item. (`condition-short-circuit`)
+3. Behind `AND` and `OR` the left side can be left out, and the operator too. The last comparison has them: `A = 1 OR
+   B = 2 OR 3` asks whether `B = 3`. Class and sign conditions do not count as a comparison here.
+   (`condition-abbreviated`)
+4. `NOT` beside an operator belongs to it and is carried on: `A NOT = 5 OR 6` is true for every `A`. Any other `NOT` is
+   for one part only: `NOT A = 5 OR 6` means `(NOT A = 5) OR A = 6`. (`condition-abbreviated-not`) (surprising)
+5. With parentheses the last comparison is not always the one in front. `A = (B OR C = D)` means `C = B OR C = D`,
+   `A = (B = C)` means `B = C`, and the `C` in `A = B OR (C AND D > E)` means `D > C`.
+   (`condition-abbreviated-parentheses`) (surprising)
+
+`cobc` does not compile `A IS ZERO AND B = 7`, although it compiles `B = 7 AND A IS ZERO`. It also refuses a `NOT` in
+front of a comparison with a `NOT` of its own, as in `NOT A NOT = 1`. The front end does the same.
+
 ### IF
 
 1. `IF` runs the statements behind the condition when it is true, and those behind `ELSE` when it is not. `THEN`,
@@ -292,6 +309,7 @@ tables above. These rules have no ids yet, because the generator does not write 
   with an item of the same unsigned picture, and tested for `NUMERIC`. (`compare-long-item`) (surprising)
 - **rejected** `IF (A) IS NUMERIC` compiles, and the program crashes when it gets there.
 - **rejected** Beside an expression, GnuCOBOL makes a number of a text: `A + 1 = X` is true for 187 and `"AB"`.
+- **rejected** `cobc` takes `A = B AND > NOT C` for `A = B AND NOT A = C`. The `>` is lost.
 - **rejected** GnuCOBOL can hold 30 intermediate results for each side of a comparison, one fewer than in `COMPUTE`.
 
 ## End of the run

@@ -78,6 +78,8 @@ code must be byte-identical to GnuCOBOL's. Everything else is rejected at compil
 | Expressions as in `COMPUTE`, compared with a number | Supported |
 | `NUMERIC`, `ALPHABETIC`, `ALPHABETIC-LOWER` and `ALPHABETIC-UPPER`, with and without `NOT`, for an item | Supported |
 | `POSITIVE`, `NEGATIVE` and `ZERO`, with and without `NOT`, for an item or an expression | Supported |
+| `AND`, `OR`, `NOT` and parentheses, also with the left side or the operator left out, as in `A = 1 OR 2` | Supported |
+| An operator in front of `NOT`, as in `A = B AND > NOT C` | Rejected, although GnuCOBOL allows it |
 | Comparing two literals, also if `cobc` makes one literal of several; an expression compared with a text | Rejected, although GnuCOBOL allows it |
 | Class conditions for a literal, an expression or an item in parentheses; sign conditions for a literal | Rejected, although GnuCOBOL allows them |
 | `HIGH-VALUE`, `LOW-VALUE`, `QUOTE` and `ALL` literals; functions | Rejected |

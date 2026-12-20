@@ -6,6 +6,11 @@ import scala.jdk.CollectionConverters.*
 
 /** Writes conditions as text, with every side and operator in its place, so that tests can list what they mean. */
 object Meaning:
+  /** The condition of the IF that a program starts with. */
+  def ofFirstIf(source: Array[Byte]): String = Frontend.compile(source).statements.get(0) match
+    case c: Choice => of(c.branches.get(0).condition)
+    case other     => s"no IF: $other"
+
   def of(condition: Condition): String = condition match
     case r: Relation       => s"${side(r.left)} ${operator(r.operator)} ${side(r.right)}"
     case c: ClassCondition => s"${c.item.name} ${c.characters.toString.replace('_', '-')}"

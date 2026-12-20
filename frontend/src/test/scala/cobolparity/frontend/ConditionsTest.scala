@@ -1,11 +1,8 @@
 package cobolparity.frontend
 
 import cobolparity.frontend.Src.withData
-import cobolparity.ir.{Choice, Condition}
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
-
-import scala.jdk.CollectionConverters.*
 
 /** What single conditions compare, and which are rejected. */
 class ConditionsTest extends Checks:
@@ -18,12 +15,8 @@ class ConditionsTest extends Checks:
     )
     withData(items*)(s"IF $condition", "DISPLAY 'Y'.")
 
-  private def meaning(source: Array[Byte]): String = Frontend.compile(source).statements.get(0) match
-    case c: Choice => Meaning.of(c.branches.get(0).condition)
-    case other     => s"no IF: $other"
-
   private def assertMeans(expected: (String, String)*): Unit =
-    for (condition, meant) <- expected do assertEquals(meant, meaning(source(condition)), condition)
+    for (condition, meant) <- expected do assertEquals(meant, Meaning.ofFirstIf(source(condition)), condition)
 
   private def assertNot(condition: String, construct: String, line: Int = 12): Unit =
     assertRejected(source(condition), construct, line)
@@ -256,7 +249,7 @@ class ConditionsTest extends Checks:
 
   @Test def parenthesesCanBeNested(): Unit =
     def nested(depth: Int) = onLines(Seq.fill(depth)("(") ++ Seq("A") ++ Seq.fill(depth)(")") :+ "= 5")
-    assertEquals("A = 5", meaning(nested(100)))
+    assertEquals("A = 5", Meaning.ofFirstIf(nested(100)))
     assertRejected(nested(101), "parentheses nested more than 100 deep", 113)
 
   /** Each item on a right side needs one more intermediate result. One side of a comparison can have 30. */
