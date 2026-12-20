@@ -103,6 +103,11 @@ final class Layout {
 
     /** Looks for at least as many tokens as the statement has itself, without the statements inside of it. */
     List<Look> looksFor(SourceStatement statement) {
+        if (statement instanceof SourceStatement.Exit exit && !exit.part().isEmpty() && choices.oneIn(4)) {
+            // EXIT stands at the end of a line, where it could be taken for a statement of its own.
+            Look newLine = new Look(choices.between(8, 60), 0, false, letters, false, 12, false, List.of(), "", "");
+            return List.of(Look.PLAIN, newLine);
+        }
         return looks(switch (statement) {
             case SourceStatement.Display display -> display.operands().size() + 5;
             case SourceStatement.Move move -> move.receivers().size() + 5;

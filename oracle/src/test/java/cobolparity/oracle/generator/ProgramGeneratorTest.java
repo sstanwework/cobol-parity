@@ -16,6 +16,7 @@ import cobolparity.ir.DataItem;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.DataType;
 import cobolparity.ir.FigurativeConstant;
+import cobolparity.ir.InlinePerform;
 import cobolparity.ir.Move;
 import cobolparity.ir.NumericLiteral;
 import cobolparity.ir.NumericType;
@@ -50,11 +51,16 @@ class ProgramGeneratorTest {
 
     /** Calls {@code check} for the programs of the seeds 1 to {@code count}. A failure names its seed. */
     private static void forSeeds(int count, BiConsumer<Long, SourceProgram> check) {
+        forSeeds(count, SIZE, check);
+    }
+
+    private static void forSeeds(int count, int size, BiConsumer<Long, SourceProgram> check) {
         for (long seed = 1; seed <= count; seed++) {
             try {
-                check.accept(seed, ProgramGenerator.generate(seed, SIZE));
+                check.accept(seed, ProgramGenerator.generate(seed, size));
             } catch (RuntimeException | AssertionError e) {
-                fail("seed " + seed + ", generator version " + ProgramGenerator.VERSION + ": " + e.getMessage(), e);
+                fail("seed " + seed + ", size " + size + ", generator version " + ProgramGenerator.VERSION + ": "
+                        + e.getMessage(), e);
             }
         }
     }
@@ -75,15 +81,15 @@ class ProgramGeneratorTest {
      */
     @Test
     void theSourceOfAFewSeedsIsPinned() {
-        assertEquals(8, ProgramGenerator.VERSION);
-        assertEquals("3f3fcc59e1b1fa79", hash(1, SIZE));
-        assertEquals("2b074e1bf5cae608", hash(2, SIZE));
-        assertEquals("80a57fb1654d3ac5", hash(3, SIZE));
-        assertEquals("dcfd5852b9e51f2c", hash(20_000, SIZE));
-        assertEquals("094a5ee5510a59c0", hash(Long.MAX_VALUE, SIZE));
-        assertEquals("7793b21e72a6c2ab", hash(-1, SIZE));
-        assertEquals("f46ff4485d98a915", hash(7, 5));
-        assertEquals("c32d145a837b354c", hash(7, 300));
+        assertEquals(9, ProgramGenerator.VERSION);
+        assertEquals("3fa694e987987296", hash(1, SIZE));
+        assertEquals("16c617c59d2f31bd", hash(2, SIZE));
+        assertEquals("af75f9691b5558b2", hash(3, SIZE));
+        assertEquals("7c9b9d1e7d95b42b", hash(20_000, SIZE));
+        assertEquals("c756651ea98755f8", hash(Long.MAX_VALUE, SIZE));
+        assertEquals("8ceb5698cf0dab8c", hash(-1, SIZE));
+        assertEquals("1f0a496c84c02181", hash(7, 5));
+        assertEquals("4ca5ef60a777719c", hash(7, 300));
     }
 
     @Test
@@ -105,6 +111,22 @@ class ProgramGeneratorTest {
         });
     }
 
+    /** The limit for generated programs is far away, so a program that reaches it does not end at all. */
+    @Test
+    void everyProgramEndsSoon() {
+        for (int size : List.of(1, 5, SIZE, 250)) {
+            forSeeds(1000, size, (seed, program) -> {
+                try {
+                    Interpreter.run(
+                            Frontend.compile(program.source()), OutputStream.nullOutputStream(),
+                            ProgramGenerator.MOST_STEPS / 20);
+                } catch (IOException e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+        }
+    }
+
     @Test
     void theSourceIsPrintableAsciiWithLineFeeds() {
         forSeeds(500, (seed, program) -> {
@@ -120,7 +142,8 @@ class ProgramGeneratorTest {
     /** What a program does, without line numbers and without the spelling of its name. */
     private static String meaning(SourceProgram program) {
         Program compiled = Frontend.compile(program.source());
-        return (compiled.workingStorage() + " " + compiled.statements()).replaceAll("line=\\d+", "")
+        return (compiled.workingStorage() + " " + compiled.statements() + " " + compiled.procedures())
+                        .replaceAll("line=\\d+", "")
                 + compiled.programId().toUpperCase(Locale.ROOT);
     }
 
@@ -135,7 +158,7 @@ class ProgramGeneratorTest {
             SourceProgram small = ProgramGenerator.generate(seed, 3);
             // The displays of all items and STOP RUN come on top.
             int most = 3 + small.items().size() + 1;
-            assertTrue(Statements.count(small.statements()) <= most, "seed " + seed);
+            assertTrue(Statements.count(small.allStatements()) <= most, "seed " + seed);
             assertTrue(small.items().size() <= 3, "seed " + seed);
         }
     }
@@ -172,7 +195,13 @@ class ProgramGeneratorTest {
         } + " to " + kind(to);
     }
 
-    /** Every statement, each before those in its SIZE ERROR phrases or branches. */
+    /** Every statement, each before those in its SIZE ERROR phrases, branches or loop. */
+    private static List<Statement> withNested(Program program) {
+        List<Statement> all = withNested(program.statements());
+        program.procedures().forEach(procedure -> all.addAll(withNested(procedure.statements())));
+        return all;
+    }
+
     private static List<Statement> withNested(List<Statement> statements) {
         List<Statement> all = new ArrayList<>();
         for (Statement statement : statements) {
@@ -183,6 +212,8 @@ class ProgramGeneratorTest {
             } else if (statement instanceof Choice choice) {
                 choice.branches().forEach(branch -> all.addAll(withNested(branch.statements())));
                 all.addAll(withNested(choice.otherwise()));
+            } else if (statement instanceof InlinePerform perform) {
+                all.addAll(withNested(perform.statements()));
             }
         }
         return all;
@@ -211,7 +242,7 @@ class ProgramGeneratorTest {
             for (DataItem item : compiled.workingStorage()) {
                 types.put(item.name(), item.type());
             }
-            for (Statement statement : withNested(compiled.statements())) {
+            for (Statement statement : withNested(compiled)) {
                 if (statement instanceof Move move) {
                     move.receivers().forEach(
                             receiver -> found.add(pairing(move.sender(), types.get(receiver.name()), types)));
@@ -287,14 +318,15 @@ class ProgramGeneratorTest {
             }
         }
         expected.addAll(List.of("ADD of several", "SUBTRACT of several"));
-        for (String verb : List.of("DISPLAY", "MOVE", "STOP RUN", "CONTINUE", "SET", "IF", "EVALUATE")) {
+        for (String verb : List.of("DISPLAY", "MOVE", "STOP RUN", "CONTINUE", "SET", "IF", "EVALUATE", "PERFORM",
+                "inline PERFORM", "GO TO", "EXIT")) {
             expected.add(verb + " in a phrase");
         }
         expected.add("20 phrases and branches deep");
         Set<String> found = new TreeSet<>();
         forSeeds(2000, (seed, program) -> {
-            Statements.visit(program.statements(), statement -> forms(statement, found));
-            if (depth(program.statements()) >= 20) {
+            Statements.visit(program.allStatements(), statement -> forms(statement, found));
+            if (depth(program.allStatements()) >= 20) {
                 found.add("20 phrases and branches deep");
             }
         });
@@ -349,7 +381,9 @@ class ProgramGeneratorTest {
     /** Which statements stand in which phrase or branch, as the generator means it. */
     private static String nesting(List<SourceStatement> statements) {
         StringBuilder text = new StringBuilder();
-        for (SourceStatement statement : statements) {
+        for (int i = 0; i < statements.size(); i++) {
+            SourceStatement statement = statements.get(i);
+            SourceStatement next = i + 1 < statements.size() ? statements.get(i + 1) : statement;
             text.append(switch (statement) {
                 case SourceStatement.Display display -> "D";
                 case SourceStatement.Move move -> "M";
@@ -368,8 +402,9 @@ class ProgramGeneratorTest {
                 case SourceStatement.Perform perform -> "P";
                 case SourceStatement.InlinePerform perform -> "I(" + nesting(perform.statements()) + ")";
                 case SourceStatement.GoTo jump -> "G";
-                // EXIT alone does nothing.
-                case SourceStatement.Exit exit -> exit.part().isEmpty() ? "C" : "E";
+                // EXIT alone does nothing. A period or a CONTINUE keeps a PERFORM away from it.
+                case SourceStatement.Exit exit ->
+                        !exit.part().isEmpty() ? "E" : exit.wouldTake(next) && !exit.period() ? "CC" : "C";
             });
         }
         return text.toString();
@@ -403,6 +438,8 @@ class ProgramGeneratorTest {
                     text.append(compiledNesting(branch.statements())).append('|');
                 }
                 text.append(compiledNesting(choice.otherwise())).append(']');
+            } else if (statement instanceof InlinePerform perform) {
+                text.append("I(").append(compiledNesting(perform.statements())).append(')');
             } else {
                 text.append(statement.getClass().getSimpleName().charAt(0));
             }
@@ -413,8 +450,16 @@ class ProgramGeneratorTest {
     /** The printer has to write an END- word wherever something would move to another statement without it. */
     @Test
     void everyStatementStandsInThePhraseOrBranchItWasMeantFor() {
-        forSeeds(3000, (seed, program) -> assertEquals(
-                nesting(program.statements()), compiledNesting(Frontend.compile(program.source()).statements())));
+        forSeeds(3000, (seed, program) -> {
+            List<String> meant = new ArrayList<>(List.of(nesting(program.statements())));
+            program.procedures().forEach(
+                    procedure -> meant.add(procedure.name() + " " + nesting(procedure.statements())));
+            Program compiled = Frontend.compile(program.source());
+            List<String> found = new ArrayList<>(List.of(compiledNesting(compiled.statements())));
+            compiled.procedures().forEach(
+                    procedure -> found.add(procedure.name() + " " + compiledNesting(procedure.statements())));
+            assertEquals(meant, found);
+        });
     }
 
     private static int depth(List<SourceStatement> statements) {
@@ -506,7 +551,9 @@ class ProgramGeneratorTest {
                 "item with item", "item with formula", "formula with item", "formula with formula",
                 "formula with number", "number with formula", "formula with ZERO", "ZERO with formula",
                 "(item) with number", "(item) with text", "(item) with ZERO", "item with (text)",
-                "(number) with formula"));
+                "(number) with formula", "formula with (number)", "(item) with item", "item with (item)",
+                "(item) with formula", "formula with (item)", "(number) with item", "item with (number)",
+                "number with (item)", "ZERO with (item)"));
         for (String inner : List.of("Relation", "Test", "Name", "Distributed", "Joined", "Negated", "Grouped")) {
             expected.add("NOT " + inner);
         }
@@ -515,9 +562,13 @@ class ProgramGeneratorTest {
                 "short behind a condition", "AND", "OR", "AND with parentheses on the right",
                 "OR with parentheses on the right"));
         Set<String> found = new TreeSet<>();
-        forSeeds(5000, (seed, program) -> Statements.visit(program.statements(), statement -> {
+        forSeeds(5000, 200, (seed, program) -> Statements.visit(program.allStatements(), statement -> {
             switch (statement) {
                 case If choice -> conditionForms(choice.condition(), false, found);
+                case SourceStatement.Perform perform ->
+                        perform.loop().conditions().forEach(condition -> conditionForms(condition, false, found));
+                case SourceStatement.InlinePerform perform ->
+                        perform.loop().conditions().forEach(condition -> conditionForms(condition, false, found));
                 case Evaluate evaluate -> selections(evaluate).forEach(selection -> {
                     if (selection instanceof Selection.Whole whole) {
                         conditionForms(whole.condition(), false, found);
@@ -562,11 +613,12 @@ class ProgramGeneratorTest {
                 }
             }
         }
-        for (String verb : List.of("DISPLAY", "MOVE", "STOP RUN", "CONTINUE", "SET", "IF", "EVALUATE", "arithmetic")) {
+        for (String verb : List.of("DISPLAY", "MOVE", "STOP RUN", "CONTINUE", "SET", "IF", "EVALUATE", "arithmetic",
+                "PERFORM", "inline PERFORM", "GO TO", "EXIT")) {
             expected.add(verb + " in a branch");
         }
         Set<String> found = new TreeSet<>();
-        forSeeds(5000, (seed, program) -> Statements.visit(program.statements(), statement -> {
+        forSeeds(5000, 200, (seed, program) -> Statements.visit(program.allStatements(), statement -> {
             switch (statement) {
                 case If choice -> {
                     found.add("IF");
@@ -606,8 +658,9 @@ class ProgramGeneratorTest {
         evaluate.subjects().forEach(subject -> found.add("subject " + object(subject)));
         for (When when : evaluate.whens()) {
             addIf(when.alternatives().size() > 1, "stacked WHEN", found);
-            when.alternatives().forEach(
-                    objects -> objects.forEach(object -> found.add("object " + object(object))));
+            // An object in parentheses is a formula, whatever is in them.
+            when.alternatives().forEach(objects -> objects.forEach(
+                    object -> found.add("object " + object(object).replaceFirst("\\(\\w+\\)", "formula"))));
         }
     }
 
@@ -626,6 +679,99 @@ class ProgramGeneratorTest {
             case SourceStatement.Exit exit -> "EXIT";
             case Arithmetic arithmetic -> "arithmetic";
         };
+    }
+
+    // Loops, paragraphs and jumps
+
+    private static void loopForms(String statement, SourceLoop loop, Set<String> found) {
+        found.add(statement + " " + loop.getClass().getSimpleName());
+        switch (loop) {
+            case SourceLoop.Once once -> {}
+            case SourceLoop.Times(Term count) -> found.add(operand(count) + " TIMES");
+            case SourceLoop.Until until -> found.add("UNTIL " + until.test());
+            case SourceLoop.Varying varying -> {
+                found.add("VARYING " + varying.test());
+                found.add("AFTER x " + (varying.levels().size() - 1));
+                for (SourceLoop.Level level : varying.levels()) {
+                    found.add("FROM " + side(new Formula.Value(level.from())));
+                    found.add("BY " + operand(level.by()));
+                    addIf(level.by() instanceof Term.Number by && by.written().startsWith("-"), "BY -", found);
+                    addIf(level.by() instanceof Term.Number by && by.hasDecimals(), "BY with decimals", found);
+                }
+            }
+        }
+        loop.conditions().forEach(condition ->
+                addIf(condition instanceof SourceCondition.Joined, "UNTIL one thing or another", found));
+    }
+
+    @Test
+    void everyFormOfLoopTurnsUp() {
+        Set<String> expected = new TreeSet<>(List.of(
+                "item TIMES", "literal TIMES", "FROM number", "FROM item", "FROM ZERO", "BY literal", "BY item", "BY -",
+                "BY with decimals", "AFTER x 0", "AFTER x 1", "AFTER x 2", "AFTER x 3", "UNTIL one thing or another"));
+        for (String statement : List.of("PERFORM", "inline PERFORM")) {
+            List.of("Once", "Times", "Until", "Varying").forEach(loop -> expected.add(statement + " " + loop));
+        }
+        for (String test : List.of("", "TEST BEFORE", "WITH TEST BEFORE", "TEST AFTER", "WITH TEST AFTER")) {
+            expected.add("UNTIL " + test);
+            expected.add("VARYING " + test);
+        }
+        Set<String> found = new TreeSet<>();
+        forSeeds(1000, (seed, program) -> Statements.visit(program.allStatements(), statement -> {
+            if (statement instanceof SourceStatement.Perform perform) {
+                loopForms("PERFORM", perform.loop(), found);
+            } else if (statement instanceof SourceStatement.InlinePerform perform) {
+                loopForms("inline PERFORM", perform.loop(), found);
+            }
+        }));
+        assertTheSame(expected, found);
+    }
+
+    private static void jumpForms(SourceStatement statement, Set<String> found) {
+        switch (statement) {
+            case SourceStatement.Perform perform -> {
+                found.add("PERFORM" + perform.last().map(last -> " " + perform.thru()).orElse(""));
+                found.add("name " + perform.first().qualifier().replaceFirst(" .*", ""));
+            }
+            case SourceStatement.GoTo jump -> {
+                found.add(jump.words() + " " + jump.depending());
+                addIf(!jump.depending().isEmpty(), jump.targets().size() + " targets", found);
+            }
+            case SourceStatement.Exit exit -> found.add("EXIT " + exit.part());
+            default -> {}
+        }
+    }
+
+    @Test
+    void everyFormOfJumpAndHeaderTurnsUp() {
+        Set<String> expected = new TreeSet<>(List.of(
+                "PERFORM", "PERFORM THRU", "PERFORM THROUGH", "name ", "name OF", "name IN",
+                "EXIT ", "EXIT PARAGRAPH", "EXIT SECTION", "EXIT PERFORM", "EXIT PERFORM CYCLE",
+                "1 targets", "2 targets", "3 targets", "4 targets",
+                "paragraph", "section", "empty paragraph", "empty section", "no header", "a name that is there twice"));
+        for (String words : List.of("GO", "GO TO")) {
+            List.of("", "DEPENDING", "DEPENDING ON").forEach(depending -> expected.add(words + " " + depending));
+        }
+        for (String part : List.of("paragraph ", "section ")) {
+            for (String name : List.of("of digits", "with a digit in front", "with a letter in front")) {
+                expected.add(part + name);
+            }
+        }
+        Set<String> found = new TreeSet<>();
+        forSeeds(1000, (seed, program) -> {
+            Statements.visit(program.allStatements(), statement -> jumpForms(statement, found));
+            addIf(program.procedures().isEmpty(), "no header", found);
+            Set<String> names = new TreeSet<>();
+            for (SourceProcedure procedure : program.procedures()) {
+                String what = procedure.isSection() ? "section" : "paragraph";
+                found.add(what);
+                addIf(procedure.statements().isEmpty(), "empty " + what, found);
+                found.add(what + (procedure.name().matches("[0-9]+") ? " of digits"
+                        : procedure.name().matches("[0-9].*") ? " with a digit in front" : " with a letter in front"));
+                addIf(!names.add(procedure.name()), "a name that is there twice", found);
+            }
+        });
+        assertTheSame(expected, found);
     }
 
     @Test

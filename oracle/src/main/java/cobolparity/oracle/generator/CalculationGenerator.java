@@ -139,7 +139,7 @@ final class CalculationGenerator {
     /** A formula of few operations, for one side of a comparison. */
     Formula shortFormula(Picture near) {
         return switch (choices.below(6)) {
-            case 0 -> formula(near);
+            case 0 -> choices.oneIn(6) ? new Formula.Grouped(new Formula.Value(operand(near))) : formula(near);
             case 1 -> new Formula.Signed(choices.pick("+--"), new Formula.Value(operand(near)));
             case 2 -> new Formula.Operation(
                     '/', new Formula.Value(operand(near)), new Formula.Value(operand(near)));

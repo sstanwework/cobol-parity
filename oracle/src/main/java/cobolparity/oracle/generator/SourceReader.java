@@ -68,6 +68,13 @@ final class SourceReader {
         return reader.sentences();
     }
 
+    /** The paragraphs and sections in a text without columns, which starts with a header. */
+    static List<SourceProcedure> procedures(String text, Set<String> conditionNames) {
+        SourceReader reader = new SourceReader(SourceTokens.read(text));
+        conditionNames.forEach(name -> reader.conditionNames.add(key(name)));
+        return reader.procedures();
+    }
+
     /** The item that an entry without columns describes, with its condition names. */
     static SourceItem item(String text) {
         return new SourceReader(SourceTokens.read(text)).item();

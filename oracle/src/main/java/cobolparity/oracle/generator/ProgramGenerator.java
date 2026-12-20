@@ -4,8 +4,12 @@ import cobolparity.oracle.generator.SourceProgram.EmptyData;
 import cobolparity.oracle.generator.SourceStatement.Arithmetic;
 import cobolparity.oracle.generator.SourceStatement.Display;
 import cobolparity.oracle.generator.SourceStatement.Evaluate;
+import cobolparity.oracle.generator.SourceStatement.Exit;
+import cobolparity.oracle.generator.SourceStatement.GoTo;
 import cobolparity.oracle.generator.SourceStatement.If;
+import cobolparity.oracle.generator.SourceStatement.InlinePerform;
 import cobolparity.oracle.generator.SourceStatement.Move;
+import cobolparity.oracle.generator.SourceStatement.Perform;
 import cobolparity.oracle.generator.SourceStatement.Phrase;
 import cobolparity.oracle.generator.SourceStatement.Setting;
 import cobolparity.oracle.generator.SourceStatement.Stop;
@@ -26,7 +30,7 @@ public final class ProgramGenerator {
      * Changes whenever the same seed and size give another program than before. A test pins the hashes of a
      * few programs, and they are updated together with this number.
      */
-    public static final int VERSION = 8;
+    public static final int VERSION = 9;
 
     /** The size used when none is given. */
     public static final int DEFAULT_SIZE = 60;
@@ -39,9 +43,18 @@ public final class ProgramGenerator {
     /** How deep statements can be nested, in SIZE ERROR phrases and in branches together. */
     private static final int MAX_DEPTH = 100;
     private static final int MAX_DEPTH_OF_PASSAGES = MAX_DEPTH - 5;
+    /** What a loop takes for each pass, besides its statements. */
+    private static final int STEPS_PER_PASS = 8;
+
+    private static final int MOST_STATEMENTS_IN_LOOP = 8;
+    private static final int SPARE_STEPS_AT_END = 100;
+    /** Displaying this many bytes counts as a step, so that the output stays short as well. */
+    private static final int BYTES_PER_STEP = 200;
     /** The most items of a program, apart from those that its size adds. */
     private static final int MAX_ITEMS = 2;
     private static final int LONGEST_ENDING = 6;
+    /** How many passages are tried in one place. */
+    private static final int ATTEMPTS = 3;
     /** How deep EVALUATE can be nested. This is the limit of GnuCOBOL. */
     private static final int MAX_EVALUATES = 31;
 
@@ -53,6 +66,8 @@ public final class ProgramGenerator {
 
     private static final List<String> STEMS =
             List.of("WS-AMOUNT", "TOTAL", "CUSTOMER-NAME", "X", "F", "REC", "OLD-BALANCE", "K9", "LINE-TEXT");
+    private static final List<String> PROCEDURE_STEMS =
+            List.of("MAIN", "READ-INPUT", "CHECK", "WRITE-LINE", "P", "END-OF-JOB", "TOTALS", "NEXT-ONE", "S");
     /** Words GnuCOBOL knows but does not reserve. */
     private static final List<String> FREE_WORDS = List.of("CONSOLE", "PRINTER", "MAX");
 
@@ -65,9 +80,14 @@ public final class ProgramGenerator {
     private final List<SourceItem> items = new ArrayList<>();
     /** Those of the items that are numeric. */
     private final List<SourceItem> numbers = new ArrayList<>();
+    /** Items that only the loop or the passage changes to which they belong. */
+    private final List<SourceItem> reserved = new ArrayList<>();
     private final CalculationGenerator calculations;
     private final ConditionGenerator conditions;
+    private final LoopGenerator loops;
     private final Passages passages;
+    private final LoopPassages loopPassages;
+    private final ParagraphPassages paragraphPassages;
     private final Set<String> names = new HashSet<>();
     /** The item a statement used last. Using it again makes statements depend on each other. */
     private SourceItem recent;
@@ -75,6 +95,18 @@ public final class ProgramGenerator {
     private int remaining;
     /** How many EVALUATE statements the next statement stands in. */
     private int evaluates;
+
+    // Where the next statement stands, and how many steps it can take
+    private Outline outline;
+    /** Whether the statements in front of the first header end with EXIT SECTION. */
+    private boolean leavesForSection;
+    private int part;
+    /** How many steps the part can take besides a few for each of its statements. */
+    private long stepsLeft;
+    /** How often the next statement can run each time the run gets to the part. */
+    private long passes;
+    /** How many inline PERFORMs the next statement stands in. */
+    private int openLoops;
 
     private ProgramGenerator(long seed, int size) {
         this.choices = new Choices(seed);
@@ -84,8 +116,33 @@ public final class ProgramGenerator {
         this.literals = new NumberChoices(choices);
         this.calculations = new CalculationGenerator(choices, literals, limits, numbers);
         this.conditions = new ConditionGenerator(choices, literals, limits, calculations, items, numbers);
+        this.loops = new LoopGenerator(choices, limits, conditions, items, numbers, this::reserve);
         this.passages = new Passages(choices, literals, this::item);
+        this.loopPassages = new LoopPassages(choices, literals, this::item);
+        this.paragraphPassages = new ParagraphPassages(choices, literals, this::item, forParagraphs);
     }
+
+    private final OutlineGenerator.Program forParagraphs = new OutlineGenerator.Program() {
+        @Override
+        public String paragraph() {
+            return procedureName(choices.below(10));
+        }
+
+        @Override
+        public String paragraphLike(String section) {
+            return procedureName(Outline.isNumber(section) ? choices.below(3) : choices.between(3, 9));
+        }
+
+        @Override
+        public Optional<String> counter() {
+            return loops.counter();
+        }
+
+        @Override
+        public Optional<List<SourceProcedure>> passage(int mostStatements) {
+            return paragraphPassages.passage().flatMap(text -> procedures(text, mostStatements));
+        }
+    };
 
     /**
      * @param seed any number
@@ -104,13 +161,90 @@ public final class ProgramGenerator {
             Picture picture = picture();
             add(item(picture, choices.oneIn(5) ? Optional.empty() : Optional.of(value(picture)), List.of()));
         }
-        List<SourceStatement> statements = new ArrayList<>();
-        remaining = choices.between(choices.oneIn(5) ? 1 : 1 + size * 2 / 3, size);
-        int kept = choices.oneIn(3) ? 0 : Math.min(remaining, LONGEST_ENDING);
-        remaining -= kept;
-        while (remaining > 0) {
-            statements.addAll(next(0, 0));
+        int statements = choices.between(choices.oneIn(5) ? 1 : 1 + size * 2 / 3, size);
+        int kept = choices.oneIn(3) ? 0 : Math.min(statements, LONGEST_ENDING);
+        long mostSteps = 50_000 + 100L * size;
+        long stepsAtEnd = SPARE_STEPS_AT_END + (long) Outline.STEPS_PER_STATEMENT * (kept + mostItems() + 1);
+        OutlineGenerator.Drawn drawn = statements == kept || choices.oneIn(5)
+                ? OutlineGenerator.withoutParagraphs(choices, statements - kept, mostSteps, stepsAtEnd)
+                : new OutlineGenerator(choices, forParagraphs).draw(statements - kept, mostSteps, stepsAtEnd);
+        outline = drawn.outline();
+        leavesForSection = drawn.calls().isEmpty() && outline.sectionIsNear() && choices.below(3) < 2;
+        List<List<SourceStatement>> written = written();
+        // The end of the run is behind the last part, or behind the statements that perform all the others.
+        List<SourceStatement> last = drawn.calls().isEmpty() ? written.getLast() : written.getFirst();
+        startPart(drawn.calls().isEmpty() ? written.size() - 1 : 0, kept, SPARE_STEPS_AT_END);
+        drawn.calls().forEach(call -> last.add(perform(call, new SourceLoop.Once(), 0)));
+        addEnd(last, kept);
+        List<SourceProcedure> procedures = new ArrayList<>();
+        for (int i = 1; i < written.size(); i++) {
+            Outline.Part header = outline.parts().get(i);
+            procedures.add(new SourceProcedure(header.name(), header.isSection(), written.get(i), layout.looks(3)));
         }
+        List<SourceItem> all = new ArrayList<>(items);
+        all.addAll(reserved);
+        return new SourceProgram(
+                programName,
+                choices.pick(List.of(EmptyData.values())),
+                all,
+                written.getFirst(),
+                procedures,
+                layout.looks(16),
+                layout.looks(3),
+                layout.wholeLines());
+    }
+
+    /** The statements of each part. */
+    private List<List<SourceStatement>> written() {
+        List<List<SourceStatement>> written = new ArrayList<>();
+        List<Outline.Part> parts = outline.parts();
+        int later = parts.stream().mapToInt(Outline.Part::statements).sum();
+        // How many statements earlier parts have more than they should.
+        int over = 0;
+        for (int i = 0; i < parts.size(); i++) {
+            int wanted = parts.get(i).statements();
+            later -= wanted;
+            int own = Math.max(0, wanted - over);
+            over -= wanted - own;
+            int extra = Math.min(Outline.EXTRA_STATEMENTS, later - over);
+            startPart(i, own + extra, outline.spareSteps(i));
+            List<SourceStatement> statements =
+                    new ArrayList<>(parts.get(i).passage().orElseGet(() -> statements(extra)));
+            over += parts.get(i).passage().isPresent() ? 0 : extra - remaining;
+            if (i == 0 && over < later && leavesForSection) {
+                over++;
+                statements.add(exit("SECTION", 0));
+            }
+            written.add(statements);
+        }
+        return written;
+    }
+
+    private void startPart(int index, int statements, long spareSteps) {
+        part = index;
+        remaining = statements;
+        passes = 1;
+        stepsLeft = spareSteps;
+    }
+
+    /** Draws statements for the current part until {@code extra} are left. A passage can take some of these too. */
+    private List<SourceStatement> statements(int extra) {
+        List<SourceStatement> statements = new ArrayList<>();
+        outline.parts().get(part).counter()
+                .ifPresent(counter -> statements.add(withLooks(LoopGenerator.addOne(counter), period(0))));
+        while (remaining > extra) {
+            if (remaining == extra + 1 && !statements.isEmpty() && choices.oneIn(4)) {
+                remaining--;
+                statements.add(jump(0));
+            } else {
+                statements.addAll(next(0, 0));
+            }
+        }
+        return statements;
+    }
+
+    /** Adds what stands at the end of the run. */
+    private void addEnd(List<SourceStatement> statements, int kept) {
         remaining = kept;
         if (kept > 0) {
             statements.addAll(read(passages.ending(), 0).orElseGet(() -> next(0, 0)));
@@ -123,14 +257,6 @@ public final class ProgramGenerator {
         if (!choices.oneIn(3)) {
             statements.add(stop(0));
         }
-        return new SourceProgram(
-                programName,
-                choices.pick(List.of(EmptyData.values())),
-                items,
-                statements,
-                layout.looks(16),
-                layout.looks(3),
-                layout.wholeLines());
     }
 
     // Items
@@ -148,11 +274,10 @@ public final class ProgramGenerator {
         List<SourceItem> same = items.stream()
                 .filter(item -> !fresh && item.picture().sameTypeAs(wanted.picture()) && !others.contains(item.name()))
                 .toList();
-        boolean hasRoom = items.size() < MAX_ITEMS + size / 2;
-        if (!same.isEmpty() && (!hasRoom || choices.oneIn(2))) {
+        if (!same.isEmpty() && (!hasRoom() || choices.oneIn(2))) {
             return Optional.of(choices.pick(same));
         }
-        if (!hasRoom) {
+        if (!hasRoom()) {
             return Optional.empty();
         }
         Picture picture = wanted.picture().written(choices.pick(Picture.FORMS));
@@ -161,6 +286,25 @@ public final class ProgramGenerator {
                 : Optional.of(value(picture));
         SourceItem item = item(picture, value, wanted.conditionNames());
         add(item);
+        return Optional.of(item);
+    }
+
+    private boolean hasRoom() {
+        return items.size() + reserved.size() < mostItems();
+    }
+
+    private int mostItems() {
+        return MAX_ITEMS + size / 2;
+    }
+
+    /** An item for a loop, as {@link LoopGenerator.Reserve} says. */
+    private Optional<SourceItem> reserve(Picture picture, Optional<Term> value) {
+        if (!hasRoom()) {
+            return Optional.empty();
+        }
+        SourceItem item = item(picture.written(choices.pick(Picture.FORMS)), value, List.of());
+        reserved.add(item);
+        limits.add(item);
         return Optional.of(item);
     }
 
@@ -173,7 +317,7 @@ public final class ProgramGenerator {
                 choices.pick(List.of("", "", "", "DISPLAY", "USAGE DISPLAY", "USAGE IS DISPLAY")));
         String level = choices.pick(List.of("01", "01", "1", "77"));
         SourceItem item =
-                new SourceItem(level, name(items.size()), picture, value, List.of(), wording, layout.looks(12));
+                new SourceItem(level, name(names.size()), picture, value, List.of(), wording, layout.looks(12));
         List<SourceConditionName> names = new ArrayList<>();
         for (SourceConditionName given : conditionNames) {
             names.add(conditionName(given.values(), given.whenFalse()));
@@ -214,6 +358,27 @@ public final class ProgramGenerator {
             case 5 -> longName(index);
             default -> choices.pick(STEMS) + "-" + index;
         };
+        return names.add(name) ? name : unusedName(index);
+    }
+
+    /**
+     * A name for a paragraph or section. It can have digits only, and then a zero in front makes another name.
+     *
+     * @param kind below 10. Up to 2 it has digits only
+     */
+    private String procedureName(int kind) {
+        int index = names.size();
+        String name = switch (kind) {
+            case 0 -> String.valueOf(100 * index);
+            case 1 -> "0" + index;
+            case 2 -> String.valueOf(index);
+            case 3 -> index + "-" + choices.pick(PROCEDURE_STEMS);
+            case 4 -> longName(index);
+            default -> choices.pick(PROCEDURE_STEMS) + "-" + index;
+        };
+        while (kind < 3 && names.contains(name)) {
+            name = "0" + name;
+        }
         return names.add(name) ? name : unusedName(index);
     }
 
@@ -365,19 +530,34 @@ public final class ProgramGenerator {
      * @param chain how many more statements are to be nested in each other from here on, if there is room
      */
     private List<SourceStatement> next(int depth, int chain) {
+        if (chain == 0 && choices.oneIn(depth == 0 ? 5 : 8)) {
+            Optional<List<SourceStatement>> flow = flow(depth);
+            if (flow.isPresent()) {
+                return flow.get();
+            }
+        }
         if (chain == 0 && depth < MAX_DEPTH_OF_PASSAGES && evaluates < MAX_EVALUATES - 2
                 && choices.below(100) < (depth == 0 ? 80 : 15)) {
-            switch (choices.below(8)) {
+            switch (choices.below(11)) {
                 case 0 -> {
-                    return List.of(tornLiterals(depth));
+                    if (take(2 * MAX_LITERAL / BYTES_PER_STEP)) {
+                        return List.of(tornLiterals(depth));
+                    }
                 }
                 case 1 -> {
                     if (!items.isEmpty()) {
                         return moves(depth);
                     }
                 }
+                case 2, 3 -> {
+                    Optional<List<SourceStatement>> passage =
+                            take(LoopPassages.MOST_STEPS) ? passage(loopPassages, depth) : Optional.empty();
+                    if (passage.isPresent()) {
+                        return passage.get();
+                    }
+                }
                 default -> {
-                    Optional<List<SourceStatement>> passage = read(passages.passage(), depth);
+                    Optional<List<SourceStatement>> passage = passage(passages, depth);
                     if (passage.isPresent()) {
                         return passage.get();
                     }
@@ -387,25 +567,199 @@ public final class ProgramGenerator {
         return List.of(statement(depth, chain));
     }
 
+    /** A passage that fits, if one turns up. */
+    private Optional<List<SourceStatement>> passage(PassageWriter from, int depth) {
+        for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
+            Optional<List<SourceStatement>> passage = read(from.passage(), depth);
+            if (passage.isPresent()) {
+                return passage;
+            }
+        }
+        return Optional.empty();
+    }
+
     /** The statements of a passage with a layout, or nothing if it is too long or would leave the subset. */
     private Optional<List<SourceStatement>> read(Optional<String> passage, int depth) {
         if (passage.isEmpty()) {
             return Optional.empty();
         }
-        Set<String> conditionNames = new HashSet<>();
-        items.forEach(item -> item.conditionNames().forEach(name -> conditionNames.add(name.name())));
-        List<SourceStatement> statements = SourceReader.statements(passage.get(), conditionNames);
+        List<SourceStatement> statements = SourceReader.statements(passage.get(), conditionNames());
         int count = Statements.count(statements);
         if (count > remaining || !limits.allow(statements)) {
             return Optional.empty();
         }
         remaining -= count;
+        return Optional.of(laidOut(statements, depth));
+    }
+
+    private Set<String> conditionNames() {
+        Set<String> conditionNames = new HashSet<>();
+        items.forEach(item -> item.conditionNames().forEach(name -> conditionNames.add(name.name())));
+        return conditionNames;
+    }
+
+    private List<SourceStatement> laidOut(List<SourceStatement> statements, int depth) {
         List<SourceStatement> written = new ArrayList<>();
         for (SourceStatement statement : Statements.changed(
                 statements, one -> Optional.of(withLooks(conditions.inOtherWords(one), one.period())))) {
             written.add(statement.with(depth == 0 && (statement.period() || period(depth)), statement.looks()));
         }
-        return Optional.of(written);
+        return written;
+    }
+
+    /** The paragraphs of a passage with a layout, or nothing if it is too long or would leave the subset. */
+    private Optional<List<SourceProcedure>> procedures(String passage, int mostStatements) {
+        List<SourceProcedure> procedures = SourceReader.procedures(passage, conditionNames());
+        List<SourceStatement> all =
+                procedures.stream().flatMap(procedure -> procedure.statements().stream()).toList();
+        if (Statements.count(all) > mostStatements || !limits.allow(all)) {
+            return Optional.empty();
+        }
+        return Optional.of(procedures.stream()
+                .map(procedure -> procedure.withStatements(laidOut(procedure.statements(), 0)))
+                .toList());
+    }
+
+    // Loops, jumps and exits
+
+    /** Takes steps from those that the part has left. Returns whether there are enough. */
+    private boolean take(long steps) {
+        if (steps * passes > stepsLeft) {
+            return false;
+        }
+        stepsLeft -= steps * passes;
+        return true;
+    }
+
+    /** A loop, a PERFORM or a jump with what it needs in front, or nothing if it does not fit here. */
+    private Optional<List<SourceStatement>> flow(int depth) {
+        return switch (choices.below(10)) {
+            case 0, 1, 2 -> inlinePerform(depth);
+            case 3, 4, 5, 6 -> perform(depth);
+            case 7 -> depending(depth);
+            default -> {
+                if (depth == 0 && !choices.oneIn(8)) {
+                    yield Optional.empty();
+                }
+                remaining--;
+                yield Optional.of(List.of(depth == 0 ? exit("", 0) : jump(depth)));
+            }
+        };
+    }
+
+    private Optional<List<SourceStatement>> inlinePerform(int depth) {
+        Optional<LoopGenerator.Drawn> drawn = depth < MAX_DEPTH ? loops.inline() : Optional.empty();
+        if (drawn.isEmpty()) {
+            return Optional.empty();
+        }
+        LoopGenerator.Drawn loop = drawn.get();
+        int first = loop.first().size();
+        int room = remaining - 1 - loop.before().size() - first;
+        long stepsPerPass = stepsLeft / passes / loop.passes() - STEPS_PER_PASS;
+        int most = (int) Math.min(
+                Math.min(choices.between(1, MOST_STATEMENTS_IN_LOOP), room),
+                stepsPerPass / Outline.STEPS_PER_STATEMENT - first);
+        if (most < 1
+                || !take((long) loop.passes() * (Outline.STEPS_PER_STATEMENT * (most + first) + STEPS_PER_PASS))) {
+            return Optional.empty();
+        }
+        remaining = most;
+        long passesOutside = passes;
+        passes *= loop.passes();
+        openLoops++;
+        List<SourceStatement> body = new ArrayList<>();
+        loop.first().forEach(statement -> body.add(withLooks(statement, true)));
+        if (!loop.items().isEmpty() && choices.oneIn(2)) {
+            remaining--;
+            body.add(display(loop.items().stream().<Term>map(Term.Item::new).toList(), "", depth + 1));
+        }
+        if (remaining > 0) {
+            body.addAll(body(depth, 0));
+        }
+        openLoops--;
+        passes = passesOutside;
+        remaining += room - most;
+        List<SourceStatement> statements = inFront(loop, depth);
+        statements.add(withLooks(new InlinePerform(loop.loop(), body, false, List.of()), period(depth)));
+        return Optional.of(statements);
+    }
+
+    private List<SourceStatement> inFront(LoopGenerator.Drawn loop, int depth) {
+        List<SourceStatement> statements = new ArrayList<>();
+        loop.before().forEach(statement -> statements.add(withLooks(statement, period(depth))));
+        return statements;
+    }
+
+    private Optional<List<SourceStatement>> perform(int depth) {
+        Optional<Outline.Range> range = outline.range(part, stepsLeft / Math.max(1, passes));
+        Optional<LoopGenerator.Drawn> drawn =
+                range.flatMap(one -> loops.ofRange(outline.parts().get(one.first()).counter()));
+        if (drawn.isEmpty() || drawn.get().before().size() >= remaining
+                || !take(drawn.get().passes() * (outline.steps(range.get()) + STEPS_PER_PASS))) {
+            return Optional.empty();
+        }
+        LoopGenerator.Drawn loop = drawn.get();
+        remaining -= 1 + loop.before().size();
+        List<SourceStatement> statements = inFront(loop, depth);
+        statements.add(perform(range.get(), loop.loop(), depth));
+        return Optional.of(statements);
+    }
+
+    private SourceStatement perform(Outline.Range range, SourceLoop loop, int depth) {
+        Optional<SourceProcedure.Name> last = range.last() == range.first()
+                ? Optional.empty()
+                : Optional.of(outline.name(range.last(), part));
+        return withLooks(
+                new Perform(
+                        outline.name(range.first(), part), last, choices.pick(List.of("THRU", "THRU", "THROUGH")), loop,
+                        false, List.of()),
+                period(depth));
+    }
+
+    /** GO TO ... DEPENDING ON, mostly behind a MOVE of a number that is near those of the targets. */
+    private Optional<List<SourceStatement>> depending(int depth) {
+        List<SourceProcedure.Name> targets = new ArrayList<>();
+        for (int i = choices.between(1, 4); i > 0; i--) {
+            outline.target(part).ifPresent(target -> targets.add(outline.name(target, part)));
+        }
+        if (targets.isEmpty() || numbers.isEmpty()) {
+            return Optional.empty();
+        }
+        SourceItem number = choices.pick(numbers);
+        List<SourceStatement> statements = new ArrayList<>();
+        if (remaining > 1 && number.picture().whole() > 0 && !choices.oneIn(4)) {
+            remaining--;
+            String value = choices.below(targets.size() + 2) + (choices.oneIn(3) ? "." + choices.between(1, 9) : "");
+            statements.add(withLooks(
+                    new Move(new Term.Number(value), List.of(number.name()), false, List.of()), period(depth)));
+        }
+        remaining--;
+        String depending = choices.pick(List.of("DEPENDING ON", "DEPENDING ON", "DEPENDING"));
+        statements.add(withLooks(
+                new GoTo(goTo(), targets, depending, number.name(), false, List.of()), period(depth)));
+        return Optional.of(statements);
+    }
+
+    private String goTo() {
+        return choices.pick(List.of("GO TO", "GO TO", "GO"));
+    }
+
+    /** A statement behind which the run does not go on. */
+    private SourceStatement jump(int depth) {
+        if (openLoops > 0 && choices.below(3) < 2) {
+            return exit(choices.oneIn(2) ? "PERFORM" : "PERFORM CYCLE", depth);
+        }
+        Optional<Integer> target = outline.target(part);
+        if (target.isPresent() && choices.below(3) < 2) {
+            return withLooks(
+                    new GoTo(goTo(), List.of(outline.name(target.get(), part)), "", "", false, List.of()),
+                    period(depth));
+        }
+        return exit(outline.parts().get(part).leavesSection() && choices.oneIn(3) ? "SECTION" : "PARAGRAPH", depth);
+    }
+
+    private SourceStatement exit(String what, int depth) {
+        return withLooks(new Exit(what, false, List.of()), period(depth));
     }
 
     private SourceStatement withLooks(SourceStatement statement, boolean period) {
@@ -471,8 +825,25 @@ public final class ProgramGenerator {
                 default -> new Term.Item(anItem().name());
             });
         }
+        int length = operands.stream().mapToInt(this::length).sum();
+        if (!take(length / BYTES_PER_STEP)) {
+            operands = List.of(new Term.Number(String.valueOf(choices.below(10))));
+        }
         String advancing = choices.oneIn(6) ? choices.pick(List.of("NO ADVANCING", "WITH NO ADVANCING")) : "";
         return display(operands, advancing, depth);
+    }
+
+    /** About as many bytes as it takes to display the operand. */
+    private int length(Term operand) {
+        return switch (operand) {
+            case Term.Text text -> text.value().length();
+            case Term.Item(String name) -> items.stream()
+                    .filter(item -> item.name().equals(name))
+                    .mapToInt(item -> item.picture().length())
+                    .sum();
+            case Term.Number number -> number.written().length();
+            case Term.Figurative constant -> 1;
+        };
     }
 
     private Display display(List<Term> operands, String advancing, int depth) {

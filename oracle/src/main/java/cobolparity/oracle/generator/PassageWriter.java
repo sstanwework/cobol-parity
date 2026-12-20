@@ -25,7 +25,7 @@ abstract class PassageWriter {
     }
 
     /** The program has no room for another item. */
-    private static final class NoRoom extends RuntimeException {
+    static final class NoRoom extends RuntimeException {
         private static final long serialVersionUID = 1;
     }
 
