@@ -14,7 +14,7 @@ import java.util.Objects;
  * @param scale how many decimal places there are
  */
 public record NumericLiteral(Sign sign, String digits, int scale)
-        implements Operand, InitialValue, Sender, Expression {
+        implements Operand, InitialValue, Sender, Expression, Count {
     /** {@code 5} and {@code +5} are displayed differently, so a missing sign is not a plus. */
     public enum Sign {
         NONE,
