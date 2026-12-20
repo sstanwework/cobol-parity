@@ -92,8 +92,9 @@ reported.
   the compiler's warnings. `FailureFolder` keeps what a finding needs. `Shrinker` makes the model
   smaller, step by step, while the program fails in the same way and the front end accepts it.
 - `coverage` counts the programs that exercise each rule. `Rule` lists the ids that
-  `semantics-notes.md` gives its rules. `RuleCoverage` finds the rules of one program by looking at its
-  source and by watching it run through `RunObserver`.
+  `semantics-notes.md` gives its rules. `RuleCoverage` finds the rules of one program. It watches the run
+  through `RunObserver`, works out what a statement would have done without a rule, and lets `WhatIf` run
+  the rest of the program from there. The rule counts if the run ends in another way.
 
 The same seed and generator version give the same bytes on every system. Programs reach GnuCOBOL in
 batches of 100, which takes one call of its launcher instead of 200.

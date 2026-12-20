@@ -1,0 +1,292 @@
+package cobolparity.oracle.coverage;
+
+import cobolparity.engine.RunObserver;
+import cobolparity.ir.AlphanumericLiteral;
+import cobolparity.ir.DataItem;
+import cobolparity.ir.DataReference;
+import cobolparity.ir.DataType;
+import cobolparity.ir.FigurativeConstant;
+import cobolparity.ir.Move;
+import cobolparity.ir.NumericLiteral;
+import cobolparity.ir.NumericType;
+import cobolparity.ir.Operator;
+import cobolparity.ir.Receiver;
+import cobolparity.ir.Sender;
+import cobolparity.ir.Statement;
+import cobolparity.runtime.Field;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+/** Finds the rules about MOVE while a program runs. */
+final class MoveRules implements RunObserver {
+    /** Text that MOVE reads as a number from its first to its last character. */
+    private static final Pattern NUMBER = Pattern.compile(" *[+-]?[0-9 ,]*(\\.[0-9 ,]*)?");
+
+    private final Findings findings;
+    private final Map<String, Field> items = new HashMap<>();
+    /** For an item whose last value did not fit, the one that it comes from, with the bytes that it had. */
+    private final Map<String, Field> uncut = new HashMap<>();
+    private Move move;
+    private int receiversDone;
+    /** What the sender held before the first receiver was stored. */
+    private Field atFirst;
+
+    // About the receiver that is being stored
+    /** What the sender held before, if it is an item. */
+    private Field from;
+    private byte[] receiverBefore;
+    private State now;
+    private String receiver;
+    private DataType type;
+    private byte[] stored;
+
+    MoveRules(Findings findings) {
+        this.findings = findings;
+    }
+
+    @Override
+    public void started(DataItem item, Field field) {
+        items.put(item.name(), field);
+    }
+
+    @Override
+    public void beforeStatement(Statement statement) {
+        if (statement instanceof Move next) {
+            move = next;
+            receiversDone = 0;
+        }
+    }
+
+    @Override
+    public void beforeMove(Sender sender, DataReference to) {
+        from = sender instanceof DataReference item ? State.copy(items.get(item.name())) : null;
+        if (receiversDone == 0) {
+            atFirst = from;
+        }
+        receiverBefore = items.get(to.name()).bytes();
+    }
+
+    @Override
+    public void afterMove(Sender sender, DataReference to) {
+        receiversDone++;
+        now = new State(items);
+        receiver = to.name();
+        type = items.get(receiver).type();
+        stored = now.bytes(receiver);
+        if (receiversDone > 1) {
+            addUnlessSame(Rule.MOVE_SEVERAL, receiverBefore);
+        }
+        if (type instanceof NumericType number && number.signed()) {
+            addUnlessSame(Rule.STORED_SIGN, Bytes.withoutSign(stored));
+        }
+        switch (sender) {
+            case DataReference item -> itemMoved(item);
+            case AlphanumericLiteral text -> textMoved(text);
+            case NumericLiteral number -> numberMoved(number);
+            case FigurativeConstant constant -> addUnlessSame(
+                    Rule.MOVE_FIGURATIVE, Otherwise.filled(type, constant == FigurativeConstant.ZERO ? ' ' : '0'));
+        }
+        if (!(sender instanceof DataReference item)) {
+            uncut.remove(receiver);
+        } else if (receiversDone == move.receivers().size()
+                && Bytes.isSigned(atFirst)
+                && Bytes.canBeNoDigit(Bytes.last(atFirst.bytes()))) {
+            badSignMoved(item);
+        }
+    }
+
+    /**
+     * The first receiver that needs the sign of the sender repairs it, and the next ones get the repaired one. So this
+     * looks at all receivers together.
+     */
+    private void badSignMoved(DataReference sender) {
+        State now = new State(items);
+        State otherwise = now.copy();
+        NumericType type = (NumericType) atFirst.type();
+        Field unsigned = new Field(atFirst.bytes(), 0, new NumericType(type.digits(), type.scale(), false));
+        for (DataReference to : move.receivers()) {
+            DataType toType = items.get(to.name()).type();
+            if (!to.equals(sender) && !toType.equals(type)) {
+                otherwise.set(to.name(), Otherwise.moved(unsigned, toType));
+            }
+        }
+        WhatIf whatIf = findings.whatIf();
+        findings.addIf(Rule.MOVE_BAD_SIGN, () -> whatIf.matters(now, otherwise, whatIf.behind(move)));
+    }
+
+    /** Adds the rule if the run ends in another way when the receiver gets something else. */
+    private void addUnlessSame(Rule rule, byte[] otherwise) {
+        List<DataReference> left = move.receivers().subList(receiversDone, move.receivers().size());
+        List<Statement> behind = findings.whatIf().behind(move);
+        findings.addUnlessSame(rule, now, receiver, otherwise, left.isEmpty()
+                ? behind
+                : WhatIf.together(List.of(new Move(move.sender(), left, move.line())), behind));
+    }
+
+    private void itemMoved(DataReference sender) {
+        if (sender.name().equals(receiver)) {
+            addUnlessSame(Rule.MOVE_TO_ITSELF, Otherwise.filled(type, Otherwise.isText(type) ? ' ' : '0'));
+        }
+        Field origin = uncut.get(sender.name());
+        if (origin != null) {
+            addUnlessSame(Rule.MOVE_CHAIN, Otherwise.moved(origin, type));
+        }
+        boolean cut = switch (from.type()) {
+            case NumericType fromType -> type instanceof NumericType toType
+                    ? numberToNumber(fromType, toType)
+                    : numberToText();
+            case DataType text -> type instanceof NumericType ? textToNumber() : textToText();
+        };
+        if (cut || origin != null) {
+            uncut.put(receiver, origin != null ? origin : from);
+        } else {
+            uncut.remove(receiver);
+        }
+    }
+
+    // Each of these returns whether something of the sender was lost.
+
+    private boolean textToText() {
+        byte[] text = from.bytes();
+        addUnlessSame(Rule.MOVE_TEXT_TO_TEXT, Otherwise.upToTheRight(text, type, ' '));
+        return !Bytes.ascii(text).stripTrailing().equals(Bytes.ascii(stored).stripTrailing());
+    }
+
+    private boolean numberToText() {
+        byte[] bytes = from.bytes();
+        byte[] digits = Bytes.isSigned(from) ? Bytes.withoutSign(bytes) : bytes;
+        addUnlessSame(Rule.MOVE_NUMBER_TO_TEXT, Otherwise.upToTheRight(digits, type, ' '));
+        byte[] withoutZeros = Otherwise.bytes(Bytes.ascii(digits).replaceFirst("^0+(?=.)", ""));
+        addUnlessSame(Rule.MOVE_NUMBER_TO_TEXT, Otherwise.fromTheLeft(withoutZeros, type));
+        if (Bytes.isSigned(from) && Bytes.isNegativeDigit(Bytes.last(bytes))) {
+            addUnlessSame(Rule.MOVE_SIGNED_TO_TEXT, Otherwise.fromTheLeft(bytes, type));
+        }
+        return type.length() < bytes.length;
+    }
+
+    private boolean textToNumber() {
+        String text = Bytes.ascii(from.bytes());
+        byte[] zeros = Otherwise.filled(type, '0');
+        boolean hasDigit = text.matches(".*[1-9].*");
+        if (text.matches("[0-9]+")) {
+            addUnlessSame(Rule.MOVE_DIGITS_IN_TEXT, Otherwise.fromTheLeft(from.bytes(), type));
+            addUnlessSame(Rule.MOVE_DIGITS_IN_TEXT, Otherwise.upToTheRight(from.bytes(), type, '0'));
+        } else if (NUMBER.matcher(text).matches()) {
+            addUnlessSame(Rule.MOVE_SPELLED_NUMBER, zeros);
+        } else if (hasDigit && Bytes.isZero(stored, 0, stored.length)) {
+            addUnlessSame(Rule.MOVE_NO_NUMBER, Otherwise.upToTheRight(from.bytes(), type, '0'));
+        } else {
+            addUnlessSame(Rule.MOVE_UNTIL_FULL, zeros);
+        }
+        return false;
+    }
+
+    private boolean numberToNumber(NumericType fromType, NumericType toType) {
+        byte[] bytes = from.bytes();
+        boolean negative = fromType.signed() && Bytes.isNegativeDigit(Bytes.last(bytes));
+        byte[] digits = negative ? Bytes.withoutSign(bytes) : bytes;
+        boolean bad = !Bytes.ascii(digits).matches("[0-9]+");
+        if (fromType.equals(toType)) {
+            addUnlessSame(Rule.MOVE_EQUAL_PICTURES, Otherwise.throughAnotherPicture(from, toType));
+            return false;
+        }
+        boolean highLost = Bytes.losesHighDigits(digits, fromType.scale(), toType);
+        boolean decimalsLost = Bytes.losesDecimals(digits, fromType.scale(), toType);
+        if (highLost && !bad) {
+            addUnlessSame(Rule.MOVE_HIGH_DIGITS_LOST, receiverBefore);
+        }
+        int firstLost = digits.length - fromType.scale() + toType.scale();
+        // A cut-off 5 or more is what rounding would show.
+        if (decimalsLost && !bad && digits[firstLost] >= '5') {
+            addUnlessSame(Rule.MOVE_DECIMALS_CUT, Otherwise.rounded(from, toType));
+        }
+        if (negative) {
+            minusMoved(digits, toType);
+        }
+        badBytesMoved(fromType, toType, digits);
+        return highLost || decimalsLost;
+    }
+
+    /** @param digits the digits of the sender without the sign */
+    private void minusMoved(byte[] digits, NumericType toType) {
+        byte[] withoutSign = Otherwise.moved(new Field(digits, 0, from.type()), toType);
+        if (!toType.signed()) {
+            addUnlessSame(Rule.MOVE_SIGN_DROPPED, Otherwise.withLast(stored, Bytes.last(stored) | 0x40));
+        } else if (!Bytes.isNegativeDigit(Bytes.last(stored))) {
+            addUnlessSame(Rule.MOVE_SIGN_BIT, withoutSign);
+        } else {
+            addUnlessSame(Rule.MOVE_SIGN_ALONG, withoutSign);
+            if (Bytes.isZero(withoutSign, 0, withoutSign.length) && !Bytes.isZero(digits, 0, digits.length)) {
+                addUnlessSame(Rule.MOVE_NEGATIVE_TO_ZERO, withoutSign);
+            }
+        }
+    }
+
+    private void badBytesMoved(NumericType fromType, NumericType toType, byte[] digits) {
+        // How many places a digit moves to the right.
+        int shift = (toType.digits() - toType.scale()) - (fromType.digits() - fromType.scale());
+        byte[] otherDigits = stored.clone();
+        for (int i = Math.max(0, -shift); i < Math.min(digits.length, stored.length - shift); i++) {
+            boolean badSign = i == digits.length - 1 && fromType.signed() && Bytes.canBeNoDigit(digits[i]);
+            if (!Bytes.isDigit(digits[i]) && !badSign) {
+                otherDigits[i + shift] = (byte) (digits[i] == ' ' ? ' ' : '0');
+            }
+        }
+        addUnlessSame(Rule.MOVE_BAD_DIGIT, otherDigits);
+    }
+
+    private void textMoved(AlphanumericLiteral literal) {
+        byte[] text = Otherwise.bytes(literal.value());
+        if (!(type instanceof NumericType number)) {
+            addUnlessSame(Rule.LITERAL_TEXT_TO_TEXT, receiverBefore);
+            return;
+        }
+        if (literal.value().isBlank()) {
+            addUnlessSame(Rule.LITERAL_BLANK, Otherwise.filled(type, '0'));
+            return;
+        }
+        byte[] asItem = Otherwise.moved(Field.of(literal), type);
+        if (!literal.value().matches("[0-9]+")) {
+            if (number.scale() == 0) {
+                addUnlessSame(Rule.LITERAL_TEXT_TO_WHOLE, asItem);
+            } else {
+                addUnlessSame(Rule.LITERAL_TEXT_TO_DECIMAL, Otherwise.upToTheRight(text, type, '0'));
+            }
+        }
+        addUnlessSame(Rule.LITERAL_OR_ITEM, asItem);
+    }
+
+    private void numberMoved(NumericLiteral literal) {
+        byte[] digits = Otherwise.bytes(literal.digits());
+        boolean minus = literal.sign() == NumericLiteral.Sign.MINUS;
+        if (!(type instanceof NumericType number)) {
+            addUnlessSame(Rule.LITERAL_NUMBER_TO_TEXT, Otherwise.upToTheRight(digits, type, '0'));
+            byte[] withoutZeros = Otherwise.bytes(literal.digits().replaceFirst("^0+(?=.)", ""));
+            addUnlessSame(Rule.LITERAL_NUMBER_TO_TEXT, Otherwise.fromTheLeft(withoutZeros, type));
+            if (minus) {
+                byte[] signed = Otherwise.bytes("-" + literal.digits());
+                addUnlessSame(Rule.LITERAL_NUMBER_TO_TEXT, Otherwise.fromTheLeft(signed, type));
+            }
+            return;
+        }
+        addUnlessSame(Rule.LITERAL_NUMBER, receiverBefore);
+        byte[] plain = Bytes.withoutSign(stored);
+        if (minus && number.signed() && Bytes.isZero(plain, 0, plain.length)) {
+            addUnlessSame(Rule.STORED_NEGATIVE_ZERO, Otherwise.withLast(stored, Bytes.last(stored) ^ 0x40));
+        }
+    }
+
+    // Arithmetic
+
+    @Override
+    public void beforeShortcut(Operator operator, Receiver receiver, Field field, Field operand) {
+        uncut.remove(receiver.item().name());
+    }
+
+    @Override
+    public void afterStore(Receiver receiver, Field field, boolean sizeError) {
+        uncut.remove(receiver.item().name());
+    }
+}

@@ -4,79 +4,33 @@ import cobolparity.engine.RunObserver;
 import cobolparity.ir.ArithmeticStatement;
 import cobolparity.ir.Compute;
 import cobolparity.ir.DataItem;
-import cobolparity.ir.DataReference;
 import cobolparity.ir.DivideWithRemainder;
-import cobolparity.ir.Expression;
-import cobolparity.ir.Negation;
 import cobolparity.ir.NumericLiteral;
-import cobolparity.ir.NumericType;
 import cobolparity.ir.Operation;
 import cobolparity.ir.Operator;
-import cobolparity.ir.Program;
-import cobolparity.ir.Receiver;
 import cobolparity.ir.SizeErrorPhrases;
 import cobolparity.ir.Statement;
 import cobolparity.ir.StopRun;
 import cobolparity.ir.Update;
-import cobolparity.runtime.Arithmetic;
 import cobolparity.runtime.Field;
-import cobolparity.runtime.Numbers;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashMap;
-import java.util.IdentityHashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
 
-/**
- * Finds the rules about arithmetic while a program runs. A rule counts when something would come out differently
- * without it: {@code result-cut}, for example, when rounding would give another digit.
- */
+/** Finds the rules about arithmetic while a program runs. */
 final class ArithmeticRules implements RunObserver {
-    /** From here on GnuCOBOL reads a number in another way. */
-    private static final int LONG_NUMBER = 20;
-
-    private final Set<Rule> rules;
-    /** The statements that stand in no phrase. Two statements can be equal, so this is about identity. */
-    private final Set<Statement> outermost = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final WrittenStatements written;
+    private final Findings findings;
     private final Map<String, Field> items = new HashMap<>();
+    /** What the items held before the statement that is being calculated. */
+    private State before;
+    private final List<BigDecimal> literals = new ArrayList<>();
 
-    // About the statement that is being calculated
-    private ArithmeticStatement statement;
-    /** What a single operand held before the first receiver got its result. */
-    private Optional<byte[]> operandAtFirst = Optional.empty();
-    /** What the first receiver would hold if the statement had no phrase and took the shortcut. */
-    private Optional<byte[]> throughShortcut = Optional.empty();
-    /** Every number that was read for the statement, in order. */
-    private final List<BigDecimal> numbersRead = new ArrayList<>();
-    /** The same, but literals have only the decimal places that they are written with. */
-    private final List<BigDecimal> numbersWritten = new ArrayList<>();
-    /** The receiver as it was before it got its result. */
-    private Optional<Field> receiverBefore = Optional.empty();
-    private boolean divided;
-    private boolean lastQuotientCut;
-    private boolean earlierQuotientCut;
-    private boolean quotientTooLarge;
-    private int receiversStored;
-    private int receiversKept;
-    private Optional<BigDecimal> result = Optional.empty();
-
-    ArithmeticRules(Program program, Set<Rule> rules) {
-        this.rules = rules;
-        outermost.addAll(program.statements());
-    }
-
-    private void addIf(boolean found, Rule rule) {
-        if (found) {
-            rules.add(rule);
-        }
+    ArithmeticRules(WrittenStatements written, Findings findings) {
+        this.written = written;
+        this.findings = findings;
     }
 
     @Override
@@ -84,255 +38,104 @@ final class ArithmeticRules implements RunObserver {
         items.put(item.name(), field);
     }
 
-    // Before a statement
-
     @Override
     public void beforeStatement(Statement next) {
-        boolean nested = !outermost.contains(next);
-        addIf(nested && next instanceof StopRun, Rule.SIZE_ERROR_STOP_RUN);
-        if (!(next instanceof ArithmeticStatement arithmetic)) {
-            return;
+        WhatIf whatIf = findings.whatIf();
+        if (next instanceof StopRun && whatIf.isInPhrase(next)) {
+            State now = new State(items);
+            findings.addIf(
+                    Rule.SIZE_ERROR_STOP_RUN, () -> whatIf.matters(now, List.of(), now, whatIf.behind(next)));
         }
-        statement = arithmetic;
-        operandAtFirst = Optional.empty();
-        throughShortcut = Optional.empty();
-        numbersRead.clear();
-        numbersWritten.clear();
-        divided = false;
-        lastQuotientCut = false;
-        earlierQuotientCut = false;
-        quotientTooLarge = false;
-        receiversStored = 0;
-        receiversKept = 0;
-        addIf(nested && hasPhrases(), Rule.SIZE_ERROR_NESTED);
-        switch (arithmetic) {
-            case Update update -> {
-                rules.add(Rule.RECEIVER_AS_OPERAND);
-                if (update.operand() instanceof DataReference item) {
-                    operandAtFirst = Optional.of(items.get(item.name()).bytes());
-                }
-                if (hasPhrases()) {
-                    throughShortcut = throughShortcut(update);
-                }
-            }
-            case Compute compute -> addIf(needsOrder(compute.expression()), Rule.COMPUTE_ORDER);
-            case DivideWithRemainder divide -> {}
+        if (next instanceof ArithmeticStatement) {
+            before = new State(items);
+            literals.clear();
         }
-    }
-
-    private boolean hasPhrases() {
-        return !statement.phrases().equals(SizeErrorPhrases.NONE);
-    }
-
-    private Optional<byte[]> throughShortcut(Update update) {
-        Receiver receiver = update.receivers().getFirst();
-        Optional<Field> operand = switch (update.operand()) {
-            case NumericLiteral literal -> Optional.of(Field.of(literal))
-                    .filter(field -> Arithmetic.hasShortcut(Numbers.read(field)));
-            case DataReference item -> Optional.of(copy(items.get(item.name())))
-                    .filter(field -> Arithmetic.hasShortcut((NumericType) field.type()));
-            case Negation negation -> Optional.empty();
-            case Operation operation -> Optional.empty();
-        };
-        if (operand.isEmpty() || receiver.rounded()) {
-            return Optional.empty();
-        }
-        Field copy = copy(items.get(receiver.item().name()));
-        switch (update.operator()) {
-            case ADD -> Arithmetic.addWhole(copy, operand.get());
-            case SUBTRACT -> Arithmetic.subtractWhole(copy, operand.get());
-            case MULTIPLY, DIVIDE -> {
-                return Optional.empty();
-            }
-        }
-        return Optional.of(copy.bytes());
-    }
-
-    /** Whether a product or quotient stands behind a plus or minus, where going from left to right is wrong. */
-    private static boolean needsOrder(Expression expression) {
-        Expression left = expression;
-        while (left instanceof Operation operation) {
-            if (isSum(operation) && operation.right() instanceof Operation right && !isSum(right)
-                    || needsOrder(operation.right())) {
-                return true;
-            }
-            left = operation.left();
-        }
-        return left instanceof Negation negation && needsOrder(negation.operand());
-    }
-
-    private static boolean isSum(Operation operation) {
-        return operation.operator() == Operator.ADD || operation.operator() == Operator.SUBTRACT;
-    }
-
-    // Reading
-
-    @Override
-    public void beforeRead(Field field) {
-        BigDecimal number = Numbers.read(copy(field));
-        numbersRead.add(number);
-        numbersWritten.add(number);
-        byte[] digits = Bytes.withoutSign(field);
-        addIf(Bytes.isSigned(field) && Bytes.canBeNoDigit(Bytes.last(field.bytes())), Rule.OPERAND_SIGN_REPAIR);
-        if (Bytes.ascii(digits).matches("[0-9]*")) {
-            return;
-        }
-        // What has a lower half of zero is skipped in front.
-        int start = 0;
-        while (start < digits.length - 1 && (digits[start] & 0x0F) == 0) {
-            start++;
-        }
-        byte[] counted = Arrays.copyOfRange(digits, start, digits.length);
-        boolean longNumber = counted.length >= LONG_NUMBER && !Bytes.ascii(counted).matches("[0-9]*");
-        rules.add(longNumber ? Rule.OPERAND_BAD_BYTES_LONG : Rule.OPERAND_BAD_BYTES);
-        addIf(statement instanceof Compute
-                        && Arithmetic.hasShortcut((NumericType) field.type())
-                        && readThroughShortcut(field).compareTo(Numbers.read(copy(field))) != 0,
-                Rule.COMPUTE_BAD_BYTES);
     }
 
     @Override
     public void literalRead(NumericLiteral literal, BigDecimal number) {
-        numbersRead.set(numbersRead.size() - 1, number);
-    }
-
-    private static BigDecimal readThroughShortcut(Field field) {
-        byte[] zeros = "00000000000".getBytes(StandardCharsets.US_ASCII);
-        Field sum = new Field(zeros, 0, new NumericType(zeros.length, 0, true));
-        Arithmetic.addWhole(sum, copy(field));
-        return Numbers.read(sum);
-    }
-
-    /** A field of its own with the same bytes, for trying something without changing the program's storage. */
-    private static Field copy(Field field) {
-        return new Field(field.bytes(), 0, field.type());
+        literals.add(number);
     }
 
     @Override
-    public void beforeShortcut(Operator operator, Receiver receiver, Field field, Field operand) {
-        addIf(!Bytes.ascii(Bytes.withoutSign(operand)).matches("[0-9]*"), Rule.OPERAND_BAD_BYTES_SHORTCUT);
-        BigDecimal number = readThroughShortcut(operand);
-        addIf(operator == Operator.SUBTRACT && number.compareTo(BigDecimal.valueOf(Integer.MIN_VALUE)) == 0,
-                Rule.SUBTRACT_LOWEST_INTEGER);
-        if (number.signum() == 0) {
-            Field calculated = copy(field);
-            Arithmetic.store(Optional.of(Numbers.read(copy(field))), calculated, false, false);
-            addIf(!Arrays.equals(calculated.bytes(), field.bytes()), Rule.ADD_ZERO);
+    public void calculated(ArithmeticStatement statement, boolean sizeError) {
+        Calculation.Step step = new Calculation.Step(statement, before, literals);
+        Calculation actual = new Calculation(step).run();
+        if (!actual.state.holdsTheSameAs(new State(items)) || actual.hasPhrases() && actual.sizeError() != sizeError) {
+            throw new IllegalStateException("the engine has carried out line " + statement.line() + " in another way");
         }
-    }
-
-    // Calculating and storing
-
-    @Override
-    public void divided(BigDecimal dividend, BigDecimal divisor, Optional<BigDecimal> quotient) {
-        addIf(quotient.isEmpty(), Rule.DIVISION_BY_ZERO);
-        divided = true;
-        earlierQuotientCut |= lastQuotientCut;
-        lastQuotientCut = quotient.isPresent() && quotient.get().multiply(divisor).compareTo(dividend) != 0;
-    }
-
-    /** An expression worked out again from these numbers, with some places fewer in every quotient. */
-    private static Optional<BigDecimal> again(Expression expression, Iterator<BigDecimal> numbers, int fewer) {
-        return switch (expression) {
-            case NumericLiteral literal -> Optional.of(numbers.next());
-            case DataReference item -> Optional.of(numbers.next());
-            case Negation negation -> again(negation.operand(), numbers, fewer).map(BigDecimal::negate);
-            case Operation operation -> {
-                Optional<BigDecimal> left = again(operation.left(), numbers, fewer);
-                Optional<BigDecimal> right = again(operation.right(), numbers, fewer);
-                if (left.isEmpty() || right.isEmpty()) {
-                    yield Optional.empty();
+        for (WithoutRule other : WithoutRule.ALL) {
+            findings.addIf(other.rule(), () -> {
+                if (!canShow(other.rule(), statement)) {
+                    return false;
                 }
-                BigDecimal a = left.get();
-                BigDecimal b = right.get();
-                yield switch (operation.operator()) {
-                    case ADD -> Optional.of(a.add(b));
-                    case SUBTRACT -> Optional.of(a.subtract(b));
-                    case MULTIPLY -> Optional.of(a.multiply(b));
-                    case DIVIDE -> Arithmetic.divide(a, b)
-                            .map(exact -> exact.setScale(Math.max(0, exact.scale() - fewer), RoundingMode.DOWN));
-                };
-            }
+                Calculation result = other.calculation().apply(step).run();
+                return matters(actual, result.state, result.phrase());
+            });
+        }
+        findings.addIf(written.subtractsSeveral(statement), Rule.SUBTRACT_ONE_BY_ONE);
+        findings.addIf(written.isTight(statement), Rule.COMPUTE_SPACING);
+        findings.addIf(Rule.SIZE_ERROR_PHRASES, () -> matters(actual, actual.state, List.of()));
+        findings.addIf(Rule.SIZE_ERROR_NESTED, () -> {
+            SizeErrorPhrases phrases = outsideIn(statement.phrases());
+            return matters(actual, actual.state, sizeError ? phrases.onSizeError() : phrases.notOnSizeError());
+        });
+    }
+
+    /** Whether the run ends in another way when {@code phrase} runs now, with {@code other} in the items. */
+    private boolean matters(Calculation actual, State other, List<Statement> phrase) {
+        List<Statement> behind = findings.whatIf().behind(actual.step.statement());
+        return findings.whatIf().matters(
+                actual.state, WhatIf.together(actual.phrase(), behind), other, WhatIf.together(phrase, behind));
+    }
+
+    /** Whether a statement has the form that a rule is about. */
+    private boolean canShow(Rule rule, ArithmeticStatement statement) {
+        return switch (rule) {
+            case GIVING -> written.hasGiving(statement);
+            case REMAINDER_NOT_ROUNDED -> written.roundsRemainder(statement);
+            case COMPUTE_ORDER -> written.needsOrder(statement);
+            case COMPUTE_CONSTANTS -> written.hasWorkedOut(statement);
+            // Without it, A / 0 would not give anything else.
+            case COMPUTE_SIZE_ERROR -> statement instanceof Compute compute
+                    && !(compute.expression() instanceof Operation last && last.operator() == Operator.DIVIDE);
+            default -> true;
         };
     }
 
-    @Override
-    public void beforeStore(Receiver receiver, Field field, Optional<BigDecimal> result) {
-        this.result = result;
-        receiverBefore = Optional.of(copy(field));
+    /**
+     * The phrases of a statement if a phrase belonged to the first statement that can take it, not to the last one. So
+     * the last statement of a phrase loses one of its own.
+     */
+    private static SizeErrorPhrases outsideIn(SizeErrorPhrases phrases) {
+        if (phrases.notOnSizeError().isEmpty() && endsWithPhrases(phrases.onSizeError())) {
+            SizeErrorPhrases inner = ((ArithmeticStatement) phrases.onSizeError().getLast()).phrases();
+            SizeErrorPhrases left = new SizeErrorPhrases(inner.onSizeError(), List.of());
+            return new SizeErrorPhrases(withLast(phrases.onSizeError(), left), inner.notOnSizeError());
+        }
+        if (phrases.onSizeError().isEmpty() && endsWithPhrases(phrases.notOnSizeError())) {
+            SizeErrorPhrases inner = ((ArithmeticStatement) phrases.notOnSizeError().getLast()).phrases();
+            SizeErrorPhrases left = new SizeErrorPhrases(List.of(), inner.notOnSizeError());
+            return new SizeErrorPhrases(inner.onSizeError(), withLast(phrases.notOnSizeError(), left));
+        }
+        return phrases;
     }
 
-    @Override
-    public void afterStore(Receiver receiver, Field field, boolean sizeError) {
-        throughShortcut.ifPresent(other ->
-                addIf(!Arrays.equals(other, field.bytes()), Rule.SIZE_ERROR_WITHOUT_SHORTCUT));
-        throughShortcut = Optional.empty();
-        if (result.isEmpty()) {
-            return;
-        }
-        if (divided && statement instanceof Compute compute) {
-            Optional<BigDecimal> lessExact = again(compute.expression(), numbersRead.iterator(), 1);
-            addIf(!Arrays.equals(stored(lessExact, receiver), field.bytes()), Rule.DIVISION_PLACES);
-            Optional<BigDecimal> asWritten = again(compute.expression(), numbersWritten.iterator(), 0);
-            addIf(!Arrays.equals(stored(asWritten, receiver), field.bytes()), Rule.LITERAL_KEEPS_PLACES);
-        }
-        NumericType type = (NumericType) field.type();
-        BigDecimal cut = result.get().setScale(type.scale(), RoundingMode.DOWN);
-        BigDecimal rounded = result.get().setScale(type.scale(), RoundingMode.HALF_UP);
-        boolean roundingShows = cut.compareTo(rounded) != 0;
-        addIf(roundingShows, receiver.rounded() ? Rule.RESULT_ROUNDED : Rule.RESULT_CUT);
-        if (statement instanceof DivideWithRemainder divide) {
-            if (receiver == divide.quotient()) {
-                addIf(roundingShows && receiver.rounded(), Rule.REMAINDER_OF_ROUNDED);
-                quotientTooLarge = sizeError;
-            } else {
-                addIf(result.get().signum() != 0, Rule.REMAINDER);
-                addIf(quotientTooLarge, Rule.REMAINDER_OF_TOO_LARGE);
-            }
-        }
-        if (sizeError && hasPhrases()) {
-            rules.add(Rule.SIZE_ERROR_KEEPS_BYTES);
-            receiversKept++;
-            return;
-        }
-        receiversStored++;
-        addIf(sizeError, Rule.RESULT_TOO_LARGE);
-        if ((receiver.rounded() ? rounded : cut).signum() < 0) {
-            byte[] stored = field.bytes();
-            addIf(!type.signed(), Rule.RESULT_UNSIGNED);
-            addIf(Bytes.isZero(stored, 0, stored.length - 1) && Bytes.last(stored) == 'p', Rule.RESULT_NEGATIVE_ZERO);
-        }
+    private static boolean endsWithPhrases(List<Statement> statements) {
+        return !statements.isEmpty()
+                && statements.getLast() instanceof ArithmeticStatement last
+                && !last.phrases().equals(SizeErrorPhrases.NONE);
     }
 
-    /** What the receiver would hold if it had got this result. */
-    private byte[] stored(Optional<BigDecimal> other, Receiver receiver) {
-        Field field = copy(receiverBefore.orElseThrow());
-        Arithmetic.store(other, field, receiver.rounded(), hasPhrases());
-        return field.bytes();
-    }
-
-    @Override
-    public void calculated(ArithmeticStatement done, boolean sizeError) {
-        SizeErrorPhrases phrases = done.phrases();
-        addIf(!(sizeError ? phrases.onSizeError() : phrases.notOnSizeError()).isEmpty(), Rule.SIZE_ERROR_PHRASES);
-        addIf(receiversStored > 0 && receiversKept > 0, Rule.SIZE_ERROR_SEVERAL_RECEIVERS);
-        switch (done) {
-            case Update update when update.operand() instanceof DataReference item -> {
-                // The last receiver changes it too late.
-                boolean changedEarly = update.receivers().subList(0, update.receivers().size() - 1).stream()
-                        .anyMatch(receiver -> receiver.item().equals(item));
-                boolean changed = !Arrays.equals(operandAtFirst.orElseThrow(), items.get(item.name()).bytes());
-                addIf(changedEarly && changed, Rule.OPERAND_READ_AGAIN);
-            }
-            case Compute compute -> {
-                // The division at the top comes last, and what it loses goes into no other operation.
-                boolean endsWithDivision =
-                        compute.expression() instanceof Operation top && top.operator() == Operator.DIVIDE;
-                addIf(result.isPresent() && (earlierQuotientCut || lastQuotientCut && !endsWithDivision),
-                        Rule.COMPUTE_PRECISION);
-                addIf(result.isEmpty() && !endsWithDivision, Rule.COMPUTE_SIZE_ERROR);
-            }
-            case ArithmeticStatement other -> {}
-        }
+    private static List<Statement> withLast(List<Statement> statements, SizeErrorPhrases phrases) {
+        List<Statement> changed = new ArrayList<>(statements);
+        changed.set(changed.size() - 1, switch ((ArithmeticStatement) statements.getLast()) {
+            case Update s ->
+                    new Update(s.operator(), s.operand(), s.receivers(), phrases, s.line());
+            case Compute s -> new Compute(s.expression(), s.receivers(), phrases, s.line());
+            case DivideWithRemainder s -> new DivideWithRemainder(
+                    s.dividend(), s.divisor(), s.quotient(), s.remainder(), phrases, s.line());
+        });
+        return changed;
     }
 }

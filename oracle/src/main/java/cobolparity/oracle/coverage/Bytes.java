@@ -39,13 +39,27 @@ final class Bytes {
         return true;
     }
 
-    /** The bytes of a number, with a plain digit in the last place if a negative one stands there. */
-    static byte[] withoutSign(Field field) {
-        byte[] bytes = field.bytes();
-        if (isSigned(field) && isNegativeDigit(last(bytes))) {
+    /** The bytes of a signed number, with a plain digit in the last place if a negative one stands there. */
+    static byte[] withoutSign(byte[] number) {
+        byte[] bytes = number.clone();
+        if (isNegativeDigit(last(bytes))) {
             bytes[bytes.length - 1] -= 0x40;
         }
         return bytes;
+    }
+
+    /** Whether a receiver has no place for a digit in front that is not zero. */
+    static boolean losesHighDigits(byte[] digits, int scale, NumericType to) {
+        return !isZero(digits, 0, digits.length - scale - (to.digits() - to.scale()));
+    }
+
+    /** Whether a receiver has no place for a decimal place that is not zero. */
+    static boolean losesDecimals(byte[] digits, int scale, NumericType to) {
+        return !isZero(digits, digits.length - scale + to.scale(), digits.length);
+    }
+
+    static boolean losesDigits(byte[] digits, int scale, NumericType to) {
+        return losesHighDigits(digits, scale, to) || losesDecimals(digits, scale, to);
     }
 
     static String ascii(byte[] bytes) {

@@ -3,15 +3,16 @@ package cobolparity.oracle.coverage;
 import cobolparity.engine.Interpreter;
 import cobolparity.engine.RunObserver;
 import cobolparity.frontend.Frontend;
+import cobolparity.frontend.UnsupportedFeatureException;
 import cobolparity.ir.Program;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.util.EnumMap;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /** How many programs exercise each rule. Programs are added one by one. */
@@ -22,13 +23,28 @@ public final class RuleCoverage {
     /** The rules that one program exercises, found by running it. */
     public static Set<Rule> rulesIn(byte[] source) {
         Program program = Frontend.compile(source);
-        Set<Rule> rules = EnumSet.noneOf(Rule.class);
-        SourceRules.find(source, program, rules);
-        RunRules runRules = new RunRules(rules);
+        Optional<Program> unfolded = unfolded(source);
+        Findings findings = new Findings(new WhatIf(program));
+        String code = SourceRules.find(source, program, findings);
+        RunRules runRules = new RunRules(program, findings);
         run(program, runRules);
-        runRules.finished(program);
-        run(program, new ArithmeticRules(program, rules));
-        return rules;
+        runRules.finished();
+        run(program, new MoveRules(findings));
+        run(program, new ArithmeticRules(new WrittenStatements(code, program, unfolded.orElse(program)), findings));
+        Repairs repairs = new Repairs(findings);
+        run(program, repairs);
+        repairs.finished();
+        findings.addIf(Rule.COMPUTE_CONSTANTS, () -> unfolded.isEmpty() || WhatIf.differ(program, unfolded.get()));
+        return findings.rules();
+    }
+
+    /** The program with the operations on two literals left in it. Empty if it needs too many registers then. */
+    private static Optional<Program> unfolded(byte[] source) {
+        try {
+            return Optional.of(Frontend.compileWithoutFolding(source));
+        } catch (UnsupportedFeatureException e) {
+            return Optional.empty();
+        }
     }
 
     private static void run(Program program, RunObserver observer) {

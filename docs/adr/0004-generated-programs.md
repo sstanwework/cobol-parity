@@ -92,6 +92,11 @@ to fail.
 
 Each rule in [the semantics notes](../semantics-notes.md) has an id, and code that recognises a run in
 which it matters. A test requires that this code fires for the corpus program the notes name for the rule.
+
+*Changed with generator version 6:* a rule matters if the run would end with another output, exit code or
+stored bytes without it. Before, it was enough that the rule applied. A rounded quotient that another
+statement overwrites proves nothing, because a mistake in it would not show.
+
 The report says how many programs of a seed range exercise each rule, and names the rules without any.
 
 ## Consequences

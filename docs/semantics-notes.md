@@ -7,7 +7,11 @@ The reference is GnuCOBOL 3.1.2 with the flags in
 [ADR-0002](adr/0002-oracle-native-package-and-wsl.md).
 
 Every rule has an id. `cobol-parity coverage` counts by id how many generated programs exercise a rule.
-Two kinds of notes have none, because no accepted program can show them:
+A program does that if it would end with another output, exit code or stored bytes without the rule.
+Rules about names, about the columns of a line and about spelling have nothing to take their place, so
+they count when a program uses them.
+
+Two kinds of notes have no id, because no accepted program can show them:
 
 - **rejected** notes are about programs the front end refuses.
 - **background** notes are about GnuCOBOL itself, not about what a program does.
