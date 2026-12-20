@@ -27,13 +27,11 @@ import java.util.Set;
  */
 public final class ProgramGenerator {
     /**
-     * Changes whenever the same seed and size give another program than before. A test pins the hashes of a
+     * Changes whenever the same seed and recipe give another program than before. A test pins the hashes of a
      * few programs, and they are updated together with this number.
      */
     public static final int VERSION = 9;
 
-    /** The size used when none is given. */
-    public static final int DEFAULT_SIZE = 60;
     /** A generated program that takes more steps is taken for one that does not end. */
     public static final long MOST_STEPS = 1_000_000;
 
@@ -72,6 +70,7 @@ public final class ProgramGenerator {
     private static final List<String> FREE_WORDS = List.of("CONSOLE", "PRINTER", "MAX");
 
     private final Choices choices;
+    private final Profile profile;
     private final int size;
     private final String programName;
     private final Layout layout;
@@ -108,9 +107,10 @@ public final class ProgramGenerator {
     /** How many inline PERFORMs the next statement stands in. */
     private int openLoops;
 
-    private ProgramGenerator(long seed, int size) {
+    private ProgramGenerator(long seed, Recipe recipe) {
         this.choices = new Choices(seed);
-        this.size = size;
+        this.profile = recipe.profile();
+        this.size = recipe.size();
         this.programName = "GENERATED-" + Long.toUnsignedString(seed);
         this.layout = new Layout(choices.split());
         this.literals = new NumberChoices(choices);
@@ -140,19 +140,20 @@ public final class ProgramGenerator {
 
         @Override
         public Optional<List<SourceProcedure>> passage(int mostStatements) {
-            return paragraphPassages.passage().flatMap(text -> procedures(text, mostStatements));
+            return profile == Profile.REALISTIC
+                    ? Optional.empty()
+                    : paragraphPassages.passage().flatMap(text -> procedures(text, mostStatements));
         }
     };
 
-    /**
-     * @param seed any number
-     * @param size the largest number of statements. The number of items grows with it
-     */
+    /** @param seed any number */
+    public static SourceProgram generate(long seed, Recipe recipe) {
+        return new ProgramGenerator(seed, recipe).program();
+    }
+
+    /** A program for rare rules, with at most {@code size} statements. */
     public static SourceProgram generate(long seed, int size) {
-        if (size < 1) {
-            throw new IllegalArgumentException("size " + size);
-        }
-        return new ProgramGenerator(seed, size).program();
+        return generate(seed, new Recipe(Profile.RULES, size));
     }
 
     private SourceProgram program() {
@@ -161,13 +162,18 @@ public final class ProgramGenerator {
             Picture picture = picture();
             add(item(picture, choices.oneIn(5) ? Optional.empty() : Optional.of(value(picture)), List.of()));
         }
-        int statements = choices.between(choices.oneIn(5) ? 1 : 1 + size * 2 / 3, size);
-        int kept = choices.oneIn(3) ? 0 : Math.min(statements, LONGEST_ENDING);
+        boolean isRealistic = profile == Profile.REALISTIC;
+        int statements = isRealistic
+                ? choices.between(Math.max(1, size / 3), size)
+                : choices.between(choices.oneIn(5) ? 1 : 1 + size * 2 / 3, size);
+        int kept = isRealistic || choices.oneIn(3) ? 0 : Math.min(statements, LONGEST_ENDING);
+        int others = statements - kept;
+
         long mostSteps = 50_000 + 100L * size;
         long stepsAtEnd = SPARE_STEPS_AT_END + (long) Outline.STEPS_PER_STATEMENT * (kept + mostItems() + 1);
-        OutlineGenerator.Drawn drawn = statements == kept || choices.oneIn(5)
-                ? OutlineGenerator.withoutParagraphs(choices, statements - kept, mostSteps, stepsAtEnd)
-                : new OutlineGenerator(choices, forParagraphs).draw(statements - kept, mostSteps, stepsAtEnd);
+        OutlineGenerator.Drawn drawn = others == 0 || !isRealistic && choices.oneIn(5)
+                ? OutlineGenerator.withoutParagraphs(choices, others, mostSteps, stepsAtEnd)
+                : new OutlineGenerator(choices, profile, forParagraphs).draw(others, mostSteps, stepsAtEnd);
         outline = drawn.outline();
         leavesForSection = drawn.calls().isEmpty() && outline.sectionIsNear() && choices.below(3) < 2;
         List<List<SourceStatement>> written = written();
@@ -536,7 +542,7 @@ public final class ProgramGenerator {
                 return flow.get();
             }
         }
-        if (chain == 0 && depth < MAX_DEPTH_OF_PASSAGES && evaluates < MAX_EVALUATES - 2
+        if (profile == Profile.RULES && chain == 0 && depth < MAX_DEPTH_OF_PASSAGES && evaluates < MAX_EVALUATES - 2
                 && choices.below(100) < (depth == 0 ? 80 : 15)) {
             switch (choices.below(11)) {
                 case 0 -> {
@@ -780,7 +786,8 @@ public final class ProgramGenerator {
             return display(depth);
         }
         // In a phrase or branch that may not run, it does less harm.
-        if (chain == 0 && choices.oneIn(depth == 0 ? 150 : 25)) {
+        boolean mayStop = chain == 0 && (profile == Profile.RULES || depth > 0 && choices.oneIn(10));
+        if (mayStop && choices.oneIn(depth == 0 ? 150 : 25)) {
             return stop(depth);
         }
         // A branch needs a statement.
@@ -958,9 +965,10 @@ public final class ProgramGenerator {
         return phrases;
     }
 
-    /** Now and then a statement at the top starts a long chain. */
+    /** Now and then a statement at the top starts a long chain, but nobody writes one into a real program. */
     private int links(int depth, int chain) {
-        return depth == 0 && choices.oneIn(10) ? choices.between(3, MAX_DEPTH - 1) : chain;
+        boolean starts = profile == Profile.RULES && depth == 0 && choices.oneIn(10);
+        return starts ? choices.between(3, MAX_DEPTH - 1) : chain;
     }
 
     /** The statements of a phrase or branch: one, and sometimes more. */

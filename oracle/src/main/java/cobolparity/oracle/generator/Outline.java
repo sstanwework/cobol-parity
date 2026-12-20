@@ -44,7 +44,11 @@ final class Outline {
             boolean isWild,
             int furthest,
             boolean leavesSection,
-            Optional<String> counter) {}
+            Optional<String> counter) {
+        Part withReach(boolean isWild, int furthest, boolean leavesSection) {
+            return new Part(name, isSection, passage, statements, isWild, furthest, leavesSection, counter);
+        }
+    }
 
     /** What a PERFORM runs. @param last the same as {@code first} if there is no THRU. It can stand in front of it */
     record Range(int first, int last) {}

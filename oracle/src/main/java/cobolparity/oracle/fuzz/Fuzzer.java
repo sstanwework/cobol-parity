@@ -3,6 +3,7 @@ package cobolparity.oracle.fuzz;
 import cobolparity.oracle.Oracle;
 import cobolparity.oracle.coverage.RuleCoverage;
 import cobolparity.oracle.generator.ProgramGenerator;
+import cobolparity.oracle.generator.Recipe;
 import cobolparity.oracle.generator.SourceProgram;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -37,14 +38,14 @@ public final class Fuzzer {
     public record Campaign(int programs, List<Long> failedSeeds, RuleCoverage coverage) {}
 
     /** Runs {@code count} programs, starting with the one for {@code startSeed}. */
-    public Campaign run(long startSeed, int count, int size) {
+    public Campaign run(long startSeed, int count, Recipe recipe) {
         List<Long> failedSeeds = new ArrayList<>();
         RuleCoverage coverage = new RuleCoverage();
         for (int done = 0; done < count; ) {
             int batch = Math.min(BATCH, count - done);
             List<SourceProgram> programs = new ArrayList<>();
             for (int i = 0; i < batch; i++) {
-                programs.add(ProgramGenerator.generate(startSeed + done + i, size));
+                programs.add(ProgramGenerator.generate(startSeed + done + i, recipe));
             }
             List<Trial> trials = sides.run(programs);
             for (int i = 0; i < batch; i++) {
@@ -55,7 +56,7 @@ public final class Fuzzer {
                 }
                 if (trial.finding().isPresent()) {
                     failedSeeds.add(seed);
-                    report(seed, size, trial);
+                    report(seed, recipe, trial);
                 }
             }
             done += batch;
@@ -65,13 +66,13 @@ public final class Fuzzer {
     }
 
     /** Runs the program of one seed again. Returns whether it has a finding. */
-    public boolean replay(long seed, int size) {
-        Trial trial = sides.run(List.of(ProgramGenerator.generate(seed, size))).getFirst();
+    public boolean replay(long seed, Recipe recipe) {
+        Trial trial = sides.run(List.of(ProgramGenerator.generate(seed, recipe))).getFirst();
         if (trial.finding().isEmpty()) {
             progress.accept("seed " + seed + ": both sides agree\n");
             return false;
         }
-        report(seed, size, trial);
+        report(seed, recipe, trial);
         return true;
     }
 
@@ -79,22 +80,22 @@ public final class Fuzzer {
      * Reduces the program of one seed for as long as it fails in the same way. Returns whether it has a
      * finding.
      */
-    public boolean shrink(long seed, int size) {
-        Trial trial = sides.run(List.of(ProgramGenerator.generate(seed, size))).getFirst();
+    public boolean shrink(long seed, Recipe recipe) {
+        Trial trial = sides.run(List.of(ProgramGenerator.generate(seed, recipe))).getFirst();
         if (trial.finding().isEmpty()) {
             progress.accept("seed " + seed + ": both sides agree, there is nothing to shrink\n");
             return false;
         }
-        report(seed, size, trial);
+        report(seed, recipe, trial);
         Shrinker.Shrunk shrunk = Shrinker.shrink(sides, trial.program(), trial.finding().get(), progress);
         Path folder = failures.writeShrunk(seed, trial.program(), shrunk);
         progress.accept(FailureFolder.report(trial.program(), shrunk) + "Files: " + folder + "\n");
         return true;
     }
 
-    private void report(long seed, int size, Trial trial) {
+    private void report(long seed, Recipe recipe, Trial trial) {
         Finding finding = trial.finding().orElseThrow();
-        Path folder = failures.write(seed, size, trial, finding);
-        progress.accept(FailureFolder.report(seed, size, finding) + "Files: " + folder + "\n");
+        Path folder = failures.write(seed, recipe, trial, finding);
+        progress.accept(FailureFolder.report(seed, recipe, finding) + "Files: " + folder + "\n");
     }
 }

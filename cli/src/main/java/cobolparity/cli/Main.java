@@ -36,7 +36,8 @@ public final class Main {
                                               count the generated programs that exercise each rule
 
             run and diff also take --max-steps behind the file, and stop a run that needs more steps.
-            The last four also take --size, the largest number of statements in a program.
+            The last four also take --size, the largest number of statements in a program, and
+            --profile realistic for long programs that have no extra weight on rare rules.
 
             run returns the program's exit code. The others return 0 if both sides are identical and
             1 if they differ. All return 2 if they could not do their job, or had to stop a run.

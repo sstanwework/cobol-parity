@@ -53,7 +53,12 @@ On Windows, use `.\gradlew` in place of `./gradlew`.
 - `./gradlew :cli:run --args="coverage --start-seed 1 --count 1000"` counts for each rule in the
   semantics notes how many generated programs exercise it. It does not need GnuCOBOL.
 
-The last four also take `--size`, the largest number of statements in a program.
+The last four also take `--size`, the largest number of statements in a program, and `--profile`:
+
+- `rules`, the default, writes most statements around rules that are rare otherwise. The default size
+  is 60.
+- `realistic` draws every statement on its own, with no extra weight on rare rules. A program has
+  paragraphs, and at least a third of the statements that its size allows. The default size is 300.
 
 ## Ground rules
 
@@ -117,8 +122,8 @@ A finding prints the command that repeats it, such as
 ./gradlew :cli:run --args="replay --seed 42"
 ```
 
-A seed means a program only together with the generator version and the size, so the report has
-all three. The folder `build/fuzz/seed-42/` holds the program, the output and stored bytes of both
+A seed means a program only together with the generator version, the profile and the size, so the
+report has all of them. The folder `build/fuzz/seed-42/` holds the program, the output and stored bytes of both
 sides, and `report.txt` with a hex diff. For a finding from the nightly run, take the seed from its
 log and check out the commit it ran on.
 

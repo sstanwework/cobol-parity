@@ -7,7 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import cobolparity.oracle.BatchResult;
 import cobolparity.oracle.ProgramResult;
+import cobolparity.oracle.generator.Profile;
 import cobolparity.oracle.generator.ProgramGenerator;
+import cobolparity.oracle.generator.Recipe;
 import cobolparity.oracle.generator.SourceProgram;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -18,7 +20,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class FailureFolderTest {
-    private static final SourceProgram PROGRAM = ProgramGenerator.generate(5, 20);
+    private static final Recipe RECIPE = new Recipe(Profile.RULES, 20);
+    private static final SourceProgram PROGRAM = ProgramGenerator.generate(5, RECIPE);
 
     private static byte[] ascii(String text) {
         return text.getBytes(StandardCharsets.US_ASCII);
@@ -34,7 +37,7 @@ class FailureFolderTest {
         BatchResult withStorage = gnuCobol("GNU\n12");
         Optional<Finding> finding = SideBySide.compare(ours, reference, withStorage);
         Trial trial = new Trial(PROGRAM, Optional.of(ours), reference, withStorage, finding);
-        return new FailureFolder(root).write(5, 20, trial, finding.orElseThrow());
+        return new FailureFolder(root).write(5, RECIPE, trial, finding.orElseThrow());
     }
 
     @Test
@@ -61,7 +64,11 @@ class FailureFolderTest {
 
     @Test
     void theUsualSizeIsNotInTheCommand() {
-        assertTrue(ReplayCommands.replay(7, ProgramGenerator.DEFAULT_SIZE).endsWith("--args=\"replay --seed 7\""));
+        assertTrue(ReplayCommands.replay(7, Recipe.DEFAULT).endsWith("--args=\"replay --seed 7\""));
+        assertTrue(ReplayCommands.shrink(7, new Recipe(Profile.REALISTIC, 300))
+                .endsWith("--args=\"shrink --seed 7 --profile realistic\""));
+        assertTrue(ReplayCommands.replay(7, new Recipe(Profile.REALISTIC, 60))
+                .endsWith("--args=\"replay --seed 7 --profile realistic --size 60\""));
     }
 
     @Test

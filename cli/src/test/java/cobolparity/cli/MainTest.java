@@ -143,7 +143,9 @@ class MainTest {
         "replay --seed 1 --seed 2, --seed is there twice",
         "shrink --seed 1 --count 2, shrink has no option --count",
         "coverage --start-seed 1 --count 0, --count has to be from 1 to 2147483647",
-        "shrink --seed 1 --size 0, --size has to be from 1 to 2147483647"
+        "shrink --seed 1 --size 0, --size has to be from 1 to 2147483647",
+        "replay --seed 1 --profile, --profile needs rules or realistic",
+        "fuzz --profile long --start-seed 1 --count 1, '--profile needs rules or realistic, not long'"
     })
     void wrongOptionsAreExplained(String command, String message) {
         assertEquals(2, execute(command.split(" ")));
@@ -159,6 +161,13 @@ class MainTest {
         assertTrue(output().contains("\n2 programs, "), output());
         // Programs this small cannot exercise every rule, and the report says which are left.
         assertTrue(output().contains("\nnot exercised: "), output());
+    }
+
+    @Test
+    void theProfileDecidesTheUsualSize() {
+        String[] command = {"coverage", "--start-seed", "1", "--count", "1", "--profile", "realistic"};
+        assertEquals(0, execute(command), errors());
+        assertTrue(output().startsWith("seeds 1 to 1, profile realistic, size 300, generator version "), output());
     }
 
     @Test

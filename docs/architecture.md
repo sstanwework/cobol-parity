@@ -94,14 +94,15 @@ reported.
 
 [ADR-0004](adr/0004-generated-programs.md) has the reasons. The code is in three packages of `oracle`:
 
-- `generator` turns a seed and a size into a `SourceProgram`, a model of items, statements and layout,
+- `generator` turns a seed and a `Recipe` into a `SourceProgram`, a model of items, statements and layout,
   and prints it. Each program is valid by construction. Nothing asks the front end first, so a program
-  that either side refuses is a finding. Most statements are drawn one by one. `Passages` writes a few
+  that either side refuses is a finding. Some statements are drawn one by one. `Passages` writes a few
   that belong together, for rules that such statements hardly ever need, and `LoopPassages` and
   `ParagraphPassages` do the same for loops and paragraphs. `OutlineGenerator` decides where a program has
   headers before its statements are drawn. `Outline` then says what a statement can perform or jump to, so
   that every program ends soon: the way leads forward, a jump back is behind a counter, and the steps that
-  a program can take are added up. `SourceReader` turns the text of an accepted program back into the model.
+  a program can take are added up. With the profile `realistic` there are no passages, and the programs are
+  long. `SourceReader` turns the text of an accepted program back into the model.
 - `fuzz` runs a program on both sides. GnuCOBOL builds it twice, once as it is and once with its storage
   shown wherever the run can end. `SideBySide` compares exit code, output and stored bytes, and reads
   the compiler's warnings. `FailureFolder` keeps what a finding needs. `Shrinker` makes the model

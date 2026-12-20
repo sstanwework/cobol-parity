@@ -47,7 +47,8 @@ import java.util.function.BiConsumer;
 import org.junit.jupiter.api.Test;
 
 class ProgramGeneratorTest {
-    private static final int SIZE = ProgramGenerator.DEFAULT_SIZE;
+    private static final int SIZE = Profile.RULES.defaultSize();
+    private static final Recipe REALISTIC = new Recipe(Profile.REALISTIC, Profile.REALISTIC.defaultSize());
 
     /** Calls {@code check} for the programs of the seeds 1 to {@code count}. A failure names its seed. */
     private static void forSeeds(int count, BiConsumer<Long, SourceProgram> check) {
@@ -55,19 +56,27 @@ class ProgramGeneratorTest {
     }
 
     private static void forSeeds(int count, int size, BiConsumer<Long, SourceProgram> check) {
+        forSeeds(count, new Recipe(Profile.RULES, size), check);
+    }
+
+    private static void forSeeds(int count, Recipe recipe, BiConsumer<Long, SourceProgram> check) {
         for (long seed = 1; seed <= count; seed++) {
             try {
-                check.accept(seed, ProgramGenerator.generate(seed, size));
+                check.accept(seed, ProgramGenerator.generate(seed, recipe));
             } catch (RuntimeException | AssertionError e) {
-                fail("seed " + seed + ", size " + size + ", generator version " + ProgramGenerator.VERSION + ": "
+                fail("seed " + seed + ", " + recipe + ", generator version " + ProgramGenerator.VERSION + ": "
                         + e.getMessage(), e);
             }
         }
     }
 
     private static String hash(long seed, int size) {
+        return hash(seed, new Recipe(Profile.RULES, size));
+    }
+
+    private static String hash(long seed, Recipe recipe) {
         try {
-            byte[] source = ProgramGenerator.generate(seed, size).source();
+            byte[] source = ProgramGenerator.generate(seed, recipe).source();
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(source)).substring(0, 16);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
@@ -90,6 +99,9 @@ class ProgramGeneratorTest {
         assertEquals("8ceb5698cf0dab8c", hash(-1, SIZE));
         assertEquals("1f0a496c84c02181", hash(7, 5));
         assertEquals("4ca5ef60a777719c", hash(7, 300));
+        assertEquals("ab4019976317d281", hash(1, REALISTIC));
+        assertEquals("100df9743c7653ba", hash(20_000, REALISTIC));
+        assertEquals("20d178cc12ee7353", hash(7, new Recipe(Profile.REALISTIC, 30)));
     }
 
     @Test
@@ -115,16 +127,31 @@ class ProgramGeneratorTest {
     @Test
     void everyProgramEndsSoon() {
         for (int size : List.of(1, 5, SIZE, 250)) {
-            forSeeds(1000, size, (seed, program) -> {
-                try {
-                    Interpreter.run(
-                            Frontend.compile(program.source()), OutputStream.nullOutputStream(),
-                            ProgramGenerator.MOST_STEPS / 20);
-                } catch (IOException e) {
-                    throw new IllegalStateException(e);
-                }
-            });
+            forSeeds(1000, size, (seed, program) -> endsSoon(program));
         }
+        forSeeds(1000, REALISTIC, (seed, program) -> endsSoon(program));
+        forSeeds(1000, new Recipe(Profile.REALISTIC, 1), (seed, program) -> endsSoon(program));
+    }
+
+    private static void endsSoon(SourceProgram program) {
+        try {
+            Interpreter.run(
+                    Frontend.compile(program.source()), OutputStream.nullOutputStream(),
+                    ProgramGenerator.MOST_STEPS / 20);
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Test
+    void aRealisticProgramIsLongAndHasHeaders() {
+        forSeeds(300, REALISTIC, (seed, program) -> {
+            // The displays of all items and STOP RUN come on top.
+            int statements = Statements.count(program.allStatements());
+            assertTrue(statements >= 100, "only " + statements);
+            assertTrue(statements <= 300 + program.items().size() + 1, "as many as " + statements);
+            assertTrue(program.procedures().size() > 1);
+        });
     }
 
     @Test

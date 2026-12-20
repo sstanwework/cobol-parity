@@ -16,6 +16,8 @@ final class OutlineGenerator {
 
     /** With fewer statements left, hardly any passage fits. */
     private static final int SHORTEST_PASSAGE = 7;
+    /** For realistic programs. */
+    private static final int MOST_STATEMENTS_IN_PARAGRAPH = 25;
 
     /**
      * @param calls what the statements in front of the first header perform, if they run the rest of the program in
@@ -24,13 +26,16 @@ final class OutlineGenerator {
     record Drawn(Outline outline, List<Range> calls) {}
 
     private final Choices choices;
+    private final boolean isRealistic;
     private final Program program;
     private final List<Part> parts = new ArrayList<>();
     /** What a program performs if it calls each thing on its own. */
     private final List<Range> groups = new ArrayList<>();
 
-    OutlineGenerator(Choices choices, Program program) {
+    /** @param profile in a realistic program, most paragraphs run, and few jump to any other one */
+    OutlineGenerator(Choices choices, Profile profile, Program program) {
         this.choices = choices;
+        this.isRealistic = profile == Profile.REALISTIC;
         this.program = program;
     }
 
@@ -45,9 +50,10 @@ final class OutlineGenerator {
      * @param mostSteps how many steps the program can take, apart from jumps back
      */
     Drawn draw(int statements, long mostSteps, long stepsAtEnd) {
-        boolean isCalled = statements > 1 && choices.oneIn(4);
+        boolean isCalled = statements > 1 && choices.oneIn(isRealistic ? 2 : 4);
         int call = isCalled ? 1 : 0;
-        int longest = 2 + statements / 5;
+        int longest = isRealistic ? MOST_STATEMENTS_IN_PARAGRAPH : 2 + statements / 5;
+
         int left = statements;
         left -= add("", false, choices.oneIn(4) ? 0 : choices.between(1, Math.min(statements - call, longest)));
         do {
@@ -69,8 +75,9 @@ final class OutlineGenerator {
             } while (left > 0 && choices.oneIn(3));
             addGroup(first);
         } while (left > 0);
-        Outline outline = new Outline(choices, withReach(), mostSteps, stepsAtEnd);
-        boolean calls = isCalled && outline.allowCalls(groups, 2 * mostSteps);
+        Outline outline = new Outline(
+                choices, isRealistic ? withShortReach(isCalled) : withReach(), mostSteps, stepsAtEnd);
+        boolean calls = isCalled && outline.allowCalls(groups, (isRealistic ? 3 : 2) * mostSteps);
         return new Drawn(outline, calls ? groups : List.of());
     }
 
@@ -112,9 +119,20 @@ final class OutlineGenerator {
             Part part = parts.get(i);
             boolean isWild = part.isWild() || choices.oneIn(3);
             int furthest = isWild ? last : Math.min(last, i + choices.between(0, 2));
-            all.add(new Part(
-                    part.name(), part.isSection(), part.passage(), part.statements(), isWild, furthest,
-                    isWild || choices.oneIn(3), part.counter()));
+            all.add(part.withReach(isWild, furthest, isWild || choices.oneIn(3)));
+        }
+        return all;
+    }
+
+    /** The same for a realistic program. Parts jump within their group, and only a few can jump anywhere. */
+    private List<Part> withShortReach(boolean isCalled) {
+        List<Part> all = new ArrayList<>(List.of(parts.getFirst().withReach(false, 0, false)));
+        for (Range group : groups) {
+            for (int i = group.first(); i <= group.last(); i++) {
+                boolean isWild = !isCalled && choices.oneIn(12);
+                int furthest = isWild ? parts.size() - 1 : Math.min(group.last(), i + choices.between(0, 2));
+                all.add(parts.get(i).withReach(isWild, furthest, isWild));
+            }
         }
         return all;
     }

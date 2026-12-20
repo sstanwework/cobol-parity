@@ -1,6 +1,7 @@
 package cobolparity.oracle.fuzz;
 
 import cobolparity.oracle.generator.ProgramGenerator;
+import cobolparity.oracle.generator.Recipe;
 import cobolparity.oracle.generator.SourceProgram;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -22,7 +23,7 @@ final class FailureFolder {
     }
 
     /** Writes the folder for a finding, replacing one from an earlier run. Returns the folder. */
-    Path write(long seed, int size, Trial trial, Finding finding) {
+    Path write(long seed, Recipe recipe, Trial trial, Finding finding) {
         Path folder = folder(seed);
         try {
             Files.createDirectories(folder);
@@ -46,7 +47,7 @@ final class FailureFolder {
                             SideBySide.storage(ours, trial.withStorage().run().get()));
                 }
             }
-            Files.writeString(folder.resolve("report.txt"), report(seed, size, finding));
+            Files.writeString(folder.resolve("report.txt"), report(seed, recipe, finding));
         } catch (IOException e) {
             throw new UncheckedIOException("cannot write " + folder, e);
         }
@@ -77,15 +78,15 @@ final class FailureFolder {
     }
 
     /** What a person has to know about the finding, with the commands that repeat and reduce it. */
-    static String report(long seed, int size, Finding finding) {
+    static String report(long seed, Recipe recipe, Finding finding) {
         return "seed " + seed + ": " + describe(finding) + "\n"
                 + finding.explanation()
                 + (finding.kind().dependsOnMemory()
                         ? "The result may depend on what is in memory. Then there is nothing to match.\n"
                         : "")
-                + "Generator version " + ProgramGenerator.VERSION + ", size " + size + "\n"
-                + "Replay: " + ReplayCommands.replay(seed, size) + "\n"
-                + "Shrink: " + ReplayCommands.shrink(seed, size) + "\n";
+                + "Generator version " + ProgramGenerator.VERSION + ", " + recipe + "\n"
+                + "Replay: " + ReplayCommands.replay(seed, recipe) + "\n"
+                + "Shrink: " + ReplayCommands.shrink(seed, recipe) + "\n";
     }
 
     /** What came out of reducing a program, with the new program. */
