@@ -1,11 +1,9 @@
 package cobolparity.oracle.generator;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -15,44 +13,21 @@ import java.util.function.Supplier;
  *
  * <p>Nothing here knows what GnuCOBOL does with the statements. If a guess is wrong, a rule is needed less often.
  */
-final class Passages {
-    /** Hands out the items of the program. */
-    interface Stock {
-        /**
-         * An item with the picture of {@code wanted}. A new one gets its value as well, if it has one.
-         *
-         * @param others names of items that will not do
-         * @param fresh whether only a new one will do
-         * @return nothing if the program has no room for another item
-         */
-        Optional<SourceItem> item(SourceItem wanted, Set<String> others, boolean fresh);
-    }
-
-    /** The program has no room for another item. */
-    private static final class NoRoom extends RuntimeException {
-        private static final long serialVersionUID = 1;
-    }
-
+final class Passages extends PassageWriter {
     /** Bytes that cannot be the last one of a signed number. */
     private static final String NO_LAST_DIGIT = "AJPZ*-/?";
     private static final String LOWEST_INTEGER = "-2147483648";
 
-    private final Choices choices;
-    private final NumberChoices literals;
-    private final Stock stock;
-    /** One that is here twice is drawn twice as often. */
-    private final List<Supplier<String>> families;
-    /** The families that are still to come before one of them comes again. */
-    private final List<Supplier<String>> left = new ArrayList<>();
     private final List<Supplier<String>> endings;
-    /** The items of the passage that is being written. */
-    private final Set<String> used = new HashSet<>();
 
     Passages(Choices choices, NumberChoices literals, Stock stock) {
-        this.choices = choices;
-        this.literals = literals;
-        this.stock = stock;
-        this.families = List.of(
+        super(choices, literals, stock);
+        this.endings = List.of(this::stopInPhrase, this::stopInBranch, this::stopAndGoOn, this::openLine);
+    }
+
+    @Override
+    List<Supplier<String>> families() {
+        return List.of(
                 this::badSignRead, this::badSignCompared, this::subjectRepaired,
                 this::negativeZeros, this::negativeZeros,
                 this::badBytesAdded, this::badBytesAdded,
@@ -64,94 +39,11 @@ final class Passages {
                 this::severalWhens, this::severalSubjects, this::evaluateInside,
                 this::ifInside, this::ifInside, this::phraseInside, this::conditionNames, this::boundaries,
                 this::conditions, this::conditions, this::conditions, this::conditions, this::conditions);
-        this.endings = List.of(this::stopInPhrase, this::stopInBranch, this::stopAndGoOn, this::openLine);
-    }
-
-    /** A passage, or nothing if there is no room for its items. */
-    Optional<String> passage() {
-        if (left.isEmpty()) {
-            left.addAll(families);
-        }
-        return written(left.remove(choices.below(left.size())));
     }
 
     /** A passage after which the run ends, or the line stays open. */
     Optional<String> ending() {
         return written(choices.pick(endings));
-    }
-
-    private Optional<String> written(Supplier<String> family) {
-        used.clear();
-        try {
-            return Optional.of(family.get());
-        } catch (NoRoom e) {
-            return Optional.empty();
-        }
-    }
-
-    // Building blocks
-
-    private String item(String picture) {
-        return item("01 X PIC " + picture + ".", false).name();
-    }
-
-    /** An item that no other statement has changed so far. */
-    private String fresh(String picture, String value) {
-        return item("01 X PIC " + picture + " VALUE " + value + ".", true).name();
-    }
-
-    private SourceItem item(String description, boolean fresh) {
-        SourceItem item = stock.item(SourceReader.item(description), used, fresh).orElseThrow(NoRoom::new);
-        used.add(item.name());
-        return item;
-    }
-
-    private static String lines(String... lines) {
-        return String.join(" ", lines);
-    }
-
-    private String oneOf(String... texts) {
-        return choices.pick(List.of(texts));
-    }
-
-    /** The line, or nothing. */
-    private String maybe(String line) {
-        return choices.oneIn(2) ? line : "";
-    }
-
-    private static String quoted(String text) {
-        return "\"" + text + "\"";
-    }
-
-    private String letter() {
-        return quoted(letters(1));
-    }
-
-    private String letters(int count) {
-        StringBuilder text = new StringBuilder();
-        for (int i = 0; i < count; i++) {
-            text.append(choices.pick("ABCDEFGHIJKLMNOPQRSTUVWXYZ"));
-        }
-        return text.toString();
-    }
-
-    /** An IF that shows whether the condition is true. */
-    private String shown(String condition) {
-        return lines(
-                "IF", condition, "DISPLAY", letter(), choices.oneIn(3) ? "ELSE DISPLAY " + letter() : "", "END-IF");
-    }
-
-    private String digits(int count) {
-        return literals.digits(count);
-    }
-
-    /** Digits and other bytes, at least one of each, with a digit at the end. */
-    private String badDigits(int count) {
-        StringBuilder text = new StringBuilder(digits(count));
-        for (int i = choices.between(1, 2); i > 0; i--) {
-            text.setCharAt(choices.below(count - 1), choices.pick(" ABCQRXYp"));
-        }
-        return text.toString();
     }
 
     // Bytes that are no digits, and negative zeros
@@ -568,9 +460,9 @@ final class Passages {
                 () -> new Known("", number + oneOf(" < ", " NOT > ") + "-" + choices.between(1000, 9999)),
                 () -> new Known("", number + " / 99 > 0"),
                 () -> new Known("", number + " / 0 > " + oneOf("9", number)),
-                this::equalPictures,
-                this::equalPictures,
-                this::spacesInFront,
+            this::equalPictures,
+            this::equalPictures,
+            this::spacesInFront,
                 () -> text("X(4)", "\"ab\"", "%s " + oneOf("ALPHABETIC", "ALPHABETIC-LOWER", "NOT ALPHABETIC-UPPER")),
                 () -> new Known("", number + oneOf(" POSITIVE", " IS NOT NEGATIVE", " NOT ZERO")),
                 () -> new Known("", "(" + number + " = " + value + " OR " + other + " = " + (value + 1) + " AND "
