@@ -13,6 +13,9 @@ public final class Numbers {
     /** The most digits GnuCOBOL collects in a 64-bit integer. Longer numbers take another way. */
     private static final int MAX_SHORT_DIGITS = 19;
 
+    /** The most digits in front of the point for GnuCOBOL's shortcut behind {@code DEPENDING ON}. */
+    private static final int MAX_CHOICE_DIGITS = 9;
+
     private Numbers() {}
 
     /**
@@ -41,12 +44,57 @@ public final class Numbers {
      */
     static int readWhole(Field field) {
         NumericType type = numeric(field);
-        SignedDigits number = SignedDigits.read(field, type);
-        int value = 0;
-        for (byte b : number.bytes()) {
-            value = value * 10 + (type.signed() || SignedDigits.isDigit(b) ? b - '0' : 0);
+        if (!type.signed()) {
+            return digitsOnly(field.bytes(), type.digits());
         }
+        return (int) readInteger(field);
+    }
+
+    /**
+     * The number in a field without decimal places, as a loop counts with it. Each byte counts as its distance from the
+     * character {@code 0}, in 64 bits. So a number of 20 or more digits can turn into another one.
+     *
+     * <p>Reading a signed field can change its last byte, as {@link SignedDigits#read} says.
+     */
+    public static long readInteger(Field field) {
+        SignedDigits number = SignedDigits.read(field, numeric(field));
+        long value = distances(number.bytes(), number.bytes().length);
         return number.negative() ? -value : value;
+    }
+
+    /**
+     * The number in a field, as {@code GO TO ... DEPENDING ON} reads it: without its decimal places and in 32 bits. In
+     * an unsigned field with one to nine digits in front of its point, a byte that is not a digit counts as zero. In
+     * any other field it counts as its distance from the character {@code 0}, and reading a signed one can change its
+     * last byte.
+     */
+    public static int readChoice(Field field) {
+        NumericType type = numeric(field);
+        int whole = type.digits() - type.scale();
+        if (!type.signed() && whole > 0 && whole <= MAX_CHOICE_DIGITS) {
+            return digitsOnly(field.bytes(), whole);
+        }
+        SignedDigits number = SignedDigits.read(field, type);
+        int value = (int) distances(number.bytes(), whole);
+        return number.negative() ? -value : value;
+    }
+
+    /** The number in the first bytes, where a byte that is not a digit counts as zero. */
+    private static int digitsOnly(byte[] bytes, int count) {
+        int value = 0;
+        for (int i = 0; i < count; i++) {
+            value = value * 10 + (SignedDigits.isDigit(bytes[i]) ? bytes[i] - '0' : 0);
+        }
+        return value;
+    }
+
+    /** The number in the first bytes, where each one counts as its distance from the character {@code 0}. */
+    static long distances(byte[] bytes, int count) {
+        long value = 0;
+        for (int i = 0; i < count; i++) {
+            value = value * 10 + (bytes[i] - '0');
+        }
+        return value;
     }
 
     /** Each byte counts as its distance from the character {@code 0}, in 64 bits without a sign. */

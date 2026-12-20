@@ -102,6 +102,58 @@ class NumbersTest {
         assertEquals(expected, Numbers.readWhole(holding(picture, bytes)));
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "999, 012, 12",
+        "S999, 00s, -3",
+        "999, 1A3, 273",
+        "999, '3  ', 124",
+        "999, '  3', -1757",
+        "S999, ' 1 ', -1606",
+    })
+    void aCountIsReadAsAnInteger(String picture, String bytes, long expected) {
+        assertEquals(expected, Numbers.readInteger(holding(picture, bytes)));
+    }
+
+    @Test
+    void aCountIsCutTo64Bits() {
+        assertEquals(2, Numbers.readInteger(digits(20, "18446744073709551618")));
+        assertEquals(-9223372036854775807L, Numbers.readInteger(digits(20, "09223372036854775809")));
+        assertEquals(27, Numbers.readInteger(digits(20, "0000000000000000003-")));
+        assertEquals(-2, Numbers.readInteger(holding("S" + "9".repeat(20), "1844674407370955161x")));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "9, 2, 2",
+        "99V9, 029, 2",
+        "V99, 25, 0",
+        "S99V9, 02y, -2",
+        "999, ' B2', 2",
+        "S999, ' 92', -1508",
+        "9999999999, 4294967298, 2",
+        "S9999999999, 429496729x, -2",
+        "9999999999, ' 12      1', 1282091425",
+        "9999999999V99, ' 12      125', 1282091425",
+        "999999999V99, ' /   0/ 21r', 2",
+    })
+    void aChoiceIsReadWithoutDecimalPlacesIn32Bits(String picture, String bytes, int expected) {
+        assertEquals(expected, Numbers.readChoice(holding(picture, bytes)));
+    }
+
+    @Test
+    void countsAndChoicesRepairALastByteToo() {
+        Field count = holding("S999", "00A");
+        assertEquals(0, Numbers.readInteger(count));
+        assertEquals("000", stored(count));
+        Field choice = holding("S999V9", "002A");
+        assertEquals(2, Numbers.readChoice(choice));
+        assertEquals("0020", stored(choice));
+        Field blank = holding("S999", "00 ");
+        assertEquals(-16, Numbers.readChoice(blank));
+        assertEquals("00 ", stored(blank));
+    }
+
     @Test
     void readingRepairsALastByteThatCannotBeASign() {
         Field read = holding("S999", "12A");

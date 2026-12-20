@@ -43,7 +43,7 @@ public final class Comparison {
     /** Compares a numeric field with a literal in front of it. */
     public static int compare(NumericLiteral left, Field right) {
         NumericType type = Numbers.numeric(right);
-        BigDecimal number = isInteger(type) ? BigDecimal.valueOf(integer(right, type)) : Numbers.read(right);
+        BigDecimal number = isInteger(type) ? BigDecimal.valueOf(Numbers.readInteger(right)) : Numbers.read(right);
         return value(left).compareTo(number);
     }
 
@@ -54,7 +54,7 @@ public final class Comparison {
         if (!isInteger(rightType)) {
             return Numbers.read(left).compareTo(Numbers.read(right));
         }
-        long integer = integer(right, rightType);
+        long integer = Numbers.readInteger(right);
         if (isInteger(leftType)) {
             return integers(left, leftType, integer);
         }
@@ -70,13 +70,6 @@ public final class Comparison {
         return literal.scale() == 0 && literal.unscaledValue().bitLength() < Long.SIZE;
     }
 
-    /** The number in a whole field. Each byte counts as its distance from the character {@code 0}. */
-    private static long integer(Field field, NumericType type) {
-        SignedDigits number = SignedDigits.read(field, type);
-        long value = digits(number.bytes(), number.bytes().length);
-        return number.negative() ? -value : value;
-    }
-
     /**
      * Compares a whole field with an integer behind it. The field keeps its bytes. A last byte of a signed field that
      * can be no digit, a space too, counts as zero. An unsigned field is greater than any negative number, even if its
@@ -85,24 +78,16 @@ public final class Comparison {
     private static int integers(Field left, NumericType type, long right) {
         byte[] bytes = left.bytes();
         if (!type.signed()) {
-            return right < 0 ? 1 : Long.compare(digits(bytes, bytes.length), right);
+            return right < 0 ? 1 : Long.compare(Numbers.distances(bytes, bytes.length), right);
         }
         int last = bytes.length - 1;
-        long value = digits(bytes, last) * 10;
+        long value = Numbers.distances(bytes, last) * 10;
         if (SignedDigits.isDigit(bytes[last])) {
             value += bytes[last] - '0';
         } else if (SignedDigits.isNegativeDigit(bytes[last])) {
             value = -(value + SignedDigits.withoutSign(bytes[last]) - '0');
         }
         return Long.compare(value, right);
-    }
-
-    private static long digits(byte[] bytes, int count) {
-        long value = 0;
-        for (int i = 0; i < count; i++) {
-            value = value * 10 + (bytes[i] - '0');
-        }
-        return value;
     }
 
     private static BigDecimal value(NumericLiteral literal) {
