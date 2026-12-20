@@ -1,0 +1,10 @@
+      * A qualified condition name.
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. M4-CONDITION-NAME-QUALIFIED.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01  A PIC 9 VALUE 5.
+           88  N VALUE 5.
+       PROCEDURE DIVISION.
+           IF N OF A DISPLAY "TRUE" ELSE DISPLAY "FALSE".
+           STOP RUN.

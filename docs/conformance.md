@@ -21,19 +21,20 @@ code must be byte-identical to GnuCOBOL's. Everything else is rejected at compil
 | Construct | Status |
 |-----------|--------|
 | Elementary items at level 01 (or `1`) and 77 | Supported |
-| Group items, levels 02-49, 66, 78 and 88 | Rejected |
+| Condition names (level 88) with `VALUE` or `VALUES`, lists, ranges with `THRU` or `THROUGH`, and a `FALSE` value | Supported |
+| Group items, levels 02-49, 66 and 78 | Rejected |
 | `FILLER` and items without a name | Rejected |
 | Data names of up to 63 characters that GnuCOBOL does not reserve | Supported |
-| Two items with the same name, which GnuCOBOL allows as long as the name is not used | Rejected |
+| Two items or condition names with the same name, which GnuCOBOL allows as long as the name is not used | Rejected |
 | `PIC X`, `9`, `S9` with an optional `V`, symbol by symbol (`999`) or with counts (`9(3)`) | Supported |
 | Numeric items of more than 38 digits | Rejected, as GnuCOBOL does |
 | Alphabetic (`A`), scaled (`P`), edited and national pictures, and pictures that mix `X` and `9` | Rejected |
 | `USAGE DISPLAY`, written out or not | Supported |
 | Every other usage | Rejected |
 | `VALUE` with an alphanumeric or numeric literal, `SPACE` or `ZERO`, for items of either category | Supported |
-| `VALUE` pairings GnuCOBOL does not compile: `SPACE` for a numeric item, a sign for an unsigned item, a decimal point for an alphanumeric item | Rejected, as GnuCOBOL does |
+| `VALUE` pairings for an item that GnuCOBOL does not compile: `SPACE` for a numeric item, a sign for an unsigned item, a decimal point for an alphanumeric item | Rejected, as GnuCOBOL does |
 | `VALUE` text of one repeated character that is longer than its item, such as `PIC X(2) VALUE "AAA"`, for which GnuCOBOL has no reliable result | Rejected |
-| `VALUE` with another figurative constant or an `ALL` literal; `VALUES` | Rejected |
+| `VALUE` with another figurative constant or an `ALL` literal; `VALUES` for an item; `OR` between the values of a condition name | Rejected |
 | `OCCURS`, `REDEFINES`, `SIGN`, `JUSTIFIED`, `SYNCHRONIZED`, `BLANK WHEN ZERO`, `GLOBAL`, `EXTERNAL` | Rejected |
 | A `WORKING-STORAGE SECTION` of more than 16 MiB, which GnuCOBOL allows | Rejected |
 
@@ -54,6 +55,9 @@ code must be byte-identical to GnuCOBOL's. Everything else is rejected at compil
 | `ROUNDED`, for each receiver on its own. Behind a remainder it has no effect, as in GnuCOBOL | Supported |
 | `ON SIZE ERROR` and `NOT ON SIZE ERROR` with any supported statements inside, `END-ADD`, `END-SUBTRACT`, `END-MULTIPLY`, `END-DIVIDE`, `END-COMPUTE` | Supported |
 | `IF ... [THEN] ... [ELSE ...] [END-IF]` with any supported statements inside, and `CONTINUE` | Supported |
+| `SET` of condition names `TO TRUE` and `TO FALSE` | Supported |
+| `SET` of a condition name to a value that GnuCOBOL does not compile in a `MOVE` to its item, or to `FALSE` when it has no `FALSE` value | Rejected, as GnuCOBOL does |
+| Every other `SET` | Rejected |
 | `NEXT SENTENCE`, and an `IF` without statements in front of `ELSE` | Rejected, although GnuCOBOL allows both |
 | `IF` and `SIZE ERROR` phrases nested more than 100 deep, counted together, where an `ELSE IF` is one more level; parentheses nested more than 100 deep. GnuCOBOL allows both | Rejected |
 | Expressions that need more than 31 intermediate results at once | Rejected, as GnuCOBOL does |
@@ -79,6 +83,7 @@ code must be byte-identical to GnuCOBOL's. Everything else is rejected at compil
 | `NUMERIC`, `ALPHABETIC`, `ALPHABETIC-LOWER` and `ALPHABETIC-UPPER`, with and without `NOT`, for an item | Supported |
 | `POSITIVE`, `NEGATIVE` and `ZERO`, with and without `NOT`, for an item or an expression | Supported |
 | `AND`, `OR`, `NOT` and parentheses, also with the left side or the operator left out, as in `A = 1 OR 2` | Supported |
+| Condition names, alone and among other conditions | Supported |
 | An operator in front of `NOT`, as in `A = B AND > NOT C` | Rejected, although GnuCOBOL allows it |
 | Comparing two literals, also if `cobc` makes one literal of several; an expression compared with a text | Rejected, although GnuCOBOL allows it |
 | Class conditions for a literal, an expression or an item in parentheses; sign conditions for a literal | Rejected, although GnuCOBOL allows them |

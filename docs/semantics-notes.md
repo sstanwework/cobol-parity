@@ -289,6 +289,19 @@ tables above. These rules have no ids yet, because the generator does not write 
 `cobc` does not compile `A IS ZERO AND B = 7`, although it compiles `B = 7 AND A IS ZERO`. It also refuses a `NOT` in
 front of a comparison with a `NOT` of its own, as in `NOT A NOT = 1`. The front end does the same.
 
+### Condition names
+
+1. A condition name asks whether its item has one of the values, or one between two of them. Each value is compared as
+   if it stood in a condition of its own, behind the item. A range whose ends are the wrong way round has no values.
+   (`condition-name`, `condition-name-bad-values`)
+2. `SET ... TO TRUE` moves the first value, or the lower end of the first range, with the rules of `MOVE`. So the
+   condition can still be false: `VALUE -5` puts 005 into an unsigned item. Several names are set from left to right.
+   (`set-true`) (surprising)
+3. `SET ... TO FALSE` moves the value behind `FALSE`. Nothing checks that it makes the condition false. (`set-false`)
+
+A condition name does not change the subject for what is left out behind it: `A = 1 OR N OR 2` asks for `A = 2`. `cobc`
+does not compile `A = N`, but compiles `A = (N)` and takes it for `N`.
+
 ### IF
 
 1. `IF` runs the statements behind the condition when it is true, and those behind `ELSE` when it is not. `THEN`,

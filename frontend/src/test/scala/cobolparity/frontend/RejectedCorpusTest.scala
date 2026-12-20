@@ -17,7 +17,6 @@ class RejectedCorpusTest:
     "m0/rejected/hexadecimal-literal.cbl" -> UnsupportedFeature("hexadecimal literal (X\"...\")", 5),
     "m0/rejected/paragraph.cbl" -> UnsupportedFeature("paragraph MAIN-PARAGRAPH", 5),
     "m1/rejected/alphabetic-picture.cbl" -> UnsupportedFeature("alphabetic picture A(3)", 6),
-    "m1/rejected/condition-name.cbl" -> UnsupportedFeature("level 88 (condition name)", 7),
     "m1/rejected/duplicate-name.cbl" -> UnsupportedFeature("second item named B", 8),
     "m1/rejected/edited-picture.cbl" -> UnsupportedFeature("edited picture Z(3)9.99", 6),
     "m1/rejected/filler.cbl" -> UnsupportedFeature("FILLER item", 6),
@@ -72,10 +71,14 @@ class RejectedCorpusTest:
     "m4/rejected/compare-literals.cbl" -> UnsupportedFeature("comparison of two literals", 8),
     "m4/rejected/compare-part-of-item.cbl" ->
       UnsupportedFeature("parenthesis behind an operand (subscript or reference modification)", 8),
+    "m4/rejected/condition-name-or.cbl" -> UnsupportedFeature("OR behind the values of condition name N", 8),
+    "m4/rejected/condition-name-qualified.cbl" -> UnsupportedFeature("qualified data name (OF)", 9),
+    "m4/rejected/condition-name-twice.cbl" -> UnsupportedFeature("second condition name named N", 8),
     "m4/rejected/condition-operator-not.cbl" -> UnsupportedFeature("condition where a value is expected", 11),
     "m4/rejected/if-without-statements.cbl" ->
       UnsupportedFeature("IF with ELSE where a statement is expected", 9),
     "m4/rejected/next-sentence.cbl" -> UnsupportedFeature("NEXT SENTENCE", 9),
+    "m4/rejected/set-item.cbl" -> UnsupportedFeature("SET of item A", 8),
     "m4/rejected/sign-of-literal.cbl" -> UnsupportedFeature("sign condition for a literal", 8),
     "m4/rejected/unreadable-number-compared.cbl" ->
       UnsupportedFeature("comparison with item A of 20 or more digits, which can hold text", 12),

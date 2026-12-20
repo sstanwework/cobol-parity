@@ -11,7 +11,7 @@ import cobolparity.ir.RelationalOperator.*
  * condition = side relation side
  *           | item [IS] [NOT] {NUMERIC | ALPHABETIC | ALPHABETIC-LOWER | ALPHABETIC-UPPER}
  *           | side [IS] [NOT] {POSITIVE | NEGATIVE | ZERO}
- *           | NOT condition | ( condition )
+ *           | condition-name | NOT condition | ( condition )
  *           | condition {AND | OR} condition
  * relation  = [IS] [NOT] {= | < | > | <= | >= | <>}
  *           | [IS] [NOT] {EQUAL | EQUALS} [TO]
@@ -118,8 +118,11 @@ private[frontend] final class Conditions(tokens: Tokens, items: Items):
       case "FUNCTION" => unsupported("FUNCTION in a condition", word.line)
       case upper if Vocabulary.figurativeConstants(upper) =>
         unsupported(s"figurative constant $upper in a condition", word.line)
-      case upper if !DataNames.isReserved(upper) => stack.operand(Value(items.reference(word), word.line), word)
-      case _                                     => return false
+      case upper if !DataNames.isReserved(upper) =>
+        items.conditionName(word) match
+          case Some(name) => stack.conditionName(name, word)
+          case None       => stack.operand(Value(items.reference(word), word.line), word)
+      case _ => return false
     true
 
   /** Reads the rest of `> OR EQUAL`, if it is there. GnuCOBOL does not take it behind NOT. */

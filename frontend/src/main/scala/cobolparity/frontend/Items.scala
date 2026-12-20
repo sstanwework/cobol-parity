@@ -3,20 +3,32 @@ package cobolparity.frontend
 import cobolparity.frontend.Token.describe
 import cobolparity.ir.{DataItem, DataReference, NumericType}
 
-/** The data items of a program, and the names that stand for them in statements. */
-private[frontend] final class Items(tokens: Tokens, declared: List[DataItem]):
+/** The data items and condition names of a program, and the names that stand for them in statements. */
+private[frontend] final class Items(tokens: Tokens, declarations: Declarations):
   import tokens.*
 
-  private val byName: Map[String, DataItem] = declared.map(item => item.name -> item).toMap
+  private val byName: Map[String, DataItem] = declarations.items.map(item => item.name -> item).toMap
+  private val conditionNames: Map[String, ConditionName] =
+    declarations.conditionNames.map(condition => condition.name -> condition).toMap
 
   def apply(reference: DataReference): DataItem = byName(reference.name)
 
   /** Reads a data name that a statement uses. It must be defined, and stand alone. */
   def reference(w: Token.Word): DataReference =
+    if conditionNames.contains(w.upper) then unsupported(s"condition name ${w.upper} as a data name", w.line)
     if !byName.contains(w.upper) then unsupported(s"undefined data name ${w.text}", w.line)
+    skipName()
+    DataReference(w.upper)
+
+  /** Reads a condition name, if `w` is one. */
+  def conditionName(w: Token.Word): Option[ConditionName] =
+    val found = conditionNames.get(w.upper)
+    if found.nonEmpty then skipName()
+    found
+
+  private def skipName(): Unit =
     advance()
     if isWord("OF") || isWord("IN") then unsupported(s"qualified data name (${describe(token)})", token.line)
-    DataReference(w.upper)
 
   /** Reads the name of a numeric item. `role` says what it is used for, in case it is not numeric. */
   def numericReference(w: Token.Word, role: String): DataReference =

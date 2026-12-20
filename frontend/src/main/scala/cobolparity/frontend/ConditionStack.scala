@@ -67,7 +67,7 @@ private[frontend] final class ConditionStack(comparisons: Comparisons):
     stack.dropRightInPlace(count)
     stack += part
 
-  /** A number, an item, a literal or a condition name. `token` is where it starts. */
+  /** A number, an item, a literal or a condition. `token` is where it starts. */
   def operand(part: Part, token: Token): Unit =
     if at(1).exists(_.isInstanceOf[Part]) then
       unsupported(s"${describe(token)} where an operator is expected", token.line)
@@ -79,6 +79,13 @@ private[frontend] final class ConditionStack(comparisons: Comparisons):
         if !before.exists(_.isInstanceOf[Part]) =>
       replace(1, if sign == Operator.ADD then part else Value(Negation(number(part)), part.line))
     case _ => stack += part
+
+  /** A condition name. GnuCOBOL does not take one behind an operator, but takes it in parentheses. */
+  def conditionName(name: ConditionName, token: Token): Unit =
+    (at(2), at(1)) match
+      case (Some(_: Part), Some(_: Mark.Comparison)) =>
+        unsupported(s"condition name ${name.name} where a value is expected", token.line)
+      case _ => operand(Truth(comparisons.named(name, token.line), token.line), token)
 
   def calculate(operator: Operator): Unit = add(Mark.Calculation(operator))
 

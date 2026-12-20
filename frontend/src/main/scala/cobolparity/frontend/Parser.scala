@@ -19,17 +19,16 @@ import scala.jdk.CollectionConverters.*
  *
  * sentence  = statement... .
  * statement = DISPLAY operand... [[WITH] NO ADVANCING]
- *           | MOVE sender TO data-name...
+ *           | MOVE ... | SET ...
  *           | ADD ... | SUBTRACT ... | MULTIPLY ... | DIVIDE ... | COMPUTE ...
  *           | IF ...
  *           | CONTINUE
  *           | STOP RUN
  * operand   = literal | data-name
- * sender    = literal | data-name | SPACE | SPACES | ZERO | ZEROS | ZEROES
  * }}}
  *
- * [[DataDivision]] reads the DATA DIVISION, [[Arithmetic]] the statements that calculate, and [[Decisions]] those that
- * have a condition.
+ * [[DataDivision]] reads the DATA DIVISION, [[Moves]] MOVE and SET, [[Arithmetic]] the statements that calculate, and
+ * [[Decisions]] those that have a condition.
  *
  * Anything else is rejected with an [[UnsupportedFeature]] that names the construct.
  */
@@ -37,7 +36,8 @@ private[frontend] final class Parser(lexer: Lexer):
   private val tokens = Tokens(lexer)
   import tokens.*
 
-  private var items = Items(tokens, Nil)
+  private var items = Items(tokens, Declarations(Nil, Nil))
+  private var moves = Moves(tokens, items)
   private var arithmetic = Arithmetic(tokens, items, body)
   private var decisions = Decisions(tokens, items, body)
   /** How many statements and SIZE ERROR phrases the current statement is in. */
@@ -46,14 +46,15 @@ private[frontend] final class Parser(lexer: Lexer):
   def parseProgram(): Program =
     identificationDivision()
     val programId = programIdParagraph()
-    val workingStorage = if isWord("DATA") then DataDivision(tokens).parse() else Nil
-    items = Items(tokens, workingStorage)
+    val declarations = if isWord("DATA") then DataDivision(tokens).parse() else Declarations(Nil, Nil)
+    items = Items(tokens, declarations)
+    moves = Moves(tokens, items)
     arithmetic = Arithmetic(tokens, items, body)
     decisions = Decisions(tokens, items, body)
     procedureDivisionHeader()
     val statements = procedureBody()
-    UnreadableNumbers(workingStorage, statements).reject()
-    Program(programId, workingStorage.asJava, statements.asJava)
+    UnreadableNumbers(declarations.items, statements).reject()
+    Program(programId, declarations.items.asJava, statements.asJava)
 
   private def identificationDivision(): Unit =
     token match
@@ -133,7 +134,8 @@ private[frontend] final class Parser(lexer: Lexer):
   /** Reads the statement that starts here, or nothing if this is not the verb of a supported one. */
   private def statement(): Option[List[Statement]] = verb match
     case "DISPLAY"  => Some(List(display()))
-    case "MOVE"     => Some(List(move()))
+    case "MOVE"     => Some(List(moves.move()))
+    case "SET"      => Some(moves.set())
     case "ADD"      => Some(List(arithmetic.add()))
     case "SUBTRACT" => Some(List(arithmetic.subtract()))
     case "MULTIPLY" => Some(List(arithmetic.multiply()))
@@ -233,58 +235,6 @@ private[frontend] final class Parser(lexer: Lexer):
     case w: Token.Word if !Vocabulary.verbs(w.upper) && !endsBody(w.upper) =>
       unsupported(s"${w.upper} in DISPLAY", w.line)
     case _ => ()
-
-  private def move(): Move =
-    val line = token.line
-    advance()
-    val sender = moveSender()
-    if !isWord("TO") then unsupported(s"MOVE with ${describe(token)} where TO is expected", token.line)
-    advance()
-    val receivers = ArrayBuffer[DataReference]()
-    var more = true
-    while more do
-      token match
-        case w: Token.Word if !DataNames.isReserved(w.upper) =>
-          val receiver = items.reference(w)
-          checkMove(sender, items(receiver), w.line)
-          receivers += receiver
-        case _ => more = false
-    if receivers.isEmpty then unsupported(s"${describe(token)} as receiver of MOVE", token.line)
-    Move(sender, receivers.asJava, line)
-
-  private def moveSender(): Sender = token match
-    case l: Token.Literal =>
-      advance()
-      AlphanumericLiteral(l.value)
-    case n: Token.Number =>
-      advance()
-      n.value
-    case w: Token.Word if Vocabulary.supportedFigurative(w.upper).nonEmpty =>
-      advance()
-      Vocabulary.supportedFigurative(w.upper).get
-    case w: Token.Word if w.upper == "ALL" => unsupported("ALL literal in MOVE", w.line)
-    case w: Token.Word if w.upper == "CORRESPONDING" || w.upper == "CORR" =>
-      unsupported("MOVE CORRESPONDING", w.line)
-    case w: Token.Word if Vocabulary.figurativeConstants(w.upper) =>
-      unsupported(s"figurative constant ${w.upper} in MOVE", w.line)
-    case w: Token.Word if !DataNames.isReserved(w.upper) => items.reference(w)
-    case t                                               => unsupported(s"${describe(t)} as sender of MOVE", t.line)
-
-  /** Rejects the pairings GnuCOBOL does not compile. `line` is where the receiver stands. */
-  private def checkMove(sender: Sender, receiver: DataItem, line: Int): Unit =
-    val scale = sender match
-      case n: NumericLiteral => n.scale
-      case r: DataReference =>
-        items(r).`type` match
-          case n: NumericType      => n.scale
-          case _: AlphanumericType => 0
-      case _: (AlphanumericLiteral | FigurativeConstant) => 0
-    receiver.`type` match
-      case _: NumericType if sender == FigurativeConstant.SPACE =>
-        unsupported(s"MOVE of SPACE to numeric item ${receiver.name}", line)
-      case _: AlphanumericType if scale > 0 =>
-        unsupported(s"MOVE of a number with decimal places to alphanumeric item ${receiver.name}", line)
-      case _ => ()
 
   private def continueStatement(): Continue =
     val line = token.line

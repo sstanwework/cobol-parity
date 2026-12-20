@@ -47,7 +47,7 @@ class DataDivisionRejectionTest extends Checks:
       "49  A PIC X." -> "level 49 (item in a group)",
       "66  A RENAMES B." -> "level 66 (RENAMES)",
       "78  A VALUE 5." -> "level 78 (named constant)",
-      "88  A VALUE 5." -> "level 88 (condition name)",
+      "88  A VALUE 5." -> "level 88 without an item in front",
       "00  A PIC X." -> "level number 00",
       "50  A PIC X." -> "level number 50",
       "001 A PIC X." -> "level number 001",

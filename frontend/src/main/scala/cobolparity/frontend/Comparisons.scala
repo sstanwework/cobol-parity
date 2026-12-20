@@ -3,6 +3,8 @@ package cobolparity.frontend
 import cobolparity.ir.*
 import cobolparity.ir.RelationalOperator.*
 
+import scala.jdk.CollectionConverters.*
+
 /**
  * Puts two sides of a comparison together.
  *
@@ -22,6 +24,16 @@ private[frontend] final class Comparisons(items: Items):
         case (item: DataReference, literal)              => withLiteral(item, operator, literal, behind = true)
         case (literal, item: DataReference)              => withLiteral(item, operator, literal, behind = false)
         case (a, b)                                      => throw IllegalStateException(s"no item in $a and $b")
+
+  /** What a condition name asks: whether its item has one of the values, or one between two of them. */
+  def named(name: ConditionName, line: Int): Condition =
+    def compared(operator: RelationalOperator, value: LiteralValue) =
+      relation(Value(name.item, line), operator, Value(value, line))
+    val conditions = name.values.map:
+      case ValueRange(value, None) => compared(EQUAL, value)
+      case ValueRange(low, Some(high)) =>
+        AllOf(List(compared(GREATER_OR_EQUAL, low), compared(LESS_OR_EQUAL, high)).asJava)
+    if conditions.size == 1 then conditions.head else AnyOf(conditions.asJava)
 
   /** A class condition. GnuCOBOL accepts some more, but the program it makes of them can crash. */
   def classCondition(value: Value, characters: CharacterClass): Condition = value.what match
