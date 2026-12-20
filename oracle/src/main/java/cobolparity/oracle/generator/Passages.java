@@ -455,9 +455,10 @@ final class Passages {
         int far = value + choices.between(10, 19);
         return lines(
                 "MOVE", value + "", "TO", number,
-                "EVALUATE", number,
+                "EVALUATE", oneOf(number, "(" + number + ")"),
                 "WHEN NOT", value - choices.between(1, 5) + "", "THRU", high + "",
                 "DISPLAY", letter(),
+                maybe("WHEN -" + choices.between(100, 999) + " THRU " + high + " DISPLAY " + letter()),
                 oneOf("WHEN " + value + " WHEN " + far, "WHEN " + (value - 1) + " THRU " + far + " WHEN 0"),
                 "DISPLAY", letter(),
                 oneOf("WHEN ANY", "WHEN 0 THRU 99", "WHEN NOT 0"), "DISPLAY", letter(),
@@ -599,6 +600,9 @@ final class Passages {
                         oneOf("(%s) NOT < \"1000\"", "%s NOT < (\"1000\")", "(%s) > -1000")),
                 () -> given(quoted(digits(2) + choices.pick(NO_LAST_DIGIT)), "S9(3)",
                         "%s NOT = 5.5 AND %s NOT NUMERIC"),
+                () -> given(quoted(digits(2) + choices.pick(NO_LAST_DIGIT)), "S9(3)",
+                        oneOf("(%s) < 9223372036854775807 AND %s NOT NUMERIC",
+                                "(%s) < 9223372036854775808 AND %s NUMERIC")),
                 () -> text("X", quoted(choices.between(1, 9) + ""), "%s = -%s"),
                 () -> text("X(" + choices.between(4, 5) + ")", quoted("-" + choices.between(10, 99)), "%s = %s"),
                 () -> given(value + 1 + "", "9(3)", "%s / 0 > " + number + " / 0"),

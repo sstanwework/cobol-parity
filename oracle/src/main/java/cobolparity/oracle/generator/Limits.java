@@ -100,8 +100,7 @@ final class Limits {
                 for (int i = 0; i < objects.size(); i++) {
                     if (evaluate.subjects().get(i) instanceof Selection.Values subject
                             && objects.get(i) instanceof Selection.Values object) {
-                        compared.add(new Compared(subject.low(), object.low()));
-                        object.high().ifPresent(high -> compared.add(new Compared(subject.low(), high)));
+                        compared.addAll(compared(subject.low(), object));
                     }
                 }
             }
@@ -152,6 +151,13 @@ final class Limits {
         }
     }
 
+    /** What an EVALUATE compares for one object. The lower end of a range stands in front of the subject. */
+    static List<Compared> compared(Formula subject, Selection.Values object) {
+        return object.high()
+                .map(high -> List.of(new Compared(object.low(), subject), new Compared(subject, high)))
+                .orElse(List.of(new Compared(subject, object.low())));
+    }
+
     /** Whether the program stays in the subset with this condition. If so, it counts from now on. */
     boolean allowCondition(SourceCondition condition) {
         Optional<ConditionReader.Found> read = ConditionReader.read(condition);
@@ -184,7 +190,8 @@ final class Limits {
             boolean literals = left.literal && right.literal;
             boolean calculated = left == Kind.CALCULATED || right == Kind.CALCULATED;
             boolean text = left.text || right.text;
-            if (left == Kind.NOT_ALLOWED || right == Kind.NOT_ALLOWED || literals || calculated && text) {
+            if (left == Kind.NOT_ALLOWED || right == Kind.NOT_ALLOWED || literals || calculated && text
+                    || left == Kind.NUMBER && isSmallestLong(pair.right())) {
                 return false;
             }
             if (!text && !comparesBytes(pair)) {
@@ -193,6 +200,20 @@ final class Limits {
             }
         }
         return allowCalculation(read);
+    }
+
+    /**
+     * Whether it is the smallest number of 64 bits. With that behind an item, GnuCOBOL generates C code that the C
+     * compiler warns about. It does not for a short item, but other numbers are too long for those as well.
+     */
+    private static boolean isSmallestLong(Formula side) {
+        return switch (side) {
+            case Formula.Value(Term.Number number) ->
+                new BigDecimal(number.written()).equals(BigDecimal.valueOf(Long.MIN_VALUE));
+            case Formula.Grouped grouped -> isSmallestLong(grouped.inner());
+            case Formula.Signed signed when signed.sign() == '+' -> isSmallestLong(signed.operand());
+            default -> false;
+        };
     }
 
     /** Whether both sides are items that look the same and have no sign. Then no number is read. */

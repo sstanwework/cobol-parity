@@ -75,15 +75,15 @@ class ProgramGeneratorTest {
      */
     @Test
     void theSourceOfAFewSeedsIsPinned() {
-        assertEquals(7, ProgramGenerator.VERSION);
+        assertEquals(8, ProgramGenerator.VERSION);
         assertEquals("3f3fcc59e1b1fa79", hash(1, SIZE));
         assertEquals("2b074e1bf5cae608", hash(2, SIZE));
         assertEquals("80a57fb1654d3ac5", hash(3, SIZE));
         assertEquals("dcfd5852b9e51f2c", hash(20_000, SIZE));
-        assertEquals("0166a6c0a3403db0", hash(Long.MAX_VALUE, SIZE));
-        assertEquals("3a2a8654b386dea9", hash(-1, SIZE));
+        assertEquals("094a5ee5510a59c0", hash(Long.MAX_VALUE, SIZE));
+        assertEquals("7793b21e72a6c2ab", hash(-1, SIZE));
         assertEquals("f46ff4485d98a915", hash(7, 5));
-        assertEquals("675b41a1a5cd4ec5", hash(7, 300));
+        assertEquals("c32d145a837b354c", hash(7, 300));
     }
 
     @Test
@@ -496,7 +496,8 @@ class ProgramGeneratorTest {
         expected.addAll(List.of(
                 "item with item", "item with formula", "formula with item", "formula with formula",
                 "formula with number", "number with formula", "formula with ZERO", "ZERO with formula",
-                "(item) with number", "(item) with text", "item with (text)"));
+                "(item) with number", "(item) with text", "(item) with ZERO", "item with (text)",
+                "(number) with formula"));
         for (String inner : List.of("Relation", "Test", "Name", "Distributed", "Joined", "Negated", "Grouped")) {
             expected.add("NOT " + inner);
         }
@@ -541,7 +542,8 @@ class ProgramGeneratorTest {
         Set<String> expected = new TreeSet<>(List.of(
                 "IF", "IF THEN", "IF END-IF", "IF ELSE", "EVALUATE END-EVALUATE", "WHEN OTHER", "several WHEN",
                 "stacked WHEN", "1 subject", "2 subjects", "3 subjects", "31 subjects", "subject TRUE", "subject FALSE",
-                "subject condition", "subject item", "subject formula", "subject number", "subject text",
+                "subject condition", "subject item", "subject (item)", "subject formula", "subject number",
+                "subject text",
                 "object ANY", "object TRUE", "object FALSE", "object condition",
                 "SET to TRUE", "SET to FALSE", "SET of several names", "SET with several values"));
         for (String not : List.of("", "NOT ")) {

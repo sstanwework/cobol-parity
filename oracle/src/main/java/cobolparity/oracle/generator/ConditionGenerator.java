@@ -420,9 +420,7 @@ final class ConditionGenerator {
     private Selection firstAllowed(Formula subject) {
         for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
             Selection.Values drawn = values(subject);
-            List<Compared> compared = new ArrayList<>(List.of(new Compared(subject, drawn.low())));
-            drawn.high().ifPresent(high -> compared.add(new Compared(subject, high)));
-            if (limits.allowCompared(compared)) {
+            if (limits.allowCompared(Limits.compared(subject, drawn))) {
                 return drawn;
             }
         }
