@@ -114,6 +114,8 @@ class RejectedCorpusTest:
     "m5/rejected/perform-with-period.cbl" ->
       UnsupportedFeature("inline PERFORM with period where END-PERFORM is expected", 6),
     "m5/rejected/perform-without-by.cbl" -> UnsupportedFeature("PERFORM VARYING without BY", 8),
+    "m5/rejected/procedure-name-mixed.cbl" ->
+      UnsupportedFeature("paragraph 7 OF S-1, where only one of the names is a number", 6),
     "m5/rejected/segment-number.cbl" -> UnsupportedFeature("segment number of a section", 5),
   )
 

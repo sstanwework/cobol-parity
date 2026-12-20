@@ -74,10 +74,15 @@ private[frontend] final class Procedures(tokens: Tokens, items: Items):
       else
         advance()
         val of = name(0).getOrElse(unsupported(s"${describe(token)} as the name of a section", token.line))
+        // GnuCOBOL wants two numbers here or none.
+        if isNumber(used) != isNumber(of) then
+          unsupported(s"paragraph $used OF $of, where only one of the names is a number", line)
         advance()
         Some(of)
     references += Reference(used, qualifier, section, line)
     ProcedureReference(references.size - 1)
+
+  private def isNumber(name: String): Boolean = name.forall(_.isDigit)
 
   /** The name that a token stands for, in capitals. Digits alone can be one too, and a zero in front of them counts. */
   private def name(distance: Int): Option[String] = peek(distance) match

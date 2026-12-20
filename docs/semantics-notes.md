@@ -346,7 +346,9 @@ rules have no ids yet, because the generator does not write paragraphs.
 4. Headers can start in area B, and statements in area A. (`procedure-areas`)
 
 `cobc` refuses the name of a section for anything else, and also the name of a data item or condition for a paragraph.
-A header must start a sentence. Nothing but a section can qualify a name: `P OF P` and `S OF S` are not defined.
+A header must start a sentence. Nothing but a section can qualify a name: `P OF P` and `S OF S` are not defined. A name
+of digits only can be qualified by a section with such a name and by no other, so `7 OF 42` and `P OF S` compile, and
+`7 OF S` and `P OF 42` do not.
 
 `CONSOLE` and ten other names of devices, such as `SYSOUT`, can name a data item and no paragraph. On the other hand,
 37 words that no data item can have, such as `BOX` and `TITLE`, work for a paragraph. The front end refuses both.

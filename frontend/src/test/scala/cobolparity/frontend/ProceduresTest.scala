@@ -114,6 +114,14 @@ class ProceduresTest extends Checks:
     assertNot(0, "paragraph P-1 OF S-1, which is there more than once", "    GO TO P-1 OF S-1." +: twice*)
     assertNot(0, "WHEN as the name of a section", "    GO TO P-1 OF WHEN.")
 
+  @Test def aNumberIsQualifiedByANumberOnly(): Unit =
+    assertEquals(Seq(1), targets("    GO TO 7 OF 42.", "42 SECTION.", "7."))
+    assertEquals(Seq(1), targets("    GO TO 7A OF S-1.", "S-1 SECTION.", "7A."))
+    val problem = ", where only one of the names is a number"
+    assertNot(0, "paragraph 7 OF S-1" + problem, "    GO TO 7 OF S-1.", "S-1 SECTION.", "7.")
+    assertNot(0, "paragraph P-1 OF 42" + problem, "    GO TO P-1 IN 42.", "42 SECTION.", "P-1.")
+    assertNot(0, "paragraph 7 OF 7A" + problem, "    GO TO 7 OF 7A.", "7A SECTION.", "7.")
+
   @Test def theFirstWrongNameIsReported(): Unit =
     assertNot(1, "undefined paragraph Y", "P-1.", "    IF A = 1 GO TO Y.", "    GO TO X.")
     assertNot(1, "undefined paragraph Y", "P-1.", "    ADD 1 TO A SIZE ERROR GO TO Y.", "    GO TO X.")
