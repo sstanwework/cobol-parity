@@ -79,8 +79,13 @@ private[frontend] final class Decisions(
   /** Moves past EVALUATE or ALSO and reads the subject behind it. */
   private def subject(): Subject = inFormula {
     advance()
-    truthValue().map(Subject.Is(_)).getOrElse(Subject.Of(conditions.part()))
+    truthValue().map(Subject.Is(_)).getOrElse(Subject.Of(part()))
   }
+
+  /** Reads a side of a comparison or a condition. Here, GnuCOBOL forgets about parentheses around a value. */
+  private def part(): Part = conditions.part() match
+    case value: Value => value.copy(inParentheses = false)
+    case truth: Truth => truth
 
   /** Reads the WHENs in front of the next statement. Returns their condition, or nothing for WHEN OTHER. */
   private def whens(subjects: List[Subject], isFirst: Boolean): Option[Condition] =
@@ -147,7 +152,7 @@ private[frontend] final class Decisions(
 
   private def valueObject(): Value =
     for value <- truthValue() do unsupported(s"object ${value.toString.toUpperCase} for a value", previousLine)
-    conditions.part() match
+    part() match
       case value: Value => value
       case truth: Truth => unsupported("condition as an object for a value", truth.line)
 

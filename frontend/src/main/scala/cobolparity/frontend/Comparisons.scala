@@ -21,8 +21,10 @@ private[frontend] final class Comparisons(items: Items):
     else
       (left.what, right.what) match
         case (item: DataReference, other: DataReference) => Relation(item, operator, other)
-        case (item: DataReference, literal)              => withLiteral(item, operator, literal, behind = true)
-        case (literal, item: DataReference)              => withLiteral(item, operator, literal, behind = false)
+        case (item: DataReference, literal) =>
+          withLiteral(item, operator, literal, behind = true, Settling(left, right))
+        case (literal, item: DataReference) =>
+          withLiteral(item, operator, literal, behind = false, Settling(right, left))
         case (a, b)                                      => throw IllegalStateException(s"no item in $a and $b")
 
   /** What a condition name asks: whether its item has one of the values, or one between two of them. */
@@ -72,13 +74,15 @@ private[frontend] final class Comparisons(items: Items):
       operator: RelationalOperator,
       literal: Comparand | FigurativeConstant,
       behind: Boolean,
+      settling: Settling,
   ): Condition =
     def compared(literal: Comparand) =
       if behind then Relation(item, operator, literal) else Relation(literal, operator, item)
     (items(item).`type`, literal) match
-      case (t: NumericType, n: NumericLiteral) =>
+      case (t: NumericType, n: NumericLiteral) if settling.numbers =>
         settled(t, n, operator, behind).map(Constant(_)).getOrElse(compared(n))
-      case (t: NumericType, text: AlphanumericLiteral) if text.value.forall(c => c >= '0' && c <= '9') =>
+      case (t: NumericType, text: AlphanumericLiteral)
+          if settling.texts && text.value.forall(c => c >= '0' && c <= '9') =>
         // It is compared as text, but first its length counts as that of a number.
         val number = NumericLiteral(NumericLiteral.Sign.NONE, text.value, 0)
         settled(t, number, operator, behind).map(Constant(_)).getOrElse(compared(text))
@@ -96,6 +100,16 @@ private[frontend] object Comparisons:
   private val MaxRegisters = 30
 
   private val Zero = NumericLiteral(NumericLiteral.Sign.NONE, "0", 0)
+
+  /**
+   * Whether GnuCOBOL's compiler looks at the number of digits. It does not see the item behind parentheses, and not
+   * the length of a text either, but it finds a number in there.
+   */
+  private final case class Settling(numbers: Boolean, texts: Boolean)
+
+  private object Settling:
+    def apply(item: Value, literal: Value): Settling =
+      Settling(!item.inParentheses, !item.inParentheses && !literal.inParentheses)
 
   private def isLiteral(value: Value): Boolean = value.what match
     case _: (NumericLiteral | AlphanumericLiteral | FigurativeConstant) => true

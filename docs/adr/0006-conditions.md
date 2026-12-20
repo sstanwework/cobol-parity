@@ -77,6 +77,10 @@ literal has more digits in front of the point, the result is certain, and the co
 comparison. It forgets the sign while doing so: for `N PIC S9(3)` the condition `N > -1000` is always false. The
 front end puts a constant in the same places. Nothing is read then, so nothing is repaired.
 
+The compiler does not find an item in parentheses, so `(N) > -1000` is left to the program and is true. It finds a
+number in parentheses, but not how long a text is. In `EVALUATE` the parentheses are gone before it looks. So the
+front end remembers which values had parentheses around them.
+
 ### A division by zero can still be compared
 
 In arithmetic a division by zero leaves the receivers alone. A condition has no receiver. GnuCOBOL marks the result

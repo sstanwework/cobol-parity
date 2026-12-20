@@ -180,6 +180,22 @@ class ConditionsTest extends Checks:
       "X > '1000'" -> "X > '1000'",
     )
 
+  /** The compiler does not see an item behind parentheses. It sees a number there, but not how long a text is. */
+  @Test def parenthesesAroundAnOperand(): Unit =
+    assertMeans(
+      "(A) < 1000" -> "A < 1000",
+      "1000 > (A)" -> "1000 > A",
+      "((A)) = 5.5" -> "A = 5.5",
+      "(A) < '1000'" -> "A < '1000'",
+      "A < (1000)" -> "TRUE",
+      "A = ((5.5))" -> "FALSE",
+      "A < ('1000')" -> "A < '1000'",
+      "('1000') > A" -> "'1000' > A",
+      "A > 5 AND ('1000')" -> "A > 5 AND A > '1000'",
+      "(A) < 5 OR 1000" -> "A < 5 OR A < 1000",
+      "A < (5 OR 1000)" -> "A < 5 OR TRUE",
+    )
+
   @Test def expressions(): Unit =
     assertMeans(
       "A + 1 = C" -> "(A + 1) = C",

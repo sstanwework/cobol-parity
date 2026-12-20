@@ -70,6 +70,15 @@ class EvaluateTest extends Checks:
       "1 THRU 1000" -> "1 <= A AND TRUE",
     )
 
+  /** In an IF, parentheses around A would leave the comparison to the program. Here they do not count. */
+  @Test def parenthesesAroundAValue(): Unit =
+    assertMeans("(A)")(
+      "1000" -> "FALSE",
+      "('1000')" -> "FALSE",
+      "1 THRU ('1000')" -> "1 <= A AND TRUE",
+    )
+    assertMeans("TRUE")("(A) < 1000" -> "A < 1000")
+
   @Test def trueAndFalseAsSubjects(): Unit =
     assertMeans("TRUE")(
       "A = 1" -> "A = 1",

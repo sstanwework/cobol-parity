@@ -92,6 +92,7 @@ class ConditionEdgeCasesTest {
                         group("items with numeric literals", bothWays(items(), literals(NUMERIC_LITERALS))),
                         group("items with texts as literals", bothWays(items(), literals(quoted(TEXTS)))),
                         group("items with SPACE and ZERO", bothWays(items(), literals(List.of("SPACE", "ZERO")))),
+                        group("parentheses around one side or both", parentheses()),
                         group("bad digits with bad digits", pairs(badDigits("A"), badDigits("B"))),
                         group("bad digits with numbers", bothWays(badDigits("A"), numbers("B"))),
                         group("bad digits with literals", bothWays(badDigits("A"), literals(NUMERIC_LITERALS))),
@@ -204,6 +205,29 @@ class ConditionEdgeCasesTest {
             entries.add("01 " + (char) ('A' + i) + "# PIC S9(3) VALUE " + values[i]);
         }
         return entries;
+    }
+
+    /** What the compiler settles depends on them. So these are the literals that it can settle something for. */
+    private static List<Check> parentheses() {
+        List<Side> items = new ArrayList<>(numbers("A"));
+        items.addAll(badDigits("A"));
+        List<Check> checks = new ArrayList<>();
+        for (String literal : List.of("5", "-1000", "1000", "5.55", "\"005\"", "\"1000\"", "\"5.5\"")) {
+            for (Side item : items) {
+                for (String operator : OPERATORS) {
+                    for (String form : List.of("(A#) ? L", "A# ? (L)", "(A#) ? (L)", "L ? (A#)", "(L) ? A#")) {
+                        checks.add(condition(form.replace("?", operator).replace("L", literal), item.entries()));
+                    }
+                }
+                for (String form :
+                        List.of("(A#) WHEN L", "(A#) WHEN NOT (L)", "A# WHEN (L) THRU 5", "(A#) WHEN 5 THRU (L)")) {
+                    checks.add(new Check("EVALUATE " + form.replace("L", literal).replace(" WHEN", "\n    WHEN")
+                            + "\n    DISPLAY \"1\" NO ADVANCING\n    WHEN OTHER DISPLAY \"0\" NO ADVANCING\n"
+                            + "END-EVALUATE.", item.entries()));
+                }
+            }
+        }
+        return checks;
     }
 
     private static List<Check> operators() {
