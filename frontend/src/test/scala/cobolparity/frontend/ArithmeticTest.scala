@@ -314,7 +314,7 @@ class ArithmeticTest extends Checks:
       11,
     )
     assertReads("ADD A TO B ON SIZE ERROR DISPLAY 'E' IF A = B STOP RUN.", add("B", phrases(show("E"), same)()))
-    assertNot("ADD A TO B ON SIZE ERROR PERFORM P END-ADD.", "PERFORM statement")
+    assertNot("ADD A TO B ON SIZE ERROR PERFORM P END-ADD.", "undefined paragraph P")
     assertNot("ADD A TO B ON SIZE ERROR ANYTHING.", "unknown word ANYTHING")
 
   @Test def deepNesting(): Unit =

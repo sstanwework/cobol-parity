@@ -39,8 +39,10 @@ private[frontend] final class UnreadableNumbers(items: List[DataItem], statement
 
   /** The items whose number a statement reads for its conditions. */
   private def comparesWith(statement: Statement): List[String] = statement match
-    case c: Choice => c.branches.asScala.toList.flatMap(branch => comparedIn(branch.condition))
-    case _         => Nil
+    case c: Choice        => c.branches.asScala.toList.flatMap(branch => comparedIn(branch.condition))
+    case p: Perform       => conditionsOf(p.loop).flatMap(comparedIn)
+    case p: InlinePerform => conditionsOf(p.loop).flatMap(comparedIn)
+    case _                => Nil
 
   private def comparedIn(condition: Condition): List[String] = condition match
     case r: Relation                    => comparedIn(r.left, r.right)
@@ -90,14 +92,25 @@ private[frontend] object UnreadableNumbers:
   /** Whether the lower half of some byte is more than 9. The sign of a number does not change that half. */
   private def hasRefusedByte(text: String): Boolean = text.exists(c => (c & 0x0f) > 9)
 
-  /** These statements, each followed by those inside it. */
+  /** These statements, each followed by those inside it. A VARYING has the MOVEs and ADDs of its items inside it. */
   private def withNested(statements: List[Statement]): List[Statement] = statements.flatMap {
     case a: ArithmeticStatement =>
       a :: withNested(a.phrases.onSizeError.asScala.toList ++ a.phrases.notOnSizeError.asScala)
     case c: Choice =>
       c :: withNested(c.branches.asScala.toList.flatMap(_.statements.asScala) ++ c.otherwise.asScala)
-    case other => List(other)
+    case p: Perform       => p :: stepsOf(p.loop)
+    case p: InlinePerform => p :: stepsOf(p.loop) ++ withNested(p.statements.asScala.toList)
+    case other            => List(other)
   }
+
+  private def stepsOf(loop: Loop): List[Statement] = loop match
+    case v: Varying => v.levels.asScala.toList.flatMap(level => List(level.start, level.step))
+    case _          => Nil
+
+  private def conditionsOf(loop: Loop): List[Condition] = loop match
+    case u: Until           => List(u.condition)
+    case v: Varying         => v.levels.asScala.toList.map(_.until)
+    case _: (Once | Times)  => Nil
 
   /** The items whose number a statement reads in order to calculate. */
   private def calculatesWith(statement: Statement): List[String] = statement match

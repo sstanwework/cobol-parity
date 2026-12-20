@@ -350,6 +350,56 @@ A header must start a sentence. Nothing but a section can qualify a name: `P OF 
 `CONSOLE` and ten other names of devices, such as `SYSOUT`, can name a data item and no paragraph. On the other hand,
 37 words that no data item can have, such as `BOX` and `TITLE`, work for a paragraph. The front end refuses both.
 
+### PERFORM of a range
+
+1. `PERFORM` goes back when the run gets to the end of the last paragraph of its range. Without a `PERFORM` the run
+   goes on from there. (`perform`)
+2. A range can be a section, or everything from one paragraph or section to the end of another one.
+   (`perform-section`, `perform-thru`)
+3. The end of the range can stand in front of its start. The run then goes on until it gets there, or ends with the
+   program. (`perform-thru-backwards`, `perform-open-at-end`)
+4. Only the `PERFORM` that started last can end. The end of a range that belongs to an earlier one is passed.
+   (`perform-inside-perform`, `perform-overlapping`)
+5. A `GO TO` out of a range leaves the `PERFORM` open. If the run gets to the end of the range later, even as the
+   ordinary next paragraph, it goes back. (`perform-go-to-out`, `perform-jumps-out-of-loop`) (surprising)
+6. A paragraph can perform itself. (`perform-recursive`)
+7. There is no check for more than 254 open `PERFORM`s. The next one writes past the end of a table, so what happens
+   then depends on memory. The engine stops such a run. (surprising)
+8. `EXIT SECTION` jumps past the end of the last paragraph in the section. A `PERFORM` that ends with this paragraph
+   therefore does not go back, and the next section runs. `PERFORM` of the section does. (`perform-exit-section`)
+   (surprising)
+
+### Loops
+
+1. The count of `TIMES` is read once. Zero and negative ones run nothing. (`perform-times`)
+2. Each byte of the count is read as its distance from the character `0`, so `B` is 18 and `!` is -15. The last byte of
+   a signed item becomes zero if it is neither a digit, a digit with a sign, nor a space.
+   (`perform-times-bad-bytes`) (surprising)
+3. The count is kept in 64 bits. An item with 20 digits can hold a larger one, and then the number wraps around:
+   18446744073709551618 is 2. (`perform-times-long`) (surprising)
+4. The passes that are left belong to the statement, not to one run of it. If the statement runs again before its loop
+   is done, both use the same counter. (`perform-times-recursive`) (surprising)
+5. `UNTIL` tests before each pass, and with `TEST AFTER` behind each one. (`perform-until`,
+   `perform-until-test-after`)
+6. `VARYING` starts with a `MOVE` and steps with an `ADD` that has no `SIZE ERROR` phrase. So everything that the tables
+   above say about `MOVE` and `ADD` holds for a start, a step and bad bytes as well. `cobc` generates the same C code
+   for them. (`perform-varying`, `perform-varying-from`, `perform-varying-overflow`, `perform-varying-decimals`)
+7. The start is read once, and the step again at each `ADD`. (`perform-varying-changed`)
+8. With `TEST AFTER`, the item does not step behind the last pass. (`perform-varying-test-after`)
+9. The item of the last `AFTER` moves fastest. When an inner loop is done, the item around it steps, then the inner
+   item starts again, and only then the outer condition is tested. So at the end the inner items have their first
+   values. With `TEST AFTER` they keep their last ones. (`perform-varying-after`, `perform-varying-after-three`,
+   `perform-after-test-after`, `perform-after-same-item`) (surprising)
+10. An inline `PERFORM` runs its own statements, and without a loop it runs them once. (`perform-inline`,
+    `perform-inline-nested`)
+11. `EXIT PERFORM` leaves the innermost inline `PERFORM`, with all its `AFTER`. With `CYCLE` it goes to the end of this
+    pass. (`exit-perform`, `exit-perform-cycle`)
+12. `EXIT` directly in front of a `PERFORM` statement is read as `EXIT PERFORM`. (`exit-before-perform`) (surprising)
+
+`cobc` refuses a negative literal as a count, an item with decimal places, `BY` with a literal that is zero, and a
+period in front of `END-PERFORM`. It takes `VARYING` without `BY` for `BY 1`, and allows more than three `AFTER`,
+`UNTIL EXIT`, `FOREVER`, and an inline `PERFORM` without statements. The front end rejects all of this.
+
 ### GO TO
 
 1. Nothing behind `GO TO` in the same sentence runs. `TO` can be left out. (`go-to`)
@@ -451,4 +501,5 @@ because an `ALTER` could give it a paragraph. The front end rejects it.
   when the subset grows. For data items and `MOVE` the generated code brought in eight new names,
   and none of them clashes. Arithmetic brings in the header of the number library GMP. Of the 535
   names that are new with it, only keywords of C fail, and the list already had those. Conditions
-  bring in 24 more names that a program could have. Only `WHEN` fails, which the list has too.
+  bring in 24 more names that a program could have. Only `WHEN` fails, which the list has too. Paragraphs and
+  `PERFORM` bring in 57. `OVERFLOW` and three keywords of C fail, and the list has all four.

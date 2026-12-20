@@ -114,8 +114,8 @@ class DecisionsTest extends Checks:
   @Test def statementsOutsideTheSubset(): Unit =
     assertNot("IF A = 1 NEXT SENTENCE ELSE DISPLAY 'F'.", "NEXT SENTENCE")
     assertNot("IF A = 1 DISPLAY 'T' ELSE NEXT SENTENCE.", "NEXT SENTENCE")
-    assertNot("IF A = 1 PERFORM P.", "PERFORM statement")
-    assertNot("IF A = 1 DISPLAY 'T' PERFORM P.", "PERFORM statement")
+    assertNot("IF A = 1 PERFORM P.", "undefined paragraph P")
+    assertNot("IF A = 1 DISPLAY 'T' PERFORM P.", "undefined paragraph P")
 
   @Test def deepNesting(): Unit =
     def nested(depth: Int) = source((Seq.fill(depth)("IF A = 1") :+ "STOP RUN.")*)

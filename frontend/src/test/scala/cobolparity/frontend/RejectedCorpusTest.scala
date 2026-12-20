@@ -93,10 +93,27 @@ class RejectedCorpusTest:
     "m4/rejected/zero-in-front-of-and.cbl" -> UnsupportedFeature("test for ZERO in front of AND or OR", 9),
     "m5/rejected/alter.cbl" -> UnsupportedFeature("ALTER statement", 5),
     "m5/rejected/declaratives.cbl" -> UnsupportedFeature("DECLARATIVES", 5),
+    "m5/rejected/exit-perform-outside.cbl" ->
+      UnsupportedFeature("EXIT PERFORM outside of an inline PERFORM", 10),
     "m5/rejected/exit-program.cbl" -> UnsupportedFeature("EXIT PROGRAM", 6),
     "m5/rejected/go-to-without-paragraph.cbl" -> UnsupportedFeature("GO TO without a paragraph", 8),
     "m5/rejected/goback.cbl" -> UnsupportedFeature("GOBACK statement", 6),
     "m5/rejected/paragraph-reserved-word.cbl" -> UnsupportedFeature("reserved word BOX as paragraph name", 6),
+    "m5/rejected/perform-after-four.cbl" ->
+      UnsupportedFeature("PERFORM VARYING with more than 3 AFTER phrases", 16),
+    "m5/rejected/perform-by-long.cbl" ->
+      UnsupportedFeature("PERFORM VARYING with a step whose digits are above 2147483647", 9),
+    "m5/rejected/perform-by-zero.cbl" -> UnsupportedFeature("PERFORM VARYING with BY 0", 8),
+    "m5/rejected/perform-empty.cbl" ->
+      UnsupportedFeature("inline PERFORM with END-PERFORM where a statement is expected", 6),
+    "m5/rejected/perform-forever.cbl" -> UnsupportedFeature("PERFORM FOREVER", 5),
+    "m5/rejected/perform-times-decimals.cbl" ->
+      UnsupportedFeature("item N with decimal places as the count of PERFORM ... TIMES", 8),
+    "m5/rejected/perform-undefined.cbl" -> UnsupportedFeature("undefined paragraph P-2", 5),
+    "m5/rejected/perform-until-exit.cbl" -> UnsupportedFeature("PERFORM UNTIL EXIT", 5),
+    "m5/rejected/perform-with-period.cbl" ->
+      UnsupportedFeature("inline PERFORM with period where END-PERFORM is expected", 6),
+    "m5/rejected/perform-without-by.cbl" -> UnsupportedFeature("PERFORM VARYING without BY", 8),
     "m5/rejected/segment-number.cbl" -> UnsupportedFeature("segment number of a section", 5),
   )
 

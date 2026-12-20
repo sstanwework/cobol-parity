@@ -12,12 +12,19 @@ import scala.jdk.CollectionConverters.*
  * {{{
  * GO [TO] paragraph
  * GO [TO] paragraph... DEPENDING [ON] numeric-item
- * EXIT [PARAGRAPH | SECTION]
+ * EXIT [PARAGRAPH | SECTION | PERFORM [CYCLE]]
  * }}}
  *
  * EXIT alone does nothing.
+ *
+ * @param isInline whether the current token is in an inline PERFORM
  */
-private[frontend] final class Jumps(tokens: Tokens, items: Items, procedures: Procedures):
+private[frontend] final class Jumps(
+    tokens: Tokens,
+    items: Items,
+    procedures: Procedures,
+    isInline: () => Boolean,
+):
   import tokens.*
 
   def goTo(): Statement =
@@ -45,11 +52,14 @@ private[frontend] final class Jumps(tokens: Tokens, items: Items, procedures: Pr
     val part = token match
       case w: Token.Word if w.upper == "PARAGRAPH" => Some(Exit.Part.PARAGRAPH)
       case w: Token.Word if w.upper == "SECTION"   => Some(Exit.Part.SECTION)
-      case w: Token.Word if w.upper == "PERFORM" => unsupported("EXIT PERFORM outside of an inline PERFORM", w.line)
+      case w: Token.Word if w.upper == "PERFORM" =>
+        if !isInline() then unsupported("EXIT PERFORM outside of an inline PERFORM", w.line)
+        Some(if isWord("CYCLE", 1) then Exit.Part.PERFORM_CYCLE else Exit.Part.PERFORM)
       case w: Token.Word if Set("PROGRAM", "FUNCTION", "METHOD")(w.upper) => unsupported(s"EXIT ${w.upper}", w.line)
       case _ => None
     part match
       case Some(left) =>
         advance()
+        if left == Exit.Part.PERFORM_CYCLE then advance()
         Exit(left, line)
       case None => Continue(line)

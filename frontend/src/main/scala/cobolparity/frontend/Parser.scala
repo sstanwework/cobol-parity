@@ -23,14 +23,15 @@ import scala.jdk.CollectionConverters.*
  *           | MOVE ... | SET ...
  *           | ADD ... | SUBTRACT ... | MULTIPLY ... | DIVIDE ... | COMPUTE ...
  *           | IF ... | EVALUATE ...
- *           | GO TO ... | EXIT ...
+ *           | PERFORM ... | GO TO ... | EXIT ...
  *           | CONTINUE
  *           | STOP RUN
  * operand   = literal | data-name
  * }}}
  *
  * [[DataDivision]] reads the DATA DIVISION, [[Procedures]] the headers of paragraphs and sections, [[Moves]] MOVE and
- * SET, [[Arithmetic]] the statements that calculate, [[Decisions]] IF and EVALUATE, and [[Jumps]] GO TO and EXIT.
+ * SET, [[Arithmetic]] the statements that calculate, [[Decisions]] IF and EVALUATE, [[Performs]] PERFORM, and [[Jumps]]
+ * GO TO and EXIT.
  *
  * Anything else is rejected with an [[UnsupportedFeature]] that names the construct.
  *
@@ -46,7 +47,8 @@ private[frontend] final class Parser(lexer: Lexer, foldsLiterals: Boolean):
   private var arithmetic = Arithmetic(tokens, items, operands, body)
   private var decisions = Decisions(tokens, items, operands, body)
   private var procedures = Procedures(tokens, items)
-  private var jumps = Jumps(tokens, items, procedures)
+  private var performs = Performs(tokens, items, operands, procedures, body)
+  private var jumps = Jumps(tokens, items, procedures, () => performs.isInline)
   /** How many statements and SIZE ERROR phrases the current statement is in. */
   private var depth = 0
 
@@ -60,7 +62,8 @@ private[frontend] final class Parser(lexer: Lexer, foldsLiterals: Boolean):
     arithmetic = Arithmetic(tokens, items, operands, body)
     decisions = Decisions(tokens, items, operands, body)
     procedures = Procedures(tokens, items)
-    jumps = Jumps(tokens, items, procedures)
+    performs = Performs(tokens, items, operands, procedures, body)
+    jumps = Jumps(tokens, items, procedures, () => performs.isInline)
     procedureDivisionHeader()
     val (headers, statements) = procedureBody()
     UnreadableNumbers(declarations.items, statements.flatten).reject()
@@ -160,6 +163,7 @@ private[frontend] final class Parser(lexer: Lexer, foldsLiterals: Boolean):
     case "COMPUTE"  => Some(List(arithmetic.compute()))
     case "IF"       => Some(List(decisions.ifStatement()))
     case "EVALUATE" => Some(List(decisions.evaluate()))
+    case "PERFORM"  => Some(List(performs.perform()))
     case "GO"       => Some(List(jumps.goTo()))
     case "EXIT"     => Some(List(jumps.exit()))
     case "CONTINUE" => Some(List(continueStatement()))
@@ -278,7 +282,7 @@ private[frontend] final class Parser(lexer: Lexer, foldsLiterals: Boolean):
 
 private[frontend] object Parser:
   /**
-   * How deep statements can be nested, in IF, in EVALUATE and in SIZE ERROR phrases together. GnuCOBOL goes further
-   * than that.
+   * How deep statements can be nested, in IF, in EVALUATE, in inline PERFORMs and in SIZE ERROR phrases together.
+   * GnuCOBOL goes further than that.
    */
   private val MaxDepth = 100

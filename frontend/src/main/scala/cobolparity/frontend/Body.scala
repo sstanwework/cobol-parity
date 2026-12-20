@@ -12,3 +12,4 @@ private[frontend] enum Body(val name: String, val owner: String):
   case Else extends Body("ELSE", "IF statements")
   case When extends Body("WHEN", "EVALUATE statements")
   case WhenOther extends Body("WHEN OTHER", "EVALUATE statements")
+  case Perform extends Body("inline PERFORM", "inline PERFORM statements")

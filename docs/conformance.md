@@ -68,16 +68,23 @@ code must be byte-identical to GnuCOBOL's. Everything else is rejected at compil
 | `SET` of a condition name to a value that GnuCOBOL does not compile in a `MOVE` to its item, or to `FALSE` when it has no `FALSE` value | Rejected, as GnuCOBOL does |
 | Every other `SET` | Rejected |
 | `NEXT SENTENCE`, and an `IF` without statements in front of `ELSE` | Rejected, although GnuCOBOL allows both |
-| `IF`, `EVALUATE` and `SIZE ERROR` phrases nested more than 100 deep, counted together, where an `ELSE IF` is one more level; parentheses nested more than 100 deep. GnuCOBOL allows both | Rejected |
+| `IF`, `EVALUATE`, inline `PERFORM` and `SIZE ERROR` phrases nested more than 100 deep, counted together, where an `ELSE IF` is one more level; parentheses nested more than 100 deep. GnuCOBOL allows both | Rejected |
 | Expressions that need more than 31 intermediate results at once | Rejected, as GnuCOBOL does |
 | `ROUNDED MODE`, `CORRESPONDING`, exponentiation (`**`), functions | Rejected |
 | `EQUAL` in place of `=`, and a hyphen directly behind a name or number, as in `A- 1` | Rejected, although GnuCOBOL allows it |
 | `ZERO` as an operand, which GnuCOBOL allows | Rejected |
 | A calculation with an item of 20 or more digits that can hold a byte GnuCOBOL cannot read there, such as `-`, through `VALUE` or `MOVE` | Rejected |
 | An operation on two literals that takes more than 18 digits, for which GnuCOBOL gives wrong results | Rejected |
+| `PERFORM` of a paragraph or section, also `THRU` or `THROUGH` another one, and inline `PERFORM ... END-PERFORM` with any supported statements inside | Supported |
+| Up to 254 `PERFORM`s that are open at the same time, also of the same paragraph. With one more the run stops with a diagnostic, because GnuCOBOL goes on in memory that it does not own | Supported |
+| `TIMES` with a whole literal or an item without decimal places, zero and negative items included | Supported |
+| A negative literal in front of `TIMES`, one above 9223372036854775807, `ZERO`, or an item with decimal places | Rejected, as GnuCOBOL does |
+| `UNTIL` and `VARYING ... FROM ... BY ... UNTIL`, with `TEST BEFORE` or `TEST AFTER` and with up to three `AFTER`. The items are numeric, with or without decimal places | Supported |
+| `BY` with a literal that is zero, or whose digits are above 2147483647 | Rejected, as GnuCOBOL does |
+| `VARYING` without `BY`, more than three `AFTER`, `PERFORM UNTIL EXIT`, `PERFORM FOREVER`, an inline `PERFORM` without statements | Rejected, although GnuCOBOL allows them |
 | `GO TO` a paragraph or section, and `GO TO ... DEPENDING ON` a numeric item. `TO` and `ON` can be left out | Supported |
 | `GO TO` without a paragraph, and `ALTER` | Rejected |
-| `EXIT`, `EXIT PARAGRAPH` and `EXIT SECTION` | Supported |
+| `EXIT`, `EXIT PARAGRAPH`, `EXIT SECTION`, and `EXIT PERFORM` with or without `CYCLE` in an inline `PERFORM` | Supported |
 | `EXIT PROGRAM`, `GOBACK` | Rejected |
 | `STOP RUN`, and running past the last statement | Supported |
 | `DISPLAY` of figurative constants | Rejected |

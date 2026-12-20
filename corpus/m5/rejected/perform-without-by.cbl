@@ -1,0 +1,10 @@
+      * GnuCOBOL takes a missing BY for BY 1.
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. M5-PERFORM-WITHOUT-BY.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01  I PIC 9.
+       PROCEDURE DIVISION.
+           PERFORM VARYING I FROM 1 UNTIL I > 2
+               DISPLAY I
+           END-PERFORM.
