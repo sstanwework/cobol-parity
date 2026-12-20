@@ -4,6 +4,7 @@ import cobolparity.ir.AlphanumericLiteral;
 import cobolparity.ir.ArithmeticStatement;
 import cobolparity.ir.Branch;
 import cobolparity.ir.Choice;
+import cobolparity.ir.Continue;
 import cobolparity.ir.DataItem;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.Display;
@@ -80,6 +81,7 @@ public final class Interpreter {
                 }
                 case ArithmeticStatement arithmetic -> execute(arithmetic);
                 case Choice choice -> execute(chosen(choice));
+                case Continue nothing -> false;
                 case StopRun stop -> true;
             };
             if (stopped) {

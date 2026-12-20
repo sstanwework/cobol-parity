@@ -75,10 +75,10 @@ private[frontend] object UnreadableNumbers:
 
   /** The items whose number a statement reads in order to calculate. */
   private def calculatesWith(statement: Statement): List[String] = statement match
-    case u: Update                              => itemsIn(u.operand) ++ u.receivers.asScala.map(_.item.name)
-    case c: Compute                             => itemsIn(c.expression)
-    case d: DivideWithRemainder                 => itemsIn(d.dividend) ++ itemsIn(d.divisor)
-    case _: (Display | Move | Choice | StopRun) => Nil
+    case u: Update                                         => itemsIn(u.operand) ++ u.receivers.asScala.map(_.item.name)
+    case c: Compute                                        => itemsIn(c.expression)
+    case d: DivideWithRemainder                            => itemsIn(d.dividend) ++ itemsIn(d.divisor)
+    case _: (Display | Move | Choice | Continue | StopRun) => Nil
 
   /** The items of an expression from left to right. A long sum is as deep as it is long, so this does not recurse. */
   private def itemsIn(expression: Expression): List[String] =

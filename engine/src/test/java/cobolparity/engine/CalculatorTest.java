@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import cobolparity.ir.AlphanumericLiteral;
 import cobolparity.ir.ArithmeticStatement;
 import cobolparity.ir.Compute;
+import cobolparity.ir.Continue;
 import cobolparity.ir.DataItem;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.DivideWithRemainder;
@@ -141,6 +142,14 @@ class CalculatorTest {
             assertEquals("001010100", after(new Compute(number(1000, 0), receivers(B), phrases, 1)));
         }
         assertEquals("001000100", after(new Compute(number(1000, 0), receivers(B), NONE, 1)));
+    }
+
+    /** GnuCOBOL keeps the 5 in ADD 9 TO A ON SIZE ERROR CONTINUE, although the phrase does nothing. */
+    @Test
+    void aPhraseThatDoesNothingKeepsTheBytesToo() throws IOException {
+        SizeErrorPhrases nothing = new SizeErrorPhrases(List.of(new Continue(1)), List.of());
+        assertEquals("001010100", after(new Compute(number(1000, 0), receivers(B), nothing, 1)));
+        assertEquals("001010005", after(new Compute(number(1000, 0), receivers(B), nothing, 1), set(5, "C")));
     }
 
     @Test

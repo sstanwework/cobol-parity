@@ -204,11 +204,12 @@ class ArithmeticTest extends Checks:
     def all(statements: java.util.List[Statement]) = statements.asScala.map(onLine11).asJava
     def both(phrases: SizeErrorPhrases) = SizeErrorPhrases(all(phrases.onSizeError), all(phrases.notOnSizeError))
     statement match
-      case d: Display => Display(d.operands, d.advancing, 11)
-      case m: Move    => Move(m.sender, m.receivers, 11)
-      case _: StopRun => StopRun(11)
-      case u: Update  => Update(u.operator, u.operand, u.receivers, both(u.phrases), 11)
-      case c: Compute => Compute(c.expression, c.receivers, both(c.phrases), 11)
+      case d: Display  => Display(d.operands, d.advancing, 11)
+      case m: Move     => Move(m.sender, m.receivers, 11)
+      case _: Continue => Continue(11)
+      case _: StopRun  => StopRun(11)
+      case u: Update   => Update(u.operator, u.operand, u.receivers, both(u.phrases), 11)
+      case c: Compute  => Compute(c.expression, c.receivers, both(c.phrases), 11)
       case d: DivideWithRemainder =>
         DivideWithRemainder(d.dividend, d.divisor, d.quotient, d.remainder, both(d.phrases), 11)
       case c: Choice =>

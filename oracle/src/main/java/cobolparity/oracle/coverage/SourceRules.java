@@ -3,6 +3,7 @@ package cobolparity.oracle.coverage;
 import cobolparity.ir.ArithmeticStatement;
 import cobolparity.ir.Choice;
 import cobolparity.ir.Compute;
+import cobolparity.ir.Continue;
 import cobolparity.ir.DataItem;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.Display;
@@ -90,6 +91,7 @@ final class SourceRules {
                     + literals(arithmetic.phrases().notOnSizeError());
             case Choice choice -> literals(choice.otherwise())
                     + choice.branches().stream().mapToLong(branch -> literals(branch.statements())).sum();
+            case Continue nothing -> 0;
             case StopRun stop -> 0;
         }).sum();
     }
