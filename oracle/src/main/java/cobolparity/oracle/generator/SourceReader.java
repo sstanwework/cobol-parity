@@ -1,0 +1,532 @@
+package cobolparity.oracle.generator;
+
+import cobolparity.oracle.generator.SourceProgram.EmptyData;
+import cobolparity.oracle.generator.SourceStatement.Arithmetic;
+import cobolparity.oracle.generator.SourceStatement.Evaluate;
+import cobolparity.oracle.generator.SourceStatement.If;
+import cobolparity.oracle.generator.SourceStatement.Phrase;
+import cobolparity.oracle.generator.SourceStatement.Receiver;
+import cobolparity.oracle.generator.SourceStatement.Setting;
+import cobolparity.oracle.generator.SourceStatement.When;
+import cobolparity.oracle.generator.SourceTokens.Kind;
+import cobolparity.oracle.generator.SourceTokens.Token;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Reads what {@link Printer} writes. It is for programs that compile, so it takes more than GnuCOBOL does. The layout
+ * is lost, and so are optional words that change nothing.
+ */
+final class SourceReader {
+    private static final Set<String> RELATION_WORDS = Set.of("EQUAL", "EQUALS", "GREATER", "LESS");
+    private static final Set<String> TEST_WORDS = Set.of(
+            "NUMERIC", "ALPHABETIC", "ALPHABETIC-LOWER", "ALPHABETIC-UPPER", "POSITIVE", "NEGATIVE", "ZERO", "ZEROS",
+            "ZEROES");
+    private static final Set<String> FIGURATIVE = Set.of("SPACE", "SPACES", "ZERO", "ZEROS", "ZEROES");
+    private static final Set<String> VERBS = Set.of(
+            "DISPLAY", "MOVE", "ADD", "SUBTRACT", "MULTIPLY", "DIVIDE", "COMPUTE", "IF", "EVALUATE", "SET", "CONTINUE",
+            "STOP");
+    private static final Set<String> LINKS = Set.of("TO", "FROM", "BY", "INTO");
+    private static final Pattern SYMBOLS = Pattern.compile("([SVX9])(?:\\((\\d+)\\))?");
+
+    /** Something that the printer does not write. */
+    private static final class Unknown extends RuntimeException {
+        private static final long serialVersionUID = 1;
+
+        Unknown(Token token) {
+            super("did not expect " + token.text());
+        }
+    }
+
+    private final List<Token> tokens;
+    private final Set<String> conditionNames = new HashSet<>();
+    private int next;
+
+    private SourceReader(List<Token> tokens) {
+        this.tokens = tokens;
+    }
+
+    /** The program, or nothing if it has something in it that the printer does not write. */
+    static Optional<SourceProgram> read(byte[] source) {
+        try {
+            return Optional.of(new SourceReader(SourceTokens.read(source)).program());
+        } catch (Unknown e) {
+            return Optional.empty();
+        }
+    }
+
+    /** The statements in a text without columns. @param conditionNames the condition names that it uses */
+    static List<SourceStatement> statements(String text, Set<String> conditionNames) {
+        SourceReader reader = new SourceReader(SourceTokens.read(text));
+        conditionNames.forEach(name -> reader.conditionNames.add(key(name)));
+        return reader.sentences();
+    }
+
+    /** The item that an entry without columns describes, with its condition names. */
+    static SourceItem item(String text) {
+        return new SourceReader(SourceTokens.read(text)).item();
+    }
+
+    private Token token() {
+        return tokens.get(next);
+    }
+
+    private Token take() {
+        return tokens.get(next++);
+    }
+
+    private boolean at(String word) {
+        return token().is(word);
+    }
+
+    private boolean takeIf(String word) {
+        if (!at(word)) {
+            return false;
+        }
+        next++;
+        return true;
+    }
+
+    private void expect(String... words) {
+        for (String word : words) {
+            if (!takeIf(word)) {
+                throw new Unknown(token());
+            }
+        }
+    }
+
+    private SourceProgram program() {
+        expect("IDENTIFICATION", "DIVISION", ".", "PROGRAM-ID", ".");
+        String name = take().text();
+        expect(".");
+        if (takeIf("DATA")) {
+            expect("DIVISION", ".");
+        }
+        List<SourceItem> items = new ArrayList<>();
+        if (takeIf("WORKING-STORAGE")) {
+            expect("SECTION", ".");
+            while (token().kind() == Kind.NUMBER) {
+                items.add(item());
+            }
+        }
+        expect("PROCEDURE", "DIVISION", ".");
+        return new SourceProgram(name, EmptyData.NOTHING, items, sentences(), List.of(), List.of(), List.of());
+    }
+
+    /** All statements up to the end of the text. */
+    private List<SourceStatement> sentences() {
+        List<SourceStatement> statements = new ArrayList<>();
+        while (token().kind() != Kind.END) {
+            SourceStatement statement = statement();
+            statements.add(statement.with(takeIf("."), List.of()));
+        }
+        return statements;
+    }
+
+    private SourceItem item() {
+        String level = take().text();
+        String name = word();
+        Optional<Picture> picture = Optional.empty();
+        Optional<Term> value = Optional.empty();
+        while (!takeIf(".")) {
+            if (takeIf("VALUE")) {
+                takeIf("IS");
+                value = Optional.of(term());
+            } else if (token().kind() == Kind.PICTURE) {
+                picture = Optional.of(picture(take().text()));
+            } else if (!takeIf("PIC") && !takeIf("PICTURE") && !takeIf("IS") && !takeIf("USAGE")) {
+                expect("DISPLAY");
+            }
+        }
+        List<SourceConditionName> names = new ArrayList<>();
+        while (at("88")) {
+            names.add(conditionName());
+        }
+        return new SourceItem(
+                level, name, picture.orElseThrow(() -> new Unknown(token())), value, names, SourceItem.Wording.PLAIN,
+                List.of());
+    }
+
+    private static Picture picture(String written) {
+        int[] counts = new int[3];
+        Matcher symbols = SYMBOLS.matcher(written.toUpperCase(java.util.Locale.ROOT));
+        boolean signed = false;
+        boolean point = false;
+        while (symbols.find()) {
+            int count = symbols.group(2) == null ? 1 : Integer.parseInt(symbols.group(2));
+            switch (symbols.group(1)) {
+                case "S" -> signed = true;
+                case "V" -> point = true;
+                case "X" -> counts[0] += count;
+                default -> counts[point ? 2 : 1] += count;
+            }
+        }
+        return counts[0] > 0 ? Picture.plainText(counts[0]) : Picture.plainNumber(counts[1], counts[2], signed);
+    }
+
+    private SourceConditionName conditionName() {
+        expect("88");
+        String name = word();
+        conditionNames.add(key(name));
+        if (!takeIf("VALUES")) {
+            expect("VALUE");
+        }
+        if (!takeIf("ARE")) {
+            takeIf("IS");
+        }
+        List<SourceConditionName.Range> values = new ArrayList<>();
+        Optional<Term> whenFalse = Optional.empty();
+        while (!takeIf(".")) {
+            if (takeIf("WHEN")) {
+                expect("SET", "TO");
+            }
+            if (takeIf("FALSE")) {
+                takeIf("IS");
+                whenFalse = Optional.of(term());
+            } else {
+                Term low = term();
+                values.add(new SourceConditionName.Range(low, thru() ? Optional.of(term()) : Optional.empty()));
+            }
+        }
+        return new SourceConditionName(
+                name, values, whenFalse, SourceConditionName.Wording.PLAIN, List.of());
+    }
+
+    /** How a name is kept, so that its spelling does not matter. */
+    private static String key(String name) {
+        return name.toUpperCase(java.util.Locale.ROOT);
+    }
+
+    private boolean thru() {
+        return takeIf("THRU") || takeIf("THROUGH");
+    }
+
+    private String word() {
+        if (token().kind() != Kind.WORD) {
+            throw new Unknown(token());
+        }
+        return take().text();
+    }
+
+    private boolean atTerm() {
+        Token token = token();
+        return token.kind() == Kind.NUMBER || token.kind() == Kind.TEXT
+                || token.kind() == Kind.WORD && (FIGURATIVE.contains(token.upper()) || !SourceTokens.isReserved(token));
+    }
+
+    private Term term() {
+        if (!atTerm()) {
+            throw new Unknown(token());
+        }
+        Token token = take();
+        return switch (token.kind()) {
+            case NUMBER -> new Term.Number(token.text());
+            case TEXT -> new Term.Text(token.text(), token.quote());
+            default -> FIGURATIVE.contains(token.upper())
+                    ? new Term.Figurative(token.upper())
+                    : new Term.Item(token.text());
+        };
+    }
+
+    private List<Term> terms() {
+        List<Term> terms = new ArrayList<>();
+        while (atTerm()) {
+            terms.add(term());
+        }
+        return terms;
+    }
+
+    private List<SourceStatement> statements() {
+        List<SourceStatement> statements = new ArrayList<>();
+        while (token().kind() == Kind.WORD && VERBS.contains(token().upper())) {
+            statements.add(statement());
+        }
+        return statements;
+    }
+
+    private SourceStatement statement() {
+        Token verb = take();
+        return switch (verb.upper()) {
+            case "DISPLAY" -> {
+                List<Term> operands = terms();
+                takeIf("WITH");
+                String advancing = "";
+                if (takeIf("NO")) {
+                    expect("ADVANCING");
+                    advancing = "NO ADVANCING";
+                }
+                yield new SourceStatement.Display(operands, advancing, false, List.of());
+            }
+            case "MOVE" -> {
+                Term sender = term();
+                expect("TO");
+                yield new SourceStatement.Move(
+                        sender, terms().stream().map(Term::written).toList(), false, List.of());
+            }
+            case "SET" -> {
+                List<Setting> settings = new ArrayList<>();
+                while (atTerm()) {
+                    List<String> names = terms().stream().map(Term::written).toList();
+                    expect("TO");
+                    boolean value = takeIf("TRUE");
+                    if (!value) {
+                        expect("FALSE");
+                    }
+                    settings.add(new Setting(names, value));
+                }
+                yield new SourceStatement.Set(settings, false, List.of());
+            }
+            case "CONTINUE" -> new SourceStatement.Continue(false, List.of());
+            case "STOP" -> {
+                expect("RUN");
+                yield new SourceStatement.Stop(false, List.of());
+            }
+            case "IF" -> choice();
+            case "EVALUATE" -> evaluate();
+            case "COMPUTE" -> {
+                List<Receiver> receivers = receivers();
+                expect("=");
+                yield arithmetic(new Calculation.Computed(formula()), receivers);
+            }
+            case "ADD", "SUBTRACT", "MULTIPLY", "DIVIDE" -> listing(verb.upper());
+            default -> throw new Unknown(verb);
+        };
+    }
+
+    private Arithmetic listing(String verb) {
+        List<Term> operands = terms();
+        String link = token().kind() == Kind.WORD && LINKS.contains(token().upper()) ? take().upper() : "";
+        int start = next;
+        List<Term> behind = terms();
+        Optional<Term> other = Optional.empty();
+        if (takeIf("GIVING")) {
+            other = behind.stream().findFirst();
+        } else {
+            next = start;
+        }
+        List<Receiver> receivers = receivers();
+        Optional<Receiver> remainder = takeIf("REMAINDER") ? receivers().stream().findFirst() : Optional.empty();
+        return arithmetic(new Calculation.Listing(verb, operands, link, other, remainder), receivers);
+    }
+
+    private List<Receiver> receivers() {
+        List<Receiver> receivers = new ArrayList<>();
+        while (atTerm()) {
+            receivers.add(new Receiver(term().written(), takeIf("ROUNDED")));
+        }
+        return receivers;
+    }
+
+    private Arithmetic arithmetic(Calculation calculation, List<Receiver> receivers) {
+        List<Phrase> phrases = new ArrayList<>();
+        while (atPhrase()
+                && phrases.size() < 2
+                && phrases.stream().noneMatch(phrase -> phrase.negated() == at("NOT"))) {
+            boolean negated = takeIf("NOT");
+            boolean on = takeIf("ON");
+            expect("SIZE", "ERROR");
+            phrases.add(new Phrase(negated, on, statements()));
+        }
+        boolean endWord = takeIf("END-" + calculation.verb());
+        return new Arithmetic(calculation, receivers, phrases, endWord, false, List.of());
+    }
+
+    private boolean atPhrase() {
+        int first = at("NOT") ? 1 : 0;
+        return tokens.get(Math.min(next + first, tokens.size() - 1)).is("ON") || isAt(first, "SIZE");
+    }
+
+    private boolean isAt(int distance, String word) {
+        return next + distance < tokens.size() && tokens.get(next + distance).is(word);
+    }
+
+    private If choice() {
+        SourceCondition condition = condition();
+        boolean then = takeIf("THEN");
+        List<SourceStatement> statements = statements();
+        List<SourceStatement> otherwise = takeIf("ELSE") ? statements() : List.of();
+        return new If(condition, then, statements, otherwise, takeIf("END-IF"), false, List.of());
+    }
+
+    private Evaluate evaluate() {
+        List<Selection> subjects = new ArrayList<>();
+        do {
+            subjects.add(selection(false));
+        } while (takeIf("ALSO"));
+        List<When> whens = new ArrayList<>();
+        List<SourceStatement> other = List.of();
+        while (at("WHEN") && other.isEmpty()) {
+            if (isAt(1, "OTHER")) {
+                expect("WHEN", "OTHER");
+                other = statements();
+            } else {
+                List<List<Selection>> alternatives = new ArrayList<>();
+                while (takeIf("WHEN")) {
+                    List<Selection> objects = new ArrayList<>();
+                    do {
+                        objects.add(selection(subjects.get(objects.size()) instanceof Selection.Values));
+                    } while (takeIf("ALSO"));
+                    alternatives.add(objects);
+                }
+                whens.add(new When(alternatives, statements()));
+            }
+        }
+        return new Evaluate(subjects, whens, other, takeIf("END-EVALUATE"), false, List.of());
+    }
+
+    /** @param isValue whether this is an object for a subject that is a value */
+    private Selection selection(boolean isValue) {
+        if (takeIf("ANY")) {
+            return new Selection.Any();
+        }
+        if (at("TRUE") || at("FALSE")) {
+            return new Selection.Truth(take().is("TRUE"));
+        }
+        if (isValue) {
+            boolean negated = takeIf("NOT");
+            Formula low = formula();
+            return new Selection.Values(negated, low, thru() ? Optional.of(formula()) : Optional.empty(), "THRU");
+        }
+        SourceCondition condition = condition();
+        return bareValue(condition).<Selection>map(Selection.Values::single).orElse(new Selection.Whole(condition));
+    }
+
+    private static Optional<Formula> bareValue(SourceCondition condition) {
+        return condition instanceof SourceCondition.Relation relation
+                        && relation.left().isEmpty() && relation.operator().isEmpty()
+                ? Optional.of(relation.right())
+                : Optional.empty();
+    }
+
+    private SourceCondition condition() {
+        SourceCondition left = conjunction();
+        while (takeIf("OR")) {
+            left = new SourceCondition.Joined("OR", left, conjunction());
+        }
+        return left;
+    }
+
+    private SourceCondition conjunction() {
+        SourceCondition left = simple();
+        while (takeIf("AND")) {
+            left = new SourceCondition.Joined("AND", left, simple());
+        }
+        return left;
+    }
+
+    private SourceCondition simple() {
+        if (atWords(RELATION_WORDS)) {
+            return new SourceCondition.Relation(Optional.empty(), words(), formula());
+        }
+        if (takeIf("NOT")) {
+            return new SourceCondition.Negated(simple());
+        }
+        if (token().kind() == Kind.WORD && conditionNames.contains(token().upper())) {
+            return new SourceCondition.Name(take().text());
+        }
+        if (at("(")) {
+            Optional<SourceCondition> inner = conditionInParentheses();
+            if (inner.isPresent()) {
+                return new SourceCondition.Grouped(inner.get());
+            }
+        }
+        Formula side = formula();
+        if (atWords(TEST_WORDS)) {
+            return new SourceCondition.Test(side, words());
+        }
+        if (!atWords(RELATION_WORDS)) {
+            return new SourceCondition.Relation(Optional.empty(), "", side);
+        }
+        String operator = words();
+        if (at("(")) {
+            Optional<SourceCondition> inner = conditionInParentheses();
+            if (inner.isPresent()) {
+                return new SourceCondition.Distributed(side, operator, inner.get());
+            }
+        }
+        return new SourceCondition.Relation(Optional.of(side), operator, formula());
+    }
+
+    /** What stands in parentheses, if it is a condition. Nothing is read if it is something to compare. */
+    private Optional<SourceCondition> conditionInParentheses() {
+        int start = next;
+        try {
+            expect("(");
+            SourceCondition inner = condition();
+            expect(")");
+            if (bareValue(inner).isEmpty()) {
+                return Optional.of(inner);
+            }
+        } catch (Unknown e) {
+            // Parentheses of a formula, then.
+        }
+        next = start;
+        return Optional.empty();
+    }
+
+    /** Whether an operator or a test starts here, with or without IS and NOT in front. */
+    private boolean atWords(Set<String> words) {
+        int distance = 0;
+        while (isAt(distance, "IS") || isAt(distance, "NOT")) {
+            distance++;
+        }
+        Token token = tokens.get(Math.min(next + distance, tokens.size() - 1));
+        return words.contains(token.upper())
+                || words == RELATION_WORDS && token.kind() == Kind.SYMBOL && "=<>".indexOf(token.text().charAt(0)) >= 0;
+    }
+
+    /** Reads an operator or a test, with all its words. */
+    private String words() {
+        List<String> words = new ArrayList<>();
+        while (at("IS") || at("NOT")) {
+            words.add(take().upper());
+        }
+        Token main = take();
+        words.add(main.upper());
+        if (at("THAN") || main.upper().startsWith("EQUAL") && at("TO")) {
+            words.add(take().upper());
+        }
+        boolean canBeEqual = Set.of("<", ">", "GREATER", "LESS").contains(main.upper());
+        if (canBeEqual && at("OR") && (isAt(1, "=") || isAt(1, "EQUAL") || isAt(1, "EQUALS"))) {
+            words.add(take().upper());
+            words.add(take().upper());
+            if (at("TO")) {
+                words.add(take().upper());
+            }
+        }
+        return String.join(" ", words);
+    }
+
+    private Formula formula() {
+        Formula left = product();
+        while (at("+") || at("-")) {
+            left = new Formula.Operation(take().text().charAt(0), left, product());
+        }
+        return left;
+    }
+
+    private Formula product() {
+        Formula left = factor();
+        while (at("*") || at("/")) {
+            left = new Formula.Operation(take().text().charAt(0), left, factor());
+        }
+        return left;
+    }
+
+    private Formula factor() {
+        if (at("+") || at("-")) {
+            return new Formula.Signed(take().text().charAt(0), factor());
+        }
+        if (takeIf("(")) {
+            Formula inner = formula();
+            expect(")");
+            return new Formula.Grouped(inner);
+        }
+        return new Formula.Value(term());
+    }
+}

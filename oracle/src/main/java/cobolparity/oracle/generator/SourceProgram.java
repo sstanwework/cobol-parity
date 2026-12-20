@@ -56,6 +56,11 @@ public record SourceProgram(
                 List.of());
     }
 
+    /** Reads a program that compiles. Nothing if it has something in it that {@link #source} never writes. */
+    public static Optional<SourceProgram> read(byte[] source) {
+        return SourceReader.read(source);
+    }
+
     /** The source, ready to be compiled. */
     public byte[] source() {
         return Printer.print(this, false);

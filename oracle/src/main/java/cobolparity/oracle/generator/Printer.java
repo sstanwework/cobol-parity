@@ -43,6 +43,8 @@ final class Printer {
     /** The line being written, or null before the first one. */
     private StringBuilder line;
     private String beyond = "";
+    /** Whether the next token of a formula needs a space in front of it, whatever it is. */
+    private boolean needsSpace;
     /** How many items a STOP RUN has to display. It is 0 when storage is not shown, or was shown for good. */
     private int itemsToShow;
 
@@ -332,6 +334,20 @@ final class Printer {
         };
     }
 
+    /** The conditions that this one is made of, each with the parentheses that it gets when it is written. */
+    static List<SourceCondition> writtenParts(SourceCondition condition) {
+        return switch (condition) {
+            case SourceCondition.Joined joined -> List.of(
+                    grouped(joined.left(), rank(joined)), grouped(joined.right(), rank(joined) + 1));
+            case SourceCondition.Negated negated -> List.of(grouped(negated.inner(), WHOLE));
+            default -> condition.parts();
+        };
+    }
+
+    private static SourceCondition grouped(SourceCondition condition, int rankNeeded) {
+        return rank(condition) < rankNeeded ? new SourceCondition.Grouped(condition) : condition;
+    }
+
     private static int rank(SourceCondition condition) {
         return switch (condition) {
             case SourceCondition.Joined joined -> joined.operator().equals("OR") ? OR : AND;
@@ -360,6 +376,14 @@ final class Printer {
         }
         // Behind a name or number, a hyphen would be the next character of a name.
         return !Character.isLetterOrDigit(before) || "+*/=<>()".indexOf(first) >= 0;
+    }
+
+    /**
+     * GnuCOBOL takes GREATER THAN OR EQUAL TO for one word if a space follows. Without one it falls back on fewer
+     * words, and cannot have THAN or TO behind them. Nor can it have a NOT in front and OR EQUAL behind them.
+     */
+    private static boolean needsSpaceBehind(String operator) {
+        return operator.matches(".*(GREATER|LESS).* (THAN|TO)|.*NOT (GREATER|LESS).* OR EQUALS?");
     }
 
     /** Writes tokens one after the other, each with the next look of a list. */
@@ -422,7 +446,8 @@ final class Printer {
         /** A token that can stand directly behind the one before it, because one of them is an operator. */
         Tokens inFormula(String token) {
             Look look = look();
-            boolean tight = look.tight() && canTouch(line.charAt(line.length() - 1), token);
+            boolean tight = look.tight() && !needsSpace && canTouch(line.charAt(line.length() - 1), token);
+            needsSpace = false;
             place(look.letters().apply(token), tight ? 0 : 1, look);
             return this;
         }
@@ -481,6 +506,7 @@ final class Printer {
                     words(part);
                 }
             }
+            needsSpace = needsSpaceBehind(operator);
             return this;
         }
 
@@ -522,6 +548,7 @@ final class Printer {
 
     /** Writes an alphanumeric literal, on several lines if it has to be. */
     private void literal(Term.Text literal, Look look) {
+        needsSpace = false;
         String written = literal.written();
         // A literal that may run on needs only its first delimiter on the line.
         int needed = look.runsOn() ? 1 : written.length();
