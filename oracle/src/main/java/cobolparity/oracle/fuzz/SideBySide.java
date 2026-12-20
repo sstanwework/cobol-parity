@@ -83,7 +83,7 @@ final class SideBySide implements Judge {
             }
         }
         for (BatchResult result : List.of(reference, withStorage)) {
-            Optional<String> warning = cCompilerWarnings(result.compilerMessages()).stream().findFirst();
+            Optional<String> warning = result.cCompilerWarnings().stream().findFirst();
             if (warning.isPresent()) {
                 return finding(Kind.C_COMPILER_WARNING, withoutDetails(warning.get()), result.compilerMessages());
             }
@@ -130,18 +130,6 @@ final class SideBySide implements Judge {
 
     private static String firstError(String messages) {
         return messages.lines().filter(line -> line.contains("error:")).findFirst().orElse("no error message");
-    }
-
-    /**
-     * The warnings that are about generated C code, not about the COBOL program. The one about
-     * _FORTIFY_SOURCE comes with every build and means nothing.
-     */
-    static List<String> cCompilerWarnings(String messages) {
-        return messages.lines()
-                .filter(line -> line.contains("warning:"))
-                .filter(line -> !line.startsWith("prog.cbl:"))
-                .filter(line -> !line.contains("\"_FORTIFY_SOURCE\" redefined"))
-                .toList();
     }
 
     /** Drops names, numbers, file names and quoted text, which change from one program to the next. */

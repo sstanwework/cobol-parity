@@ -1,5 +1,6 @@
 package cobolparity.oracle;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -8,4 +9,16 @@ import java.util.Optional;
  * @param compilerMessages everything {@code cobc} wrote, warnings included
  * @param run what the program did, or empty if it did not compile
  */
-public record BatchResult(String compilerMessages, Optional<ProgramResult> run) {}
+public record BatchResult(String compilerMessages, Optional<ProgramResult> run) {
+    /**
+     * The warnings that are about generated C code, not about the COBOL program. The one about
+     * _FORTIFY_SOURCE comes with every build and means nothing.
+     */
+    public List<String> cCompilerWarnings() {
+        return compilerMessages.lines()
+                .filter(line -> line.contains("warning:"))
+                .filter(line -> !line.startsWith("prog.cbl:"))
+                .filter(line -> !line.contains("\"_FORTIFY_SOURCE\" redefined"))
+                .toList();
+    }
+}

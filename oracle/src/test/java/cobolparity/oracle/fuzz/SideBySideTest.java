@@ -100,7 +100,7 @@ class SideBySideTest {
 
     @Test
     void theUsualMessagesAreNotAFinding() {
-        assertEquals(List.of(), SideBySide.cCompilerWarnings(USUAL_MESSAGES));
+        assertEquals(List.of(), new BatchResult(USUAL_MESSAGES, Optional.empty()).cCompilerWarnings());
     }
 
     /** The program that showed why such warnings matter. */
@@ -109,6 +109,6 @@ class SideBySideTest {
     void aRealOverrunCausesTheWarning() throws IOException {
         Path overrun = Path.of(System.getProperty("cobolparity.corpus"), "m1", "rejected", "value-overrun.cbl");
         BatchResult result = Oracle.open().compileAndRunAll(List.of(Files.readAllBytes(overrun))).getFirst();
-        assertFalse(SideBySide.cCompilerWarnings(result.compilerMessages()).isEmpty(), result.compilerMessages());
+        assertFalse(result.cCompilerWarnings().isEmpty(), result.compilerMessages());
     }
 }
