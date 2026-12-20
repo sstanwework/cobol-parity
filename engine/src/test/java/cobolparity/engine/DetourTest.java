@@ -102,6 +102,12 @@ class DetourTest {
             }
 
             @Override
+            public void opened(OpenPerform perform) {
+                assertEquals(perform, run[0].now().performs().getLast());
+                ask();
+            }
+
+            @Override
             public void atEnd(int position) {
                 ask();
             }

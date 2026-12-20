@@ -46,6 +46,9 @@ public interface RunObserver {
     /** A loop with TIMES is about to look whether there is a pass left. */
     default void beforeTest(Times loop, int counter) {}
 
+    /** A PERFORM of a paragraph, a section or a range has opened for one pass. The range starts next. */
+    default void opened(OpenPerform perform) {}
+
     /**
      * The run is at the end of a paragraph or section. It goes back if the newest open PERFORM waits for that, and on
      * with the next step if not.

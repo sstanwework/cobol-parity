@@ -261,8 +261,11 @@ public final class Interpreter {
                     }
                 }
                 case Step.Open perform -> {
-                    performs.open(new OpenPerform(perform.statement(), perform.to(), perform.end(), position));
+                    OpenPerform open = new OpenPerform(perform.statement(), perform.to(), perform.end(), position);
+                    performs.open(open);
                     position = perform.to();
+                    here = position;
+                    observer.opened(open);
                 }
                 case Step.End end -> {
                     observer.atEnd(here);
