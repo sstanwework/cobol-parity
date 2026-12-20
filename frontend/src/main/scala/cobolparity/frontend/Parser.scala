@@ -21,7 +21,7 @@ import scala.jdk.CollectionConverters.*
  * statement = DISPLAY operand... [[WITH] NO ADVANCING]
  *           | MOVE ... | SET ...
  *           | ADD ... | SUBTRACT ... | MULTIPLY ... | DIVIDE ... | COMPUTE ...
- *           | IF ...
+ *           | IF ... | EVALUATE ...
  *           | CONTINUE
  *           | STOP RUN
  * operand   = literal | data-name
@@ -142,6 +142,7 @@ private[frontend] final class Parser(lexer: Lexer):
     case "DIVIDE"   => Some(List(arithmetic.divide()))
     case "COMPUTE"  => Some(List(arithmetic.compute()))
     case "IF"       => Some(List(decisions.ifStatement()))
+    case "EVALUATE" => Some(List(decisions.evaluate()))
     case "CONTINUE" => Some(List(continueStatement()))
     case "STOP"     => Some(List(stopRun()))
     case _          => None
@@ -168,7 +169,7 @@ private[frontend] final class Parser(lexer: Lexer):
     statements.toList
 
   /** Whether a word ends the statements inside of another one, and is not a mistake there. */
-  private def endsBody(upper: String): Boolean = upper == "ELSE" || upper.startsWith("END")
+  private def endsBody(upper: String): Boolean = upper == "ELSE" || upper == "WHEN" || upper.startsWith("END")
 
   /** Names a word found where a statement should start. */
   private def statementPosition(w: Token.Word, sentenceOpen: Boolean): String =
@@ -176,6 +177,7 @@ private[frontend] final class Parser(lexer: Lexer):
     if startsSizeError then "SIZE ERROR phrase without an arithmetic statement"
     else if u == "END" then "END PROGRAM"
     else if u == "ELSE" then "ELSE without IF"
+    else if u == "WHEN" then "WHEN without EVALUATE"
     else if u == "NEXT" && isWord("SENTENCE", 1) then "NEXT SENTENCE"
     else if u.startsWith("END-") then u
     else if Vocabulary.verbs(u) then s"$u statement"
@@ -255,5 +257,5 @@ private[frontend] final class Parser(lexer: Lexer):
     StopRun(line)
 
 private[frontend] object Parser:
-  /** How deep statements can be nested, in IF and in SIZE ERROR phrases together. GnuCOBOL goes further than that. */
+  /** How deep statements can be nested, in IF, in EVALUATE and in SIZE ERROR phrases together. GnuCOBOL goes further than that. */
   private val MaxDepth = 100

@@ -75,6 +75,7 @@ class RejectedCorpusTest:
     "m4/rejected/condition-name-qualified.cbl" -> UnsupportedFeature("qualified data name (OF)", 9),
     "m4/rejected/condition-name-twice.cbl" -> UnsupportedFeature("second condition name named N", 8),
     "m4/rejected/condition-operator-not.cbl" -> UnsupportedFeature("condition where a value is expected", 11),
+    "m4/rejected/evaluate-literals.cbl" -> UnsupportedFeature("comparison of two literals", 8),
     "m4/rejected/if-without-statements.cbl" ->
       UnsupportedFeature("IF with ELSE where a statement is expected", 9),
     "m4/rejected/next-sentence.cbl" -> UnsupportedFeature("NEXT SENTENCE", 9),
@@ -82,6 +83,10 @@ class RejectedCorpusTest:
     "m4/rejected/sign-of-literal.cbl" -> UnsupportedFeature("sign condition for a literal", 8),
     "m4/rejected/unreadable-number-compared.cbl" ->
       UnsupportedFeature("comparison with item A of 20 or more digits, which can hold text", 12),
+    "m4/rejected/when-part-of-condition.cbl" -> UnsupportedFeature("condition that is not complete", 8),
+    "m4/rejected/when-range-of-conditions.cbl" -> UnsupportedFeature("range of conditions", 9),
+    "m4/rejected/when-without-statements.cbl" ->
+      UnsupportedFeature("WHEN with END-EVALUATE where a statement is expected", 11),
   )
 
   @Test def everyRejectedProgramHasAnExpectation(): Unit =

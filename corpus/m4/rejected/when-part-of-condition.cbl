@@ -1,0 +1,9 @@
+      * GnuCOBOL takes the subject for the left side.
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. M4-WHEN-PART-OF-CONDITION.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01  A PIC 9 VALUE 6.
+       PROCEDURE DIVISION.
+           EVALUATE A WHEN > 5 DISPLAY "MORE THAN 5" END-EVALUATE.
+           STOP RUN.

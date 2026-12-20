@@ -1,0 +1,12 @@
+      * GnuCOBOL ignores the second condition.
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. M4-WHEN-RANGE-OF-CONDITIONS.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01  A PIC 9 VALUE 5.
+       PROCEDURE DIVISION.
+           EVALUATE TRUE
+               WHEN A = 4 THRU A = 5 DISPLAY "MATCHES"
+               WHEN OTHER DISPLAY "DOES NOT MATCH"
+           END-EVALUATE.
+           STOP RUN.

@@ -55,11 +55,14 @@ code must be byte-identical to GnuCOBOL's. Everything else is rejected at compil
 | `ROUNDED`, for each receiver on its own. Behind a remainder it has no effect, as in GnuCOBOL | Supported |
 | `ON SIZE ERROR` and `NOT ON SIZE ERROR` with any supported statements inside, `END-ADD`, `END-SUBTRACT`, `END-MULTIPLY`, `END-DIVIDE`, `END-COMPUTE` | Supported |
 | `IF ... [THEN] ... [ELSE ...] [END-IF]` with any supported statements inside, and `CONTINUE` | Supported |
+| `EVALUATE` with one subject or several (`ALSO`), up to 31 of each and 31 nested statements, `WHEN OTHER` and `END-EVALUATE`. Subjects are values, conditions, `TRUE` and `FALSE` | Supported |
+| Objects behind `WHEN`: values, ranges with `THRU` or `THROUGH`, both with `NOT` in front, `ANY`, conditions, `TRUE` and `FALSE`, where GnuCOBOL accepts them for the subject | Supported |
+| `WHEN` with a part of a condition (`WHEN > 5`, `WHEN NUMERIC`), a range of conditions, a last `WHEN` without statements | Rejected, although GnuCOBOL allows them |
 | `SET` of condition names `TO TRUE` and `TO FALSE` | Supported |
 | `SET` of a condition name to a value that GnuCOBOL does not compile in a `MOVE` to its item, or to `FALSE` when it has no `FALSE` value | Rejected, as GnuCOBOL does |
 | Every other `SET` | Rejected |
 | `NEXT SENTENCE`, and an `IF` without statements in front of `ELSE` | Rejected, although GnuCOBOL allows both |
-| `IF` and `SIZE ERROR` phrases nested more than 100 deep, counted together, where an `ELSE IF` is one more level; parentheses nested more than 100 deep. GnuCOBOL allows both | Rejected |
+| `IF`, `EVALUATE` and `SIZE ERROR` phrases nested more than 100 deep, counted together, where an `ELSE IF` is one more level; parentheses nested more than 100 deep. GnuCOBOL allows both | Rejected |
 | Expressions that need more than 31 intermediate results at once | Rejected, as GnuCOBOL does |
 | `ROUNDED MODE`, `CORRESPONDING`, exponentiation (`**`), functions | Rejected |
 | `EQUAL` in place of `=`, and a hyphen directly behind a name or number, as in `A- 1` | Rejected, although GnuCOBOL allows it |

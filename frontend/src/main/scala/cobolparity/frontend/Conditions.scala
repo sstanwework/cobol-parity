@@ -29,16 +29,21 @@ private[frontend] final class Conditions(tokens: Tokens, items: Items):
   private val comparisons = Comparisons(items)
 
   /** Moves past the current word and reads the condition behind it. */
-  def condition(): Condition = part() match
+  def condition(): Condition = inFormula {
+    advance()
+    whole()
+  }
+
+  /** Reads a condition from the current token on. That token has been read as a part of a formula. */
+  def whole(): Condition = part() match
     case truth: Truth => truth.condition
     case value: Value => unsupported(ConditionStack.NoCondition, value.line)
 
-  private def part(): Part = inFormula {
-    advance()
+  /** Reads a condition, or something to compare, like [[whole]]. */
+  def part(): Part =
     val stack = ConditionStack(comparisons)
     while read(stack) do ()
     stack.finish(token)
-  }
 
   /** Reads the next token onto the stack, with those that belong to it. Returns whether it is part of a condition. */
   private def read(stack: ConditionStack): Boolean = token match

@@ -314,6 +314,27 @@ does not compile `A = N`, but compiles `A = (N)` and takes it for `N`.
 6. `CONTINUE` does nothing. It still counts as a statement: with `ON SIZE ERROR CONTINUE` a receiver keeps its bytes
    when the result is too large. (`continue`)
 
+### EVALUATE
+
+`cobc` makes a chain of ifs from an `EVALUATE`. So the rules for conditions apply, and this is what it compares:
+
+1. The first `WHEN` that matches wins. If none does, `WHEN OTHER` runs. (`evaluate-first-match`)
+2. `WHEN`s without statements between them share the statements behind the last one. (`evaluate-stacked-when`)
+3. The subject stands in front of the object and is compared with it as in an `IF`, so a `PIC 9(3)` with 5 matches
+   `"005"` and not `"5"`. (`evaluate-object`)
+4. `1 THRU 5` asks for `1 <= A AND A <= 5`. (`evaluate-range`)
+5. `NOT` in front of a range is for the whole range. (`evaluate-not`)
+6. With several subjects every object has to match its subject. `ANY` matches everything. (`evaluate-also`)
+7. With `TRUE` as the subject a condition matches when it is true, and with `FALSE` when it is false.
+   (`evaluate-true`)
+8. With a condition as the subject, `TRUE` and `FALSE` are the objects. (`evaluate-condition`)
+9. Each `WHEN` reads the subjects again. This can be seen, because the lower end of a range stands in front of the
+   subject, and the subject gets its sign repaired. (`evaluate-reads-again`) (surprising)
+10. A `WHEN` belongs to the last `EVALUATE` that can still have one. That ends with `END-EVALUATE` and with
+    `WHEN OTHER`. An `IF` in a branch ends at the next `WHEN`. (`evaluate-nested`)
+
+`cobc` compiles 31 nested `EVALUATE`s and 31 subjects, and no more.
+
 ### Conditions that are rejected
 
 - **rejected** The number in an item of 20 or more digits cannot be compared if the item can hold a byte that GnuCOBOL
@@ -323,6 +344,7 @@ does not compile `A = N`, but compiles `A = (N)` and takes it for `N`.
 - **rejected** `IF (A) IS NUMERIC` compiles, and the program crashes when it gets there.
 - **rejected** Beside an expression, GnuCOBOL makes a number of a text: `A + 1 = X` is true for 187 and `"AB"`.
 - **rejected** `cobc` takes `A = B AND > NOT C` for `A = B AND NOT A = C`. The `>` is lost.
+- **rejected** `cobc` ignores the second half of `WHEN A = 4 THRU A = 5`.
 - **rejected** GnuCOBOL can hold 30 intermediate results for each side of a comparison, one fewer than in `COMPUTE`.
 
 ## End of the run
