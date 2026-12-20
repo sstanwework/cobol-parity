@@ -1,10 +1,6 @@
 package cobolparity.engine;
 
 import cobolparity.ir.AlphanumericLiteral;
-import cobolparity.ir.ArithmeticStatement;
-import cobolparity.ir.Branch;
-import cobolparity.ir.Choice;
-import cobolparity.ir.Continue;
 import cobolparity.ir.DataItem;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.Display;
@@ -18,9 +14,8 @@ import cobolparity.runtime.DisplayText;
 import cobolparity.runtime.Field;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.util.List;
 
-/** Runs a program by walking its statements in order. */
+/** Runs a program by going through its steps. */
 public final class Interpreter {
     /** The exit code of a run that ends normally, with or without STOP RUN. */
     private static final int NORMAL_EXIT = 0;
@@ -30,6 +25,9 @@ public final class Interpreter {
     private final Conditions conditions;
     private final OutputStream stdout;
     private final RunObserver observer;
+    private final Steps steps;
+    /** The step that comes next. */
+    private int position;
 
     private Interpreter(Program program, OutputStream stdout, RunObserver observer) {
         this.storage = new WorkingStorage(program.workingStorage());
@@ -37,6 +35,7 @@ public final class Interpreter {
         this.conditions = new Conditions(storage, calculator);
         this.stdout = stdout;
         this.observer = observer;
+        this.steps = Steps.of(program);
     }
 
     /**
@@ -61,50 +60,42 @@ public final class Interpreter {
         for (DataItem item : program.workingStorage()) {
             observer.started(item, run.storage.field(new DataReference(item.name())));
         }
-        run.execute(program.statements());
+        run.goThroughSteps();
         stdout.flush();
         return new FinishedRun(NORMAL_EXIT, run.storage.bytes());
     }
 
-    /** Runs statements one after the other. Returns whether a STOP RUN ended the run on the way. */
-    private boolean execute(List<Statement> statements) throws IOException {
-        for (Statement statement : statements) {
-            observer.beforeStatement(statement);
-            boolean stopped = switch (statement) {
-                case Display display -> {
-                    display(display);
-                    yield false;
+    private void goThroughSteps() throws IOException {
+        while (position < steps.end()) {
+            Step step = steps.get(position);
+            position++;
+            switch (step) {
+                case Step.Show(Display statement) -> {
+                    observer.beforeStatement(statement);
+                    display(statement);
                 }
-                case Move move -> {
-                    move(move);
-                    yield false;
+                case Step.Copy(Move statement) -> {
+                    observer.beforeStatement(statement);
+                    move(statement);
                 }
-                case ArithmeticStatement arithmetic -> execute(arithmetic);
-                case Choice choice -> execute(chosen(choice));
-                case Continue nothing -> false;
-                case StopRun stop -> true;
-            };
-            if (stopped) {
-                return true;
+                case Step.Begin(Statement statement) -> observer.beforeStatement(statement);
+                case Step.Calculate calculation -> {
+                    observer.beforeStatement(calculation.statement());
+                    boolean sizeError = calculator.execute(calculation.statement());
+                    position = sizeError ? calculation.onSizeError() : calculation.notOnSizeError();
+                }
+                case Step.Unless test -> {
+                    if (!conditions.holds(test.condition())) {
+                        position = test.otherwise();
+                    }
+                }
+                case Step.Jump jump -> position = jump.to();
+                case Step.Stop(StopRun statement) -> {
+                    observer.beforeStatement(statement);
+                    position = steps.end();
+                }
             }
         }
-        return false;
-    }
-
-    /** Calculates, then runs the SIZE ERROR phrase that applies, if there is one. */
-    private boolean execute(ArithmeticStatement statement) throws IOException {
-        boolean sizeError = calculator.execute(statement);
-        return execute(sizeError ? statement.phrases().onSizeError() : statement.phrases().notOnSizeError());
-    }
-
-    /** The statements of the first branch that applies. The conditions behind it are not looked at. */
-    private List<Statement> chosen(Choice choice) {
-        for (Branch branch : choice.branches()) {
-            if (conditions.holds(branch.condition())) {
-                return branch.statements();
-            }
-        }
-        return choice.otherwise();
     }
 
     /** Writes the operands with nothing between them, then a line feed unless NO ADVANCING. */
