@@ -228,7 +228,8 @@ tables above. These rules have no ids yet, because the generator does not write 
    (`compare-numbers`)
 2. Every operator has a spelling in words. `IS`, `TO` and `THAN` can be left out, and `NOT` in front of an operator
    turns it around. `A > OR = B` compiles and `A > = B` does not. Behind `NOT`, `cobc` takes `GREATER THAN OR EQUAL
-   TO` but not `GREATER THAN OR =`. (`compare-operators`)
+   TO` but not `GREATER THAN OR =`. `A EQUAL TO(6)` compiles and `A GREATER THAN(6)` does not: where words of an
+   operator belong together, a space has to follow. (`compare-operators`)
 3. Beside a text, a number is its digits: sign and decimal point do not count. So a `PIC 9(3)` that holds 5 equals
    `"005"` and not `"5"`. (`compare-number-with-text`) (surprising)
 4. Two texts are compared character by character, by their codes. The shorter one counts as filled up with spaces.

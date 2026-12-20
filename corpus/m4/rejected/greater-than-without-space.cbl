@@ -1,0 +1,9 @@
+      * GnuCOBOL takes A EQUAL TO(6), but it wants a space here.
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. M4-GREATER-THAN-WITHOUT-SPACE.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01  A PIC 9(3) VALUE 5.
+       PROCEDURE DIVISION.
+           IF A GREATER THAN(6) DISPLAY "GREATER".
+           STOP RUN.

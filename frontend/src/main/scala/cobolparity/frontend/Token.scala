@@ -9,8 +9,12 @@ private[frontend] sealed trait Token:
   def line: Int
 
 private[frontend] object Token:
-  /** A COBOL word, spelled as in the source. Keywords compare on `upper`. */
-  final case class Word(text: String, line: Int) extends Token:
+  /**
+   * A COBOL word, spelled as in the source. Keywords compare on `upper`.
+   *
+   * @param spaceBehind whether a space or the end of the line follows. In a formula, a parenthesis or a sign can follow
+   */
+  final case class Word(text: String, line: Int, spaceBehind: Boolean = true) extends Token:
     val upper: String = text.toUpperCase(Locale.ROOT)
 
   /** An alphanumeric literal's content: delimiters removed, doubled delimiters reduced. */

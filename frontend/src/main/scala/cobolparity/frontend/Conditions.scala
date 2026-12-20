@@ -100,11 +100,13 @@ private[frontend] final class Conditions(tokens: Tokens, items: Items):
         stack.compare(EQUAL)
       case "GREATER" | "LESS" =>
         advance()
-        if isWord("THAN") then advance()
-        // Behind NOT, GnuCOBOL takes OR EQUAL but not the symbol.
-        if stack.endsWithNot && isWord("OR") && isSymbol("=", 1) then
-          unsupported(s"NOT ${word.upper} OR =", word.line)
-        val equal = isWord("OR") && skipOrEqual()
+        if isWord("THAN") then
+          expectSpaceBehind(s"${word.upper} THAN")
+          advance()
+        val equal = isWord("OR")
+        if equal then
+          checkOrEqual(word, stack.endsWithNot)
+          skipOrEqual()
         if word.upper == "GREATER" then stack.compare(if equal then GREATER_OR_EQUAL else GREATER)
         else stack.compare(if equal then LESS_OR_EQUAL else LESS)
       case upper if classes.contains(upper) =>
@@ -138,6 +140,20 @@ private[frontend] final class Conditions(tokens: Tokens, items: Items):
     if !isWord("OR") then false
     else if stack.endsWithNot then unsupported(s"NOT ${symbol.text} OR", symbol.line)
     else skipOrEqual()
+
+  /**
+   * Rejects what GnuCOBOL does not take behind GREATER or LESS. All the words up to EQUAL TO are one for it if a space
+   * follows. If they are not, it takes the first ones for the operator, and that works only without TO and NOT.
+   */
+  private def checkOrEqual(first: Token.Word, negated: Boolean): Unit =
+    if isWord("TO", 2) then expectSpaceBehind("OR EQUAL TO", 2)
+    else if negated then
+      if isSymbol("=", 1) then unsupported(s"NOT ${first.upper} OR =", first.line)
+      expectSpaceBehind(s"NOT ${first.upper} OR EQUAL", 1)
+
+  private def expectSpaceBehind(words: String, distance: Int = 0): Unit = peek(distance) match
+    case w: Token.Word if !w.spaceBehind => unsupported(s"$words without a space behind it", w.line)
+    case _                               => ()
 
   /** Moves past OR EQUAL TO, or past OR =. Any other OR does not belong here. */
   private def skipOrEqual(): Boolean =

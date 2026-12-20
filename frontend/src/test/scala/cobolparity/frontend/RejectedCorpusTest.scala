@@ -76,6 +76,8 @@ class RejectedCorpusTest:
     "m4/rejected/condition-name-twice.cbl" -> UnsupportedFeature("second condition name named N", 8),
     "m4/rejected/condition-operator-not.cbl" -> UnsupportedFeature("condition where a value is expected", 11),
     "m4/rejected/evaluate-literals.cbl" -> UnsupportedFeature("comparison of two literals", 8),
+    "m4/rejected/greater-than-without-space.cbl" ->
+      UnsupportedFeature("GREATER THAN without a space behind it", 8),
     "m4/rejected/if-without-statements.cbl" ->
       UnsupportedFeature("IF with ELSE where a statement is expected", 9),
     "m4/rejected/next-sentence.cbl" -> UnsupportedFeature("NEXT SENTENCE", 9),

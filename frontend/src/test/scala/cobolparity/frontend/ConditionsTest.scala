@@ -88,6 +88,22 @@ class ConditionsTest extends Checks:
     assertNot("A IS NOT IS = C", "IS followed by IS")
     assertNot("A = IS C", "IS followed by C")
 
+  /** GnuCOBOL takes GREATER THAN for one word, but only if a space follows. The same goes for what ends in EQUAL TO. */
+  @Test def someOperatorsNeedASpaceBehindThem(): Unit =
+    assertMeans(
+      "A EQUAL TO(C)" -> "A = C",
+      "A GREATER(C)" -> "A > C",
+      "A NOT LESS+5" -> "A >= +5",
+      "A GREATER THAN OR EQUAL(C)" -> "A >= C",
+      "A > OR EQUAL TO(C)" -> "A >= C",
+      "A LESS THAN OR =(C)" -> "A <= C",
+    )
+    assertNot("A GREATER THAN(C)", "GREATER THAN without a space behind it")
+    assertNot("A LESS THAN+5", "LESS THAN without a space behind it")
+    assertNot("A GREATER OR EQUALS TO(C)", "OR EQUAL TO without a space behind it")
+    assertNot("A LESS THAN OR EQUAL TO+5", "OR EQUAL TO without a space behind it")
+    assertNot("A NOT LESS OR EQUAL(C)", "NOT LESS OR EQUAL without a space behind it")
+
   @Test def numbersAndTextsStayAsTheyAre(): Unit =
     assertMeans(
       "A = X" -> "A = X",

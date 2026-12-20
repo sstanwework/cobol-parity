@@ -186,7 +186,7 @@ private[frontend] final class Lexer(source: Array[Byte]):
     if pos < text.length && (text.charAt(pos) == '"' || text.charAt(pos) == '\'') then
       unsupported(prefixedLiteral(w), line)
     if w.endsWith("-") then unsupported(s"word ending in a hyphen ($w)", line)
-    val token = Token.Word(w, line)
+    val token = Token.Word(w, line, spaceBehind = charAt(pos) == ' ')
     pictureExpected = token.upper == "PIC" || token.upper == "PICTURE"
     token
 
