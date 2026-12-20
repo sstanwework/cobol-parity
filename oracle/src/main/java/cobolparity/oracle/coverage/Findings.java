@@ -1,8 +1,6 @@
 package cobolparity.oracle.coverage;
 
-import cobolparity.ir.Statement;
 import java.util.EnumSet;
-import java.util.List;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 
@@ -47,8 +45,8 @@ final class Findings {
         }
     }
 
-    /** Adds the rule if the run ends in another way when {@code item} holds something else before {@code rest} runs. */
-    void addUnlessSame(Rule rule, State now, String item, byte[] otherwise, List<Statement> rest) {
-        addIf(rule, () -> whatIf.matters(now, now.with(item, otherwise), rest));
+    /** Adds the rule if the run ends in another way when {@code item} holds something else from here on. */
+    void addUnlessSame(Rule rule, State now, String item, byte[] otherwise) {
+        addIf(rule, () -> whatIf.matters(now, now.with(item, otherwise)));
     }
 }

@@ -1,13 +1,11 @@
 package cobolparity.oracle.coverage;
 
-import cobolparity.engine.RunObserver;
 import cobolparity.ir.AlphanumericLiteral;
 import cobolparity.ir.AlphanumericType;
 import cobolparity.ir.ArithmeticStatement;
 import cobolparity.ir.Choice;
 import cobolparity.ir.Continue;
 import cobolparity.ir.ControlStatement;
-import cobolparity.ir.DataItem;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.Display;
 import cobolparity.ir.Move;
@@ -20,19 +18,14 @@ import cobolparity.ir.StopRun;
 import cobolparity.runtime.Field;
 import cobolparity.runtime.Numbers;
 import java.math.BigDecimal;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 
 /**
  * Finds the rules about DISPLAY, about start values and about the end of a run. Call {@link #finished} after the run.
  */
-final class RunRules implements RunObserver {
+final class RunRules extends RuleFinder {
     private static final String KEPT_IN_FRACTION = "0123456789+-,/B";
 
     private final Program program;
-    private final Findings findings;
-    private final Map<String, Field> items = new HashMap<>();
     /** What the displayed operand held before. */
     private byte[] before;
     private boolean started;
@@ -40,20 +33,15 @@ final class RunRules implements RunObserver {
     private boolean lineOpen;
 
     RunRules(Program program, Findings findings) {
+        super(findings);
         this.program = program;
-        this.findings = findings;
     }
 
     @Override
-    public void started(DataItem item, Field field) {
-        items.put(item.name(), field);
-    }
-
-    @Override
-    public void beforeStatement(Statement statement) {
+    void next(Statement statement, boolean isLookedAt) {
         if (!started) {
             started = true;
-            ValueRules.find(program, new State(items), findings);
+            ValueRules.find(program, now(), findings);
         }
         switch (statement) {
             case Display display -> {
@@ -72,10 +60,10 @@ final class RunRules implements RunObserver {
     private void stops(StopRun stop) {
         stopped = true;
         findings.add(Rule.END_STOP_RUN);
-        State now = new State(items);
-        if (findings.whatIf().hasNext(stop)) {
-            findings.addIf(Rule.END_AFTER_STOP_RUN,
-                    () -> findings.whatIf().matters(now, List.of(), now, findings.whatIf().behind(stop)));
+        if (whatIf.hasNext(stop)) {
+            findings.addIf(
+                    Rule.END_AFTER_STOP_RUN,
+                    () -> whatIf.matters(now(), whatIf.atTheEnd(), now(), whatIf.behind(stop)));
         }
     }
 

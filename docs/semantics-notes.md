@@ -7,9 +7,10 @@ The reference is GnuCOBOL 3.1.2 with the flags in
 [ADR-0002](adr/0002-oracle-native-package-and-wsl.md).
 
 Every rule has an id. `cobol-parity coverage` counts by id how many generated programs exercise a rule.
-A program does that if it would end with another output, exit code or stored bytes without the rule.
-Rules about names, about the columns of a line and about spelling have nothing to take their place, so
-they count when a program uses them.
+A program does that if it would end with another output, exit code or stored bytes without the rule. One that
+would not end at all without it counts too. The count looks only at the first three times each statement runs,
+so it can miss a rule, but never counts one too many. Rules about names, about the columns of a line and
+about spelling have nothing to take their place, so they count when a program uses them.
 
 Two kinds of notes have no id, because no accepted program can show them:
 

@@ -1,17 +1,15 @@
 package cobolparity.oracle.coverage;
 
-import cobolparity.engine.RunObserver;
 import cobolparity.ir.ArithmeticStatement;
 import cobolparity.ir.Choice;
 import cobolparity.ir.Continue;
 import cobolparity.ir.ControlStatement;
-import cobolparity.ir.DataItem;
+import cobolparity.ir.Condition;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.Display;
 import cobolparity.ir.Move;
 import cobolparity.ir.Statement;
 import cobolparity.ir.StopRun;
-import cobolparity.runtime.Field;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -24,51 +22,57 @@ import java.util.Optional;
  * <p>Once an item is repaired, any other statement that reads it would do the same. So a repair counts as well when it
  * is still there at the end.
  */
-final class Repairs implements RunObserver {
-    private final Findings findings;
-    private final Map<String, Field> items = new HashMap<>();
+final class Repairs extends RuleFinder {
     /** The items that have been repaired and not stored since, each with the rule that says so. */
     private final Map<String, Rule> repaired = new HashMap<>();
-    private Optional<Statement> last = Optional.empty();
+    /** What the last step did: the items that it stored, and the rule about signs for what it read. */
+    private List<String> receivers = List.of();
+    private Optional<Rule> rule = Optional.empty();
+    private boolean isLastLookedAt;
     private State before;
 
     Repairs(Findings findings) {
-        this.findings = findings;
+        super(findings);
     }
 
     @Override
-    public void started(DataItem item, Field field) {
-        items.put(item.name(), field);
+    void next(Statement statement, boolean isLookedAt) {
+        begin(receivers(statement), ruleAbout(statement), isLookedAt);
     }
 
+    /** The condition of an IF, an EVALUATE or a loop. It belongs to the statement that began last. */
     @Override
-    public void beforeStatement(Statement next) {
-        lastIsDone(WhatIf.together(List.of(next), findings.whatIf().behind(next)));
-        last = Optional.of(next);
-        before = new State(items);
+    public void beforeTest(Condition condition) {
+        begin(List.of(), Optional.of(Rule.COMPARE_BAD_SIGN), isLastLookedAt);
+    }
+
+    private void begin(List<String> receivers, Optional<Rule> rule, boolean isLookedAt) {
+        lastIsDone();
+        this.receivers = receivers;
+        this.rule = rule;
+        isLastLookedAt = isLookedAt;
+        before = now();
     }
 
     void finished() {
-        lastIsDone(List.of());
+        lastIsDone();
         repaired.values().forEach(findings::add);
     }
 
-    /** @param rest what runs from here on */
-    private void lastIsDone(List<Statement> rest) {
-        if (last.isEmpty()) {
+    private void lastIsDone() {
+        if (rule.isEmpty()) {
             return;
         }
-        State now = new State(items);
-        List<String> receivers = receivers(last.get());
+        State now = now();
         for (String name : now.names()) {
             if (receivers.contains(name)) {
                 repaired.remove(name);
             } else if (!Arrays.equals(before.bytes(name), now.bytes(name))) {
                 // Nothing but a repair changes an item that is no receiver.
-                ruleAbout(last.get()).ifPresent(rule -> {
-                    repaired.put(name, rule);
-                    findings.addUnlessSame(rule, now, name, before.bytes(name), rest);
-                });
+                repaired.put(name, rule.get());
+                if (isLastLookedAt) {
+                    findings.addUnlessSame(rule.get(), now, name, before.bytes(name));
+                }
             }
         }
     }
@@ -91,7 +95,7 @@ final class Repairs implements RunObserver {
             case Display display -> Optional.of(Rule.STORED_SIGN_REPAIR);
             case Move move -> Optional.of(Rule.STORED_SIGN_REPAIR);
             case ArithmeticStatement arithmetic -> Optional.of(Rule.OPERAND_SIGN_REPAIR);
-            case Choice choice -> Optional.of(Rule.COMPARE_BAD_SIGN);
+            case Choice choice -> Optional.empty();
             case ControlStatement control -> Optional.empty();
             case Continue nothing -> Optional.empty();
             case StopRun stop -> Optional.empty();

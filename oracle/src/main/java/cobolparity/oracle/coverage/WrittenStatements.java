@@ -8,6 +8,7 @@ import cobolparity.ir.ControlStatement;
 import cobolparity.ir.Display;
 import cobolparity.ir.DivideWithRemainder;
 import cobolparity.ir.Expression;
+import cobolparity.ir.InlinePerform;
 import cobolparity.ir.Move;
 import cobolparity.ir.Program;
 import cobolparity.ir.Statement;
@@ -31,7 +32,7 @@ final class WrittenStatements {
     /** A verb with everything up to the next one. None of these words can be a name. */
     private static final Pattern STATEMENT = words(
             "(ADD|SUBTRACT|MULTIPLY|DIVIDE|COMPUTE)(?:(?!" + words("(ADD|SUBTRACT|MULTIPLY|DIVIDE|COMPUTE|DISPLAY|MOVE"
-                    + "|SET|IF|EVALUATE|CONTINUE|STOP)") + ").)*");
+                    + "|SET|IF|EVALUATE|CONTINUE|STOP|PERFORM|GO|EXIT)") + ").)*");
     private static final Pattern GIVING = words("GIVING");
     private static final Pattern REMAINDER_ROUNDED = words("REMAINDER\\s+\\S+\\s+ROUNDED");
     /** Two or more operands, then one more behind FROM. */
@@ -57,10 +58,8 @@ final class WrittenStatements {
         while (matcher.find()) {
             written.add(matcher.group());
         }
-        List<ArithmeticStatement> compiled = new ArrayList<>();
-        collect(program.statements(), compiled);
-        List<ArithmeticStatement> left = new ArrayList<>();
-        collect(unfolded.statements(), left);
+        List<ArithmeticStatement> compiled = arithmetic(program);
+        List<ArithmeticStatement> left = arithmetic(unfolded);
         for (int i = 0; i < compiled.size(); i++) {
             if (!expression(compiled.get(i)).equals(expression(left.get(i)))) {
                 workedOut.add(compiled.get(i));
@@ -77,7 +76,14 @@ final class WrittenStatements {
         return Pattern.compile("(?<![A-Z0-9-])" + words + "(?![A-Z0-9-])", Pattern.DOTALL);
     }
 
-    /** Collects the arithmetic statements in source order. */
+    /** The arithmetic statements in source order. The steps of VARYING are not written as such. */
+    private static List<ArithmeticStatement> arithmetic(Program program) {
+        List<ArithmeticStatement> found = new ArrayList<>();
+        collect(program.statements(), found);
+        program.procedures().forEach(procedure -> collect(procedure.statements(), found));
+        return found;
+    }
+
     private static void collect(List<Statement> statements, List<ArithmeticStatement> found) {
         for (Statement statement : statements) {
             switch (statement) {
@@ -95,6 +101,7 @@ final class WrittenStatements {
                     choice.branches().forEach(branch -> collect(branch.statements(), found));
                     collect(choice.otherwise(), found);
                 }
+                case InlinePerform perform -> collect(perform.statements(), found);
                 case Display display -> {}
                 case Move move -> {}
                 case ControlStatement control -> {}

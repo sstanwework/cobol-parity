@@ -49,17 +49,17 @@ final class SourceRules {
         }
         findings.addIf(PICTURE_COUNT.matcher(found.code).find(), Rule.PICTURE_COUNT);
         found.names(program);
-        found.otherLines.forEach((rule, others) -> findings.addIf(rule, () -> found.matters(program, others)));
+        found.otherLines.forEach((rule, others) -> findings.addIf(rule, () -> found.matters(others)));
         return found.code.substring(upper(found.code.toString()).indexOf("PROCEDURE"));
     }
 
     /** Whether the program ends in another way with these lines. */
-    private boolean matters(Program program, Map<Integer, String> others) {
+    private boolean matters(Map<Integer, String> others) {
         List<String> changed = new ArrayList<>(lines);
         others.forEach(changed::set);
         byte[] source = (String.join("\n", changed) + "\n").getBytes(StandardCharsets.US_ASCII);
         try {
-            return WhatIf.differ(program, Frontend.compile(source));
+            return findings.whatIf().differsFrom(Frontend.compile(source));
         } catch (UnsupportedFeatureException e) {
             return false;
         }

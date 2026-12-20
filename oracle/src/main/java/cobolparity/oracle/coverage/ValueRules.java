@@ -7,30 +7,26 @@ import cobolparity.ir.FigurativeConstant;
 import cobolparity.ir.NumericLiteral;
 import cobolparity.ir.NumericType;
 import cobolparity.ir.Program;
-import cobolparity.ir.Statement;
 import cobolparity.runtime.Field;
-import java.util.List;
 
 /** Finds the rules about the values that items start with. */
 final class ValueRules {
     private final Findings findings;
-    private final List<Statement> statements;
     private final State start;
 
-    private ValueRules(Program program, State start, Findings findings) {
+    private ValueRules(State start, Findings findings) {
         this.findings = findings;
-        this.statements = program.statements();
         this.start = start;
     }
 
-    /** @param start what the items hold before the first statement */
+    /** Call this when the first statement is about to run. @param start what the items hold then */
     static void find(Program program, State start, Findings findings) {
-        ValueRules rules = new ValueRules(program, start, findings);
+        ValueRules rules = new ValueRules(start, findings);
         program.workingStorage().forEach(rules::item);
     }
 
     private void addUnlessSame(Rule rule, DataItem item, byte[] otherwise) {
-        findings.addUnlessSame(rule, start, item.name(), otherwise, statements);
+        findings.addUnlessSame(rule, start, item.name(), otherwise);
     }
 
     private void item(DataItem item) {

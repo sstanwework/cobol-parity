@@ -1,49 +1,60 @@
 package cobolparity.oracle.coverage;
 
-import cobolparity.engine.RunObserver;
 import cobolparity.ir.Choice;
-import cobolparity.ir.DataItem;
+import cobolparity.ir.Condition;
 import cobolparity.ir.NumericLiteral;
 import cobolparity.ir.Statement;
 import cobolparity.ir.StopRun;
-import cobolparity.runtime.Field;
+import cobolparity.ir.Times;
 import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 /** Finds the rules about conditions while a program runs. Call {@link #finished} after the run. */
-final class DecisionRules implements RunObserver {
-    private final Findings findings;
-    private final Map<String, Field> items = new HashMap<>();
-    /** The last statement if it is an IF or EVALUATE, and what the items held before it. */
+final class DecisionRules extends RuleFinder {
+    /** The last statement if it is an IF or EVALUATE to look at, and what the items held before it. */
     private Optional<Choice> last = Optional.empty();
     private State before;
     private final List<Decision.LiteralRead> literals = new ArrayList<>();
 
     DecisionRules(Findings findings) {
-        this.findings = findings;
+        super(findings);
     }
 
     @Override
-    public void started(DataItem item, Field field) {
-        items.put(item.name(), field);
-    }
-
-    @Override
-    public void beforeStatement(Statement next) {
-        lastIsDone(Optional.of(next));
-        WhatIf whatIf = findings.whatIf();
-        if (next instanceof StopRun && whatIf.isInBranch(next)) {
-            State now = new State(items);
-            findings.addIf(Rule.IF_STOP_RUN, () -> whatIf.matters(now, List.of(), now, whatIf.behind(next)));
+    void next(Statement statement, boolean isLookedAt) {
+        lastIsDone(Optional.of(statement));
+        if (statement instanceof StopRun && whatIf.isInBranch(statement)) {
+            findings.addIf(
+                    Rule.IF_STOP_RUN,
+                    () -> whatIf.matters(now(), whatIf.atTheEnd(), now(), whatIf.behind(statement)));
         }
-        if (next instanceof Choice choice) {
+        if (statement instanceof Choice choice && isLookedAt) {
             last = Optional.of(choice);
-            before = new State(items);
+            before = now();
             literals.clear();
+        }
+    }
+
+    // The test of a loop or the end of a paragraph can follow an IF without any statement in between.
+
+    @Override
+    public void atEnd(int position) {
+        lastIsDone(Optional.empty());
+    }
+
+    @Override
+    public void beforeTest(Times loop, int counter) {
+        lastIsDone(Optional.empty());
+    }
+
+    @Override
+    public void beforeTest(Condition condition) {
+        boolean isPartOfLast = last.isPresent()
+                && last.get().branches().stream().anyMatch(branch -> branch.condition() == condition);
+        if (!isPartOfLast) {
+            lastIsDone(Optional.empty());
         }
     }
 
@@ -56,7 +67,7 @@ final class DecisionRules implements RunObserver {
         lastIsDone(Optional.empty());
     }
 
-    /** @param next the statement that the engine goes on with */
+    /** @param next the statement that the engine goes on with, if it is one */
     private void lastIsDone(Optional<Statement> next) {
         if (last.isEmpty()) {
             return;
@@ -65,18 +76,19 @@ final class DecisionRules implements RunObserver {
         last = Optional.empty();
         Decision.Step step = new Decision.Step(choice, before, literals);
         Decision actual = new Decision(step).run();
-        List<Statement> behind = findings.whatIf().behind(choice);
-        List<Statement> rest = WhatIf.together(actual.chosen(), behind);
-        boolean sameStatement = next.map(statement -> !rest.isEmpty() && rest.getFirst() == statement)
-                .orElse(rest.isEmpty());
-        if (!sameStatement || !actual.state.holdsTheSameAs(new State(items))) {
+        boolean sameBranch = actual.chosen().isEmpty()
+                || next.filter(statement -> statement == actual.chosen().getFirst()).isPresent();
+        if (!sameBranch || !actual.state.holdsTheSameAs(now())) {
             throw new IllegalStateException("the engine has decided line " + choice.line() + " in another way");
         }
         for (DecisionWithoutRule other : DecisionWithoutRule.ALL) {
             findings.addIf(other.rule(), () -> {
                 Decision result = other.decision().apply(step).run();
-                return findings.whatIf().matters(
-                        actual.state, rest, result.state, WhatIf.together(result.chosen(), behind));
+                return whatIf.matters(
+                        actual.state,
+                        whatIf.startOf(actual.chosen(), choice),
+                        result.state,
+                        whatIf.startOf(result.chosen(), choice));
             });
         }
     }

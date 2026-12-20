@@ -2,7 +2,6 @@ package cobolparity.oracle.coverage;
 
 import cobolparity.frontend.Frontend;
 import cobolparity.frontend.UnsupportedFeatureException;
-import cobolparity.ir.Program;
 import cobolparity.oracle.generator.Formula;
 import cobolparity.oracle.generator.Picture;
 import cobolparity.oracle.generator.Selection;
@@ -10,11 +9,13 @@ import cobolparity.oracle.generator.SourceCondition;
 import cobolparity.oracle.generator.SourceCondition.Relation;
 import cobolparity.oracle.generator.SourceConditionName;
 import cobolparity.oracle.generator.SourceItem;
+import cobolparity.oracle.generator.SourceLoop;
 import cobolparity.oracle.generator.SourceProgram;
 import cobolparity.oracle.generator.SourceStatement;
 import cobolparity.oracle.generator.SourceStatement.Evaluate;
+import cobolparity.oracle.generator.SourceStatement.InlinePerform;
+import cobolparity.oracle.generator.SourceStatement.Perform;
 import cobolparity.oracle.generator.SourceStatement.When;
-import cobolparity.oracle.generator.Statements;
 import cobolparity.oracle.generator.Term;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -52,8 +53,9 @@ record Rewriting(Rule rule, UnaryOperator<SourceProgram> change) {
             new Rewriting(Rule.SET_FALSE, statements(statement -> OtherBranches.withoutSettings(statement, false))),
             new Rewriting(Rule.IF_ELSE, statements(OtherBranches::swapped)),
             new Rewriting(Rule.IF_NEAREST_ELSE, statements(OtherBranches::elseFurtherOut)),
-            new Rewriting(Rule.IF_PERIOD, OtherBranches::withoutPeriods),
-            new Rewriting(Rule.IF_IN_SIZE_ERROR, OtherBranches::longPhrases),
+            new Rewriting(Rule.IF_PERIOD, program -> program.withEachList(OtherBranches::withoutPeriods)),
+            new Rewriting(Rule.IF_IN_SIZE_ERROR, program -> program.withEachList(OtherBranches::longPhrases)),
+            new Rewriting(Rule.SIZE_ERROR_NESTED, statements(OtherBranches::phrasesFurtherOut)),
             new Rewriting(Rule.CONTINUE, statements(OtherBranches::withoutContinue)),
             new Rewriting(Rule.EVALUATE_STACKED_WHEN, evaluates(OtherBranches::lastAlternative)),
             new Rewriting(Rule.EVALUATE_OBJECT, objects((subject, object) -> OtherBranches.otherwiseEqual(object))),
@@ -65,18 +67,18 @@ record Rewriting(Rule rule, UnaryOperator<SourceProgram> change) {
             new Rewriting(Rule.EVALUATE_NESTED, statements(OtherBranches::whensFurtherOut)));
 
     /** Finds the rules without which the program would end in another way. */
-    static void find(Program program, SourceProgram written, Findings findings) {
+    static void find(SourceProgram written, Findings findings) {
         for (Rewriting rewriting : ALL) {
             findings.addIf(rewriting.rule(), () -> {
                 SourceProgram other = rewriting.change().apply(written);
-                return !other.equals(written) && endsInAnotherWay(program, other);
+                return !other.equals(written) && endsInAnotherWay(findings.whatIf(), other);
             });
         }
     }
 
-    private static boolean endsInAnotherWay(Program program, SourceProgram other) {
+    private static boolean endsInAnotherWay(WhatIf whatIf, SourceProgram other) {
         try {
-            return WhatIf.differ(program, Frontend.compile(other.source()));
+            return whatIf.differsFrom(Frontend.compile(other.source()));
         } catch (UnsupportedFeatureException e) {
             // Without the rule, the program would have no meaning. That says nothing about how it ends.
             return false;
@@ -86,8 +88,7 @@ record Rewriting(Rule rule, UnaryOperator<SourceProgram> change) {
     // What follows makes a change everywhere in a program.
 
     private static UnaryOperator<SourceProgram> statements(UnaryOperator<SourceStatement> change) {
-        return program -> program.withStatements(
-                Statements.changed(program.statements(), statement -> Optional.of(change.apply(statement))));
+        return program -> program.withChangedStatements(statement -> Optional.of(change.apply(statement)));
     }
 
     private static UnaryOperator<SourceProgram> evaluates(UnaryOperator<Evaluate> change) {
@@ -126,8 +127,14 @@ record Rewriting(Rule rule, UnaryOperator<SourceProgram> change) {
             case SourceStatement.If choice -> choice.withCondition(change.apply(choice.condition()));
             case Evaluate evaluate -> evaluate.withSelections(
                     selections.apply(evaluate.subjects()), whens(evaluate, selections));
+            case Perform perform -> perform.withLoop(withConditions(perform.loop(), change));
+            case InlinePerform perform -> perform.withLoop(withConditions(perform.loop(), change));
             default -> statement;
         });
+    }
+
+    private static SourceLoop withConditions(SourceLoop loop, UnaryOperator<SourceCondition> change) {
+        return loop.replaced(UnaryOperator.identity(), UnaryOperator.identity(), change);
     }
 
     /** Changes every condition, each one after those inside of it. */

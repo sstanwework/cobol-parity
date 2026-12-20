@@ -1,8 +1,6 @@
 package cobolparity.oracle.coverage;
 
-import cobolparity.engine.RunObserver;
 import cobolparity.ir.AlphanumericLiteral;
-import cobolparity.ir.DataItem;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.DataType;
 import cobolparity.ir.FigurativeConstant;
@@ -20,15 +18,14 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /** Finds the rules about MOVE while a program runs. */
-final class MoveRules implements RunObserver {
+final class MoveRules extends RuleFinder {
     /** Text that MOVE reads as a number from its first to its last character. */
     private static final Pattern NUMBER = Pattern.compile(" *[+-]?[0-9 ,]*(\\.[0-9 ,]*)?");
 
-    private final Findings findings;
-    private final Map<String, Field> items = new HashMap<>();
     /** For an item whose last value did not fit, the one that it comes from, with the bytes that it had. */
     private final Map<String, Field> uncut = new HashMap<>();
     private Move move;
+    private boolean isMoveLookedAt;
     private int receiversDone;
     /** What the sender held before the first receiver was stored. */
     private Field atFirst;
@@ -43,18 +40,14 @@ final class MoveRules implements RunObserver {
     private byte[] stored;
 
     MoveRules(Findings findings) {
-        this.findings = findings;
+        super(findings);
     }
 
     @Override
-    public void started(DataItem item, Field field) {
-        items.put(item.name(), field);
-    }
-
-    @Override
-    public void beforeStatement(Statement statement) {
+    void next(Statement statement, boolean isLookedAt) {
         if (statement instanceof Move next) {
             move = next;
+            isMoveLookedAt = isLookedAt;
             receiversDone = 0;
         }
     }
@@ -90,7 +83,8 @@ final class MoveRules implements RunObserver {
         }
         if (!(sender instanceof DataReference item)) {
             uncut.remove(receiver);
-        } else if (receiversDone == move.receivers().size()
+        } else if (isMoveLookedAt
+                && receiversDone == move.receivers().size()
                 && Bytes.isSigned(atFirst)
                 && Bytes.canBeNoDigit(Bytes.last(atFirst.bytes()))) {
             badSignMoved(item);
@@ -102,7 +96,6 @@ final class MoveRules implements RunObserver {
      * looks at all receivers together.
      */
     private void badSignMoved(DataReference sender) {
-        State now = new State(items);
         State otherwise = now.copy();
         NumericType type = (NumericType) atFirst.type();
         Field unsigned = new Field(atFirst.bytes(), 0, new NumericType(type.digits(), type.scale(), false));
@@ -112,17 +105,29 @@ final class MoveRules implements RunObserver {
                 otherwise.set(to.name(), Otherwise.moved(unsigned, toType));
             }
         }
-        WhatIf whatIf = findings.whatIf();
-        findings.addIf(Rule.MOVE_BAD_SIGN, () -> whatIf.matters(now, otherwise, whatIf.behind(move)));
+        findings.addIf(Rule.MOVE_BAD_SIGN, () -> matters(now, otherwise));
+    }
+
+    /** Whether the run ends in another way if the items hold something else behind the whole MOVE. */
+    private boolean matters(State actual, State other) {
+        return whatIf.matters(actual, whatIf.behind(move), other, whatIf.behind(move));
     }
 
     /** Adds the rule if the run ends in another way when the receiver gets something else. */
     private void addUnlessSame(Rule rule, byte[] otherwise) {
+        if (!isMoveLookedAt) {
+            return;
+        }
         List<DataReference> left = move.receivers().subList(receiversDone, move.receivers().size());
-        List<Statement> behind = findings.whatIf().behind(move);
-        findings.addUnlessSame(rule, now, receiver, otherwise, left.isEmpty()
-                ? behind
-                : WhatIf.together(List.of(new Move(move.sender(), left, move.line())), behind));
+        findings.addIf(rule, () -> matters(
+                withOthersStored(now, left), withOthersStored(now.with(receiver, otherwise), left)));
+    }
+
+    /** The items when the MOVE has gone through its other receivers as well. */
+    private State withOthersStored(State items, List<DataReference> receivers) {
+        State done = items.copy();
+        receivers.forEach(to -> done.move(move.sender(), to));
+        return done;
     }
 
     private void itemMoved(DataReference sender) {

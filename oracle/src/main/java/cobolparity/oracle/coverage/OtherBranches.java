@@ -1,7 +1,6 @@
 package cobolparity.oracle.coverage;
 
 import cobolparity.oracle.generator.Selection;
-import cobolparity.oracle.generator.SourceProgram;
 import cobolparity.oracle.generator.SourceStatement;
 import cobolparity.oracle.generator.SourceStatement.Arithmetic;
 import cobolparity.oracle.generator.SourceStatement.Evaluate;
@@ -63,14 +62,14 @@ final class OtherBranches {
     }
 
     /** A period does not end an IF, so everything behind it belongs to the last branch. */
-    static SourceProgram withoutPeriods(SourceProgram program) {
+    static List<SourceStatement> withoutPeriods(List<SourceStatement> statements) {
         List<SourceStatement> behind = List.of();
-        for (SourceStatement statement : program.statements().reversed()) {
+        for (SourceStatement statement : statements.reversed()) {
             behind = statement instanceof If choice && choice.period() && !choice.endWord() && !behind.isEmpty()
                     ? List.of(longer(choice, behind))
                     : together(List.of(statement), behind);
         }
-        return program.withStatements(behind);
+        return behind;
     }
 
     /** An IF with more statements in its last branch. */
@@ -85,11 +84,7 @@ final class OtherBranches {
     }
 
     /** A SIZE ERROR phrase goes on behind ELSE and END-IF, and an IF in a phrase goes on in the next phrase. */
-    static SourceProgram longPhrases(SourceProgram program) {
-        return program.withStatements(longPhrases(program.statements()));
-    }
-
-    private static List<SourceStatement> longPhrases(List<SourceStatement> statements) {
+    static List<SourceStatement> longPhrases(List<SourceStatement> statements) {
         List<SourceStatement> behind = List.of();
         for (SourceStatement statement : statements.reversed()) {
             SourceStatement changed = longPhrases(
@@ -139,6 +134,23 @@ final class OtherBranches {
         Phrase last = phrases.removeLast();
         phrases.add(new Phrase(last.negated(), last.on(), together(last.statements(), more)));
         return arithmetic.withPhrases(phrases);
+    }
+
+    /** A SIZE ERROR phrase belongs to the first statement that can have it. So the last one of a phrase loses one. */
+    static SourceStatement phrasesFurtherOut(SourceStatement statement) {
+        if (!(statement instanceof Arithmetic outer) || outer.phrases().size() != 1) {
+            return statement;
+        }
+        Phrase phrase = outer.phrases().getFirst();
+        if (!(phrase.statements().getLast() instanceof Arithmetic inner) || inner.phrases().isEmpty()) {
+            return statement;
+        }
+        List<Phrase> left = inner.phrases().stream().filter(one -> one.negated() == phrase.negated()).toList();
+        List<Phrase> phrases = new ArrayList<>();
+        phrases.add(new Phrase(
+                phrase.negated(), phrase.on(), withLast(phrase.statements(), inner.withPhrases(left))));
+        inner.phrases().stream().filter(one -> one.negated() != phrase.negated()).forEach(phrases::add);
+        return outer.withPhrases(phrases);
     }
 
     /** A phrase with nothing but CONTINUE in it is no phrase. */

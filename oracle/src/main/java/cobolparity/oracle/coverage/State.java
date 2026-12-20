@@ -1,9 +1,17 @@
 package cobolparity.oracle.coverage;
 
+import cobolparity.ir.AlphanumericLiteral;
+import cobolparity.ir.DataItem;
 import cobolparity.ir.DataReference;
+import cobolparity.ir.FigurativeConstant;
+import cobolparity.ir.NumericLiteral;
+import cobolparity.ir.Sender;
 import cobolparity.runtime.Field;
+import cobolparity.runtime.Move;
+import java.io.ByteArrayOutputStream;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -35,6 +43,22 @@ final class State {
         fields.put(name, new Field(bytes.clone(), 0, fields.get(name).type()));
     }
 
+    /** {@code MOVE sender TO receiver}, as the engine does it. */
+    void move(Sender sender, DataReference receiver) {
+        Field to = field(receiver);
+        switch (sender) {
+            case DataReference item -> Move.move(field(item), to);
+            case AlphanumericLiteral text -> Move.moveLiteral(Field.of(text), to);
+            case NumericLiteral number -> Move.moveLiteral(Field.of(number), to);
+            case FigurativeConstant constant -> {
+                switch (constant) {
+                    case SPACE -> Move.moveSpaces(to);
+                    case ZERO -> Move.moveZeros(to);
+                }
+            }
+        }
+    }
+
     /** The item itself: what is stored there changes this state. */
     Field field(DataReference item) {
         return fields.get(item.name());
@@ -42,6 +66,13 @@ final class State {
 
     byte[] bytes(String name) {
         return fields.get(name).bytes();
+    }
+
+    /** The bytes of the items, one after the other. */
+    byte[] bytesOf(List<DataItem> items) {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        items.forEach(item -> bytes.writeBytes(bytes(item.name())));
+        return bytes.toByteArray();
     }
 
     Set<String> names() {

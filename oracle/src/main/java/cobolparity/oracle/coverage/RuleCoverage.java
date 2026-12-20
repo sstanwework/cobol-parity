@@ -1,15 +1,9 @@
 package cobolparity.oracle.coverage;
 
-import cobolparity.engine.Interpreter;
-import cobolparity.engine.RunObserver;
 import cobolparity.frontend.Frontend;
 import cobolparity.frontend.UnsupportedFeatureException;
 import cobolparity.ir.Program;
-import cobolparity.oracle.generator.ProgramGenerator;
 import cobolparity.oracle.generator.SourceProgram;
-import java.io.IOException;
-import java.io.OutputStream;
-import java.io.UncheckedIOException;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
@@ -26,21 +20,23 @@ public final class RuleCoverage {
     public static Set<Rule> rulesIn(byte[] source) {
         Program program = Frontend.compile(source);
         Optional<Program> unfolded = unfolded(source);
-        Findings findings = new Findings(new WhatIf(program));
+        WhatIf whatIf = new WhatIf(program);
+        Findings findings = new Findings(whatIf);
         String code = SourceRules.find(source, program, findings);
         RunRules runRules = new RunRules(program, findings);
-        run(program, runRules);
+        whatIf.watch(runRules);
         runRules.finished();
-        run(program, new MoveRules(findings));
-        run(program, new ArithmeticRules(new WrittenStatements(code, program, unfolded.orElse(program)), findings));
+        whatIf.watch(new MoveRules(findings));
+        whatIf.watch(
+                new ArithmeticRules(new WrittenStatements(code, program, unfolded.orElse(program)), findings));
         DecisionRules decisions = new DecisionRules(findings);
-        run(program, decisions);
+        whatIf.watch(decisions);
         decisions.finished();
         Repairs repairs = new Repairs(findings);
-        run(program, repairs);
+        whatIf.watch(repairs);
         repairs.finished();
-        SourceProgram.read(source).ifPresent(written -> Rewriting.find(program, written, findings));
-        findings.addIf(Rule.COMPUTE_CONSTANTS, () -> unfolded.isEmpty() || WhatIf.differ(program, unfolded.get()));
+        SourceProgram.read(source).ifPresent(written -> Rewriting.find(written, findings));
+        findings.addIf(Rule.COMPUTE_CONSTANTS, () -> unfolded.isEmpty() || whatIf.differsFrom(unfolded.get()));
         return findings.rules();
     }
 
@@ -53,13 +49,6 @@ public final class RuleCoverage {
         }
     }
 
-    private static void run(Program program, RunObserver observer) {
-        try {
-            Interpreter.observe(program, OutputStream.nullOutputStream(), observer, ProgramGenerator.MOST_STEPS);
-        } catch (IOException e) {
-            throw new UncheckedIOException("writing to nowhere failed", e);
-        }
-    }
 
     public void add(Set<Rule> rulesOfOneProgram) {
         programs++;
