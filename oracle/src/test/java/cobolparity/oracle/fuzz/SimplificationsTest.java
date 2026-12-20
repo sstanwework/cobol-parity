@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
-/** What the shrinker tries for PERFORM, GO TO and EXIT, and for what stands in paragraphs. */
+/** What the shrinker tries for PERFORM, GO TO and EXIT, for what stands in paragraphs, and for some conditions. */
 class SimplificationsTest {
 
     private static SourceProgram program(String statements) {
@@ -92,6 +92,31 @@ class SimplificationsTest {
                 "PERFORM P-2 TEST AFTER UNTIL JJ = 25",
                 "PERFORM P-2 TEST AFTER UNTIL II = 1 OR JJ = 5",
                 "PERFORM P-2 TEST AFTER UNTIL A = 1 OR JJ = 25");
+    }
+
+    @Test
+    void operatorsAndWhatTheyCompareWith() {
+        triesAll(
+                "IF II <= 1 OR >= 2 CONTINUE",
+                "IF II < 1 OR >= 2 CONTINUE",
+                "IF II <= 1 OR > 2 CONTINUE",
+                "IF II <= 1 OR 2 CONTINUE");
+        triesAll(
+                "IF II <> SPACE OR NOT = \"X\" CONTINUE",
+                "IF II = SPACE OR NOT = \"X\" CONTINUE",
+                "IF II <> SPACE OR = \"X\" CONTINUE",
+                "IF II <> SPACE OR \"X\" CONTINUE",
+                "IF II <> 0 OR NOT = \"X\" CONTINUE",
+                "IF II <> SPACE OR NOT = 0 CONTINUE");
+    }
+
+    @Test
+    void whenOther() {
+        triesAll(
+                "EVALUATE II WHEN 1 CONTINUE WHEN 2 DISPLAY 1 WHEN OTHER DISPLAY 2",
+                "EVALUATE II WHEN 1 CONTINUE WHEN 2 DISPLAY 2",
+                "EVALUATE II WHEN 1 CONTINUE WHEN 2 DISPLAY 1",
+                "EVALUATE II WHEN 2 DISPLAY 1 WHEN OTHER DISPLAY 2");
     }
 
     @Test

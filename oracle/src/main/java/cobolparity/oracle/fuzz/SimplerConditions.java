@@ -50,16 +50,44 @@ final class SimplerConditions {
                     others.add(new Relation(Optional.of(distributed.left()), distributed.operator(), side));
                 }
             }
-            if (part instanceof Relation relation && relation.operator().contains("NOT ")) {
-                others.add(new Relation(
-                        relation.left(), relation.operator().replace("NOT ", ""), relation.right()));
+            if (part instanceof Relation relation) {
+                for (String operator : simplerOperators(relation)) {
+                    others.add(new Relation(relation.left(), operator, relation.right()));
+                }
             }
             if (part instanceof Test test && test.words().contains("NOT ")) {
                 others.add(new Test(test.side(), test.words().replace("NOT ", "")));
             }
             others.addAll(withOtherSides(part, SimplerFormulas::withFewerTerms));
+            others.addAll(withOtherSides(part, SimplerConditions::asNumber));
             return others;
         });
+    }
+
+    /** Operators with fewer words or characters. Behind a side that is left out, there does not have to be one. */
+    private static List<String> simplerOperators(Relation relation) {
+        String operator = SourceCondition.shortest(relation.operator());
+        List<String> simpler = new ArrayList<>();
+        if (relation.left().isEmpty()) {
+            simpler.add("");
+        }
+        simpler.add(relation.operator().replace("NOT ", ""));
+        switch (operator) {
+            case "<>" -> simpler.add("=");
+            case "<=" -> simpler.add("<");
+            case ">=" -> simpler.add(">");
+            default -> {}
+        }
+        simpler.removeIf(relation.operator()::equals);
+        return simpler;
+    }
+
+    /** A number in the place of a text, if that is all there is on a side. */
+    private static List<Formula> asNumber(Formula side) {
+        return side instanceof Formula.Value(Term term)
+                        && (term instanceof Term.Text || term instanceof Term.Figurative)
+                ? List.of(new Formula.Value(new Term.Number("0")))
+                : List.of();
     }
 
     static List<SourceCondition> withOtherTerms(SourceCondition condition, Function<Term, List<Term>> others) {

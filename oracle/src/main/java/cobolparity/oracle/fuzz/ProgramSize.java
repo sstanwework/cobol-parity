@@ -44,7 +44,7 @@ import java.util.List;
  *     and sections, the items that VARYING steps, TIMES, UNTIL and TEST AFTER
  * @param symbols the characters of literals, and the length, sign and decimal point of pictures
  * @param names the characters of all names
- * @param oddities everything that is not written in the plainest way
+ * @param oddities the characters of operators in conditions, and everything that is not written in the plainest way
  */
 record ProgramSize(int statements, int headers, int items, int terms, int symbols, int names, int oddities)
         implements Comparable<ProgramSize> {
@@ -184,7 +184,7 @@ record ProgramSize(int statements, int headers, int items, int terms, int symbol
         private void addOperator(String words) {
             String shortest = SourceCondition.shortest(words);
             terms += one(shortest.contains("NOT "));
-            oddities += words.length() - shortest.length();
+            oddities += words.length();
         }
 
         void add(Selection selection) {

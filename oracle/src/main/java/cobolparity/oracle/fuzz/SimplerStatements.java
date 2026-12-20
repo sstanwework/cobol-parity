@@ -86,6 +86,12 @@ final class SimplerStatements {
                     others.add(List.of(evaluate.withSelections(evaluate.subjects(), rest)));
                 }
             }
+            if (!evaluate.other().isEmpty()) {
+                // What stands behind WHEN OTHER moves to the last WHEN in front of it.
+                int last = evaluate.whens().size() - 1;
+                List<List<SourceStatement>> bodies = with(evaluate.bodies(), last, evaluate.other());
+                others.add(List.of(evaluate.withBodies(with(bodies, last + 1, List.of()))));
+            }
         }
         for (int i = 0; i < statement.bodies().size(); i++) {
             List<SourceStatement> body = statement.bodies().get(i);

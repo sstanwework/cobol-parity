@@ -72,7 +72,7 @@ class ShrinkerTest {
 
     /** The first generated programs that fail. */
     private static List<SourceProgram> failing(Predicate<SourceProgram> fails, int count) {
-        return LongStream.rangeClosed(1, 1000)
+        return LongStream.rangeClosed(1, 2000)
                 .mapToObj(seed -> ProgramGenerator.generate(seed, 30))
                 .filter(fails)
                 .limit(count)
