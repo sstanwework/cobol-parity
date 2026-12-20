@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import cobolparity.oracle.generator.Look;
+import cobolparity.oracle.generator.SourceProcedure;
 import cobolparity.oracle.generator.SourceProgram;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -40,14 +41,17 @@ class SimplificationsTest {
         return paragraph.strip().replaceAll("\\s+", " ").replaceFirst("\\.$", "");
     }
 
-    /** The first paragraph of every program that is tried and is smaller. */
+    /** The first paragraph of every program that is tried, is smaller, and still has both of its paragraphs. */
     private static List<String> tried(String statements) {
         SourceProgram program = program(statements);
         assertEquals(statements, firstParagraph(program));
         List<String> tried = new ArrayList<>();
         Simplifications.ALL.forEach(simplification -> simplification.apply(program).stream()
                 .filter(candidate -> ProgramSize.of(candidate).compareTo(ProgramSize.of(program)) < 0)
-                .filter(candidate -> new String(candidate.source(), StandardCharsets.US_ASCII).contains("P-1.\n"))
+                .filter(candidate -> candidate.procedures().stream()
+                        .map(SourceProcedure::name)
+                        .toList()
+                        .equals(List.of("P-1", "P-2")))
                 .forEach(candidate -> tried.add(firstParagraph(candidate))));
         return tried;
     }
@@ -124,6 +128,89 @@ class SimplificationsTest {
                 "GO TO P-1 P-2 OF S-1 DEPENDING ON II",
                 "GO TO P-1 P-2 P-3 DEPENDING ON II",
                 "GO TO P-1 P-2 OF S-1 P-3 DEPENDING ON A");
+    }
+
+    /** What stands behind the header of the PROCEDURE DIVISION, in one line, of every program that is tried. */
+    private static void triesAllPrograms(String procedures, String... expected) {
+        String source = """
+                       IDENTIFICATION DIVISION.
+                       PROGRAM-ID. TEST.
+                       PROCEDURE DIVISION.
+                %s""".formatted(procedures);
+        SourceProgram program = SourceProgram.read(source.getBytes(StandardCharsets.US_ASCII)).orElseThrow();
+        List<String> tried = new ArrayList<>();
+        Simplifications.ALL.forEach(simplification -> simplification.apply(program).stream()
+                .filter(candidate -> ProgramSize.of(candidate).compareTo(ProgramSize.of(program)) < 0)
+                .forEach(candidate -> tried.add(procedures(candidate).strip().replaceAll("\\s+", " "))));
+        for (String one : expected) {
+            assertTrue(tried.contains(one), one + " is not among\n" + String.join("\n", tried));
+        }
+    }
+
+    @Test
+    void fewerParagraphs() {
+        triesAllPrograms(
+                """
+                           PERFORM MAIN-PART THRU LAST-PART.
+                           GO TO LAST-PART.
+                       MAIN-PART.
+                           DISPLAY 1.
+                       LAST-PART.
+                           DISPLAY 2.
+                """,
+                "STOP RUN.",
+                // Without a paragraph, and what is left of the statements that name it
+                "PERFORM LAST-PART. GO TO LAST-PART. LAST-PART. DISPLAY 2.",
+                "PERFORM MAIN-PART. MAIN-PART. DISPLAY 1.",
+                // Without a header
+                "DISPLAY 1. DISPLAY 2.",
+                "PERFORM LAST-PART. GO TO LAST-PART. DISPLAY 1. LAST-PART. DISPLAY 2.",
+                "PERFORM MAIN-PART. MAIN-PART. DISPLAY 1. DISPLAY 2.",
+                // With the statements in the place of the PERFORM
+                "DISPLAY 1. DISPLAY 2.",
+                // With shorter names
+                "PERFORM P1 THRU P2. GO TO P2. P1. DISPLAY 1. P2. DISPLAY 2.",
+                "PERFORM MAIN-PART THRU P2. GO TO P2. MAIN-PART. DISPLAY 1. P2. DISPLAY 2.");
+    }
+
+    @Test
+    void statementsInThePlaceOfAPerform() {
+        triesAllPrograms(
+                """
+                       FIRST-PART.
+                           IF 1 = 1 PERFORM SOME-PART 3 TIMES ELSE PERFORM OTHERS.
+                       SOME-PART.
+                           DISPLAY 1. DISPLAY 2.
+                       OTHERS SECTION.
+                           DISPLAY 3.
+                       LAST-PART.
+                           GO TO SOME-PART LAST-PART DEPENDING ON X.
+                """,
+                "FIRST-PART. IF 1 = 1 PERFORM 3 TIMES DISPLAY 1 DISPLAY 2 END-PERFORM ELSE PERFORM OTHERS. "
+                        + "OTHERS SECTION. DISPLAY 3. LAST-PART. GO TO LAST-PART DEPENDING ON X.",
+                "FIRST-PART. IF 1 = 1 PERFORM SOME-PART 3 TIMES ELSE DISPLAY 3 GO TO SOME-PART DEPENDING ON X. "
+                        + "SOME-PART. DISPLAY 1. DISPLAY 2.");
+    }
+
+    @Test
+    void fewerSections() {
+        triesAllPrograms(
+                """
+                       OLD SECTION.
+                       HERE. PERFORM HERE IN NEW.
+                       NEW SECTION.
+                       HERE. DISPLAY 2. STOP RUN.
+                """,
+                "OLD. HERE. PERFORM HERE IN NEW. NEW SECTION. HERE. DISPLAY 2. STOP RUN.",
+                "OLD SECTION. HERE. PERFORM HERE. NEW. HERE. DISPLAY 2. STOP RUN.",
+                "P1 SECTION. P2. PERFORM P2 OF P3. P3 SECTION. P2. DISPLAY 2. STOP RUN.",
+                "OLD SECTION. HERE. PERFORM HERE OF P3. P3 SECTION. HERE. DISPLAY 2. STOP RUN.");
+    }
+
+    /** A paragraph that performs itself and nothing else has nothing to put in the place of the PERFORM. */
+    @Test
+    void aParagraphThatPerformsItself() {
+        triesAllPrograms("       AGAIN. PERFORM AGAIN.\n", "STOP RUN.", "P1. PERFORM P1.");
     }
 
     private static String procedures(SourceProgram program) {

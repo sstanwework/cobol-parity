@@ -16,6 +16,7 @@ import cobolparity.oracle.generator.SourceCondition;
 import cobolparity.oracle.generator.SourceConditionName;
 import cobolparity.oracle.generator.SourceConditionName.Range;
 import cobolparity.oracle.generator.SourceItem;
+import cobolparity.oracle.generator.SourceLoop;
 import cobolparity.oracle.generator.SourceProgram;
 import cobolparity.oracle.generator.SourceStatement;
 import cobolparity.oracle.generator.SourceStatement.Arithmetic;
@@ -122,7 +123,7 @@ class ShrinkerTest {
 
     private static boolean anyStatement(SourceProgram program, Predicate<SourceStatement> test) {
         List<SourceStatement> found = new ArrayList<>();
-        Statements.visit(program.statements(), statement -> {
+        Statements.visit(program.allStatements(), statement -> {
             if (test.test(statement)) {
                 found.add(statement);
             }
@@ -437,6 +438,99 @@ class ShrinkerTest {
                 "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. SMALL.\n"
                         + "       PROCEDURE DIVISION.\n           STOP RUN.\n",
                 text(shrunk));
+    }
+
+
+    private static SourceProgram withParagraphs() {
+        return SourceProgram.read("""
+                       IDENTIFICATION DIVISION.
+                       PROGRAM-ID. PARAGRAPHS.
+                       DATA DIVISION.
+                       WORKING-STORAGE SECTION.
+                       01 PASSES PIC 9 VALUE 0.
+                       01 TOTAL PIC 9(4) VALUE 0.
+                       PROCEDURE DIVISION.
+                       MAIN-PART SECTION.
+                       MAIN-LINE.
+                           PERFORM ADD-UP THRU ADD-UP-EXIT
+                               VARYING PASSES FROM 1 BY 1 UNTIL PASSES > 4.
+                           IF TOTAL > 5
+                               PERFORM SHOW-IT IN OTHERS
+                           ELSE
+                               GO TO LAST-LINE.
+                           PERFORM 3 TIMES
+                               ADD 1 TO TOTAL
+                               IF TOTAL = 20 EXIT PERFORM END-IF
+                               PERFORM SHOW-IT IN OTHERS
+                           END-PERFORM.
+                       LAST-LINE.
+                           DISPLAY "END".
+                           STOP RUN.
+                       ADD-UP.
+                           ADD PASSES TO TOTAL.
+                           IF PASSES = 2 GO TO ADD-UP-EXIT.
+                           ADD 1 TO TOTAL.
+                       ADD-UP-EXIT.
+                           EXIT.
+                       OTHERS SECTION.
+                       SHOW-IT.
+                           DISPLAY TOTAL.
+                           IF PASSES = 5 EXIT PARAGRAPH END-IF.
+                           DISPLAY "NOT FIVE".
+                """.getBytes(StandardCharsets.US_ASCII)).orElseThrow();
+    }
+
+    /** What is left behind the header of the PROCEDURE DIVISION, in one line. */
+    private static String shrunkParagraphs(Predicate<SourceStatement> error) {
+        Judge judge = new InventedError(program -> anyStatement(program, error));
+        String source = text(shrink(judge, withParagraphs()).program());
+        assertTrue(Frontend.compile(source.getBytes(StandardCharsets.US_ASCII)).workingStorage().isEmpty(), source);
+        return source.substring(source.indexOf("PROCEDURE DIVISION.") + 19).strip().replaceAll("\\s+", " ");
+    }
+
+    @Test
+    void paragraphsThatTheErrorDoesNotNeedGo() {
+        assertEquals("DISPLAY \"NOT FIVE\".", shrunkParagraphs(statement ->
+                statement.equals(display("NOT FIVE").with(statement.period(), List.of()))));
+        assertEquals("EXIT PARAGRAPH.", shrunkParagraphs(statement ->
+                statement instanceof SourceStatement.Exit exit && exit.part().equals("PARAGRAPH")));
+        assertEquals("PERFORM EXIT PERFORM END-PERFORM.", shrunkParagraphs(statement ->
+                statement instanceof SourceStatement.Exit exit && exit.part().equals("PERFORM")));
+        assertEquals("GO TO P1. P1.", shrunkParagraphs(SourceStatement.GoTo.class::isInstance));
+        assertEquals("PERFORM P1. P1.", shrunkParagraphs(SourceStatement.Perform.class::isInstance));
+        assertEquals("PERFORM P1 THRU P2. P1. P2.", shrunkParagraphs(statement ->
+                statement instanceof SourceStatement.Perform perform && perform.last().isPresent()));
+    }
+
+    private static boolean adds(SourceStatement statement) {
+        return statement instanceof Arithmetic;
+    }
+
+    /** As if an addition in a loop with VARYING went wrong, in a paragraph or between PERFORM and END-PERFORM. */
+    private static boolean addsInALoop(SourceProgram program) {
+        return anyStatement(program, statement -> switch (statement) {
+            case SourceStatement.Perform perform -> perform.loop() instanceof SourceLoop.Varying
+                    && program.procedures().stream()
+                            .filter(procedure -> procedure.name().equals(perform.first().name()))
+                            .anyMatch(procedure -> Statements.any(procedure.statements(), ShrinkerTest::adds));
+            case SourceStatement.InlinePerform perform -> perform.loop() instanceof SourceLoop.Varying
+                    && Statements.any(perform.statements(), ShrinkerTest::adds);
+            default -> false;
+        });
+    }
+
+    /** A PERFORM whose statements an error needs is replaced by them. */
+    @Test
+    void statementsTakeThePlaceOfAPerform() {
+        Judge judge = new InventedError(ShrinkerTest::addsInALoop);
+        String source = text(shrink(judge, withParagraphs()).program());
+        assertTrue(
+                source.endsWith("""
+                           PERFORM VARYING A FROM 1 BY 1 UNTIL A > 4
+                               ADD 1 TO A
+                           END-PERFORM.
+                """),
+                source);
     }
 
     /** The result still fails, is in the subset, is the same every time and cannot be reduced further. */

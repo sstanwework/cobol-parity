@@ -31,6 +31,7 @@ final class Simplifications {
     /** In the order in which they are used: first what removes most, last what is only about looks. */
     static final List<Function<SourceProgram, List<SourceProgram>>> ALL = List.of(
             program -> List.of(program.withPlainLayout()),
+            SimplerProcedures::fewer,
             Simplifications::fewerStatements,
             Simplifications::fewerItems,
             Simplifications::fewerConditionNames,
@@ -74,7 +75,7 @@ final class Simplifications {
     }
 
     /** Without any paragraph there has to be a statement, so it is a STOP RUN if none is left. */
-    private static List<SourceStatement> neverNothing(SourceProgram program, List<SourceStatement> statements) {
+    static List<SourceStatement> neverNothing(SourceProgram program, List<SourceStatement> statements) {
         return statements.isEmpty() && program.procedures().isEmpty()
                 ? List.of(new Stop(true, List.of()))
                 : statements;
@@ -316,6 +317,8 @@ final class Simplifications {
                 candidates.add(renamed(program, i, j));
             }
         }
+        List<String> names = program.items().stream().flatMap(item -> namesOf(item).stream()).toList();
+        candidates.addAll(SimplerProcedures.withShorterNames(program, names));
         candidates.add(program.withName("SMALL"));
         return candidates;
     }
