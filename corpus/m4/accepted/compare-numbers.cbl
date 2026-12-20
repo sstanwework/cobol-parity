@@ -1,5 +1,6 @@
       * Two numbers are compared by their value, whatever their sizes
-      * and decimal places are. A negative zero equals zero.
+      * and decimal places are. A negative zero equals zero. VALUE -0
+      * stores no sign, but a MOVE of -0.0 does.
        IDENTIFICATION DIVISION.
        PROGRAM-ID. M4-COMPARE-NUMBERS.
        DATA DIVISION.
@@ -26,4 +27,7 @@
            IF Z < 0 DISPLAY "LESS" ELSE DISPLAY "NOT LESS".
            IF A = 5.00 DISPLAY "EQUAL" ELSE DISPLAY "NOT EQUAL".
            IF 5.5 > M DISPLAY "GREATER" ELSE DISPLAY "NOT GREATER".
+           MOVE -0.0 TO Z.
+           IF Z = 0 DISPLAY "ZERO" ELSE DISPLAY "NOT ZERO".
+           IF Z < 0 DISPLAY "LESS" ELSE DISPLAY "NOT LESS".
            STOP RUN.

@@ -90,6 +90,7 @@ class RejectedCorpusTest:
     "m4/rejected/when-range-of-conditions.cbl" -> UnsupportedFeature("range of conditions", 9),
     "m4/rejected/when-without-statements.cbl" ->
       UnsupportedFeature("WHEN with END-EVALUATE where a statement is expected", 11),
+    "m4/rejected/zero-in-front-of-and.cbl" -> UnsupportedFeature("test for ZERO in front of AND or OR", 9),
   )
 
   @Test def everyRejectedProgramHasAnExpectation(): Unit =

@@ -1,5 +1,6 @@
       * POSITIVE, NEGATIVE and ZERO compare with zero. A negative zero
-      * is zero and neither of the other two.
+      * is zero and neither of the other two. VALUE -0 stores no sign,
+      * but a MOVE of -0.0 does.
        IDENTIFICATION DIVISION.
        PROGRAM-ID. M4-SIGN-CONDITION.
        DATA DIVISION.
@@ -27,4 +28,8 @@
            IF F IS ZERO DISPLAY "F0".
            IF F IS POSITIVE DISPLAY "F+".
            IF F IS NEGATIVE DISPLAY "F-".
+           MOVE -0.0 TO C.
+           IF C IS POSITIVE DISPLAY "C+".
+           IF C IS NEGATIVE DISPLAY "C-".
+           IF C IS ZERO DISPLAY "C0".
            STOP RUN.

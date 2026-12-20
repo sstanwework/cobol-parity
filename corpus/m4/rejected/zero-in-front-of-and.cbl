@@ -1,0 +1,10 @@
+      * GnuCOBOL compiles B = 7 AND A IS ZERO, but not this.
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. M4-ZERO-IN-FRONT-OF-AND.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01  A PIC 9(3) VALUE 0.
+       01  B PIC 9(3) VALUE 7.
+       PROCEDURE DIVISION.
+           IF A IS ZERO AND B = 7 DISPLAY "BOTH".
+           STOP RUN.

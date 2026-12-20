@@ -6,6 +6,7 @@
        WORKING-STORAGE SECTION.
        01  A PIC 9 VALUE 3.
        01  B PIC 9 VALUE 4.
+       01  C PIC 9 VALUE 3.
        PROCEDURE DIVISION.
            IF A = B DISPLAY "01".
            IF A < B DISPLAY "02".
@@ -39,4 +40,11 @@
            IF A>=2 DISPLAY "30".
            IF 3=A DISPLAY "31".
            IF A NOT IS = B DISPLAY "32".
+           IF A < C DISPLAY "33".
+           IF A > C DISPLAY "34".
+           IF A <= C DISPLAY "35".
+           IF A >= C DISPLAY "36".
+           IF A NOT < C DISPLAY "37".
+           IF A NOT > C DISPLAY "38".
+           IF A <> C DISPLAY "39".
            STOP RUN.

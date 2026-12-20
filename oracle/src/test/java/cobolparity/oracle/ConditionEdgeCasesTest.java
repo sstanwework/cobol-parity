@@ -76,10 +76,10 @@ class ConditionEdgeCasesTest {
 
     /** Texts for a field of three characters that are no number, or not one of three digits. */
     private static final List<String> BAD_DIGITS =
-            List.of("   ", "  5", "5  ", "12 ", "1A3", "12A", "12}", "-12", "1.2", "~~~", "12p");
+            List.of("   ", "  5", "5  ", "12 ", "1A3", "12A", "12}", "-12", "1.2", "~~~", "12p", "00p");
 
     private static final List<String> TEXTS =
-            List.of(" ", "A", "AB", "AB ", "ABC", "ABCD", " AB", "a", "~", "5", "005", "5  ", "-5", "999", "0");
+            List.of(" ", "A", "AB", "AB ", "ABC", "ABCD", " AB", "a", "~", "5", "005", "5  ", "-5", "-99", "999", "0");
 
     @TestFactory
     List<DynamicTest> conditionsMatchGnuCobol() {
@@ -101,6 +101,7 @@ class ConditionEdgeCasesTest {
                         group("expressions", expressions()),
                         group("division by zero", divisionsByZero()),
                         group("conditions of several parts", severalParts()),
+                        group("parts that are not looked at", partsNotLookedAt()),
                         group("condition names", conditionNames()),
                         group("SET", set()),
                         group("EVALUATE with one subject", evaluateValue()),
@@ -343,6 +344,22 @@ class ConditionEdgeCasesTest {
         return checks;
     }
 
+    /** Reading A changes its last byte, so the bytes at the end tell whether the second part was looked at. */
+    private static List<Check> partsNotLookedAt() {
+        List<Check> checks = new ArrayList<>();
+        List<String> seconds = List.of("B# < A#", "A# < 5.5", "A# = 5.5", "A# < 1000", "A# + 1 > B#", "A# NUMERIC");
+        for (String first : List.of("B# = 1", "B# = 2", "NOT B# = 1")) {
+            for (String joined : List.of(" AND ", " OR ")) {
+                for (String second : seconds) {
+                    List<String> entries = List.of("01 A# PIC S9(3) VALUE \"12A\"", "01 B# PIC S9(3) VALUE 1");
+                    checks.add(condition(first + joined + second, entries));
+                    checks.add(condition(second + joined + first, entries));
+                }
+            }
+        }
+        return checks;
+    }
+
     private static List<Check> conditionNames() {
         List<Check> checks = new ArrayList<>();
         List<String> values = List.of("5", "-5", "0 5 999", "1 THRU 5", "5 THRU 1", "-0", "999", "1000", "-1000",
@@ -376,6 +393,10 @@ class ConditionEdgeCasesTest {
                     checks.add(new Check("SET N# TO " + truth + ".\n" + afterwards, entries));
                 }
             }
+        }
+        for (String value : List.of("1 2", "1 THRU 5", "5 THRU 1 3", "\"7\" 8", "ZERO 1")) {
+            checks.add(new Check("SET N# TO TRUE.\n" + condition("N#", List.of()).statement(),
+                    List.of("01 A# PIC 9(3) VALUE 999", "88 N# VALUES " + value)));
         }
         return checks;
     }
