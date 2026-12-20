@@ -16,6 +16,7 @@ The subset is deliberately small:
 - `MOVE` of items, literals, `SPACE` and `ZERO` between every pairing GnuCOBOL compiles
 - `ADD`, `SUBTRACT`, `MULTIPLY`, `DIVIDE` and `COMPUTE`, with `GIVING`, `REMAINDER`, `ROUNDED` and the
   `SIZE ERROR` phrases, calculated with exact decimals
+- `IF` and `EVALUATE` with comparisons, class and sign conditions, condition names (level 88), and `SET`
 - `DISPLAY` of items and literals, and `STOP RUN`
 - fixed-format source: sequence numbers, comment lines, literals continued across lines
 
@@ -34,7 +35,7 @@ That is enough for a program like this one, which prints `REFUND  -00042.50`:
            STOP RUN.
 ```
 
-There is no control flow or file handling yet. A program that uses anything outside the subset is
+There are no paragraphs, no `PERFORM` and no file handling yet. A program that uses anything outside the subset is
 rejected at compile time, with the construct and its line. It is never run approximately:
 
 ```
@@ -107,7 +108,7 @@ Without GnuCOBOL, `./gradlew test -PskipOracle` runs the tests that do not need 
 
 None of this exists yet. In the order planned:
 
-1. Control flow
+1. Paragraphs and `PERFORM`
 2. Files and `SORT`
 3. A job layer: chains of steps with checkpoint and restart
 4. Shadow run: a service that compares two systems side by side

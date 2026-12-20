@@ -23,10 +23,10 @@ Gradle multi-module build. A module depends only on modules above it in this tab
 
 | Module     | Language          | Responsibility | State |
 |------------|-------------------|----------------|-------|
-| `ir`       | Java              | Typed intermediate representation: sealed interfaces and records. No logic. | M3 subset |
-| `frontend` | Scala 3           | Fixed-format lexer, COPY/REPLACE preprocessing, parser, PIC typing. Emits `ir`. | M3 subset |
-| `runtime`  | Java              | Storage and data representation: decimals, overlays, collation, MOVE and arithmetic rules. | fields over bytes, `MOVE`, exact decimals, what `DISPLAY` shows |
-| `engine`   | Java              | Interprets `ir` over `runtime`: control flow, file I/O, SORT. | M3 subset |
+| `ir`       | Java              | Typed intermediate representation: sealed interfaces and records. No logic. | M4 subset |
+| `frontend` | Scala 3           | Fixed-format lexer, COPY/REPLACE preprocessing, parser, PIC typing. Emits `ir`. | M4 subset |
+| `runtime`  | Java              | Storage and data representation: decimals, overlays, collation, MOVE and arithmetic rules. | fields over bytes, `MOVE`, exact decimals, comparing, character classes, what `DISPLAY` shows |
+| `engine`   | Java              | Interprets `ir` over `runtime`: control flow, file I/O, SORT. | M4 subset |
 | `oracle`   | Java              | GnuCOBOL harness, program and data generators, byte differ, seed shrinker. | harness, byte differ, program generator, fuzz runner, shrinker, rule coverage |
 | `jobs`     | Java              | Step chains as DAGs, condition codes, checkpoint/restart, crash injection, Airflow export. | not started |
 | `shadow`   | Java, Spring Boot | Side-by-side reconciliation service and performance lab. | not started |
@@ -60,6 +60,18 @@ reported.
 - `runtime` reads a field as an exact decimal, divides with the precision of GnuCOBOL, and cuts or
   rounds the result to the decimals of its receiver. Then it stores the digits with the rules of `MOVE`.
 - `engine` calculates an expression, stores into each receiver and runs the `SIZE ERROR` phrase.
+
+## Conditions
+
+[ADR-0006](adr/0006-conditions.md) has the reasons.
+
+- `frontend` reads a condition from left to right with a stack, as GnuCOBOL does. Only that gives the parts
+  that are left out, as in `NOT A = 5 OR 6`, the same meaning. `IF` and `EVALUATE` both become a `Choice`.
+  Condition names and sign conditions become comparisons, and `SET` becomes a `Move`.
+- `runtime` compares two fields, or a field and a literal, in the ways of GnuCOBOL. Some of them repair the
+  sign of a field in storage.
+- `engine` tries the branches of a `Choice` in order. It stops reading a condition as soon as the answer is
+  certain, because reading can change storage.
 
 ## Tests
 
