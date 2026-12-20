@@ -65,6 +65,8 @@ class DataDivisionRejectionTest extends Checks:
       "01  FILLER PIC X." -> "FILLER item",
       "01  DATE PIC X." -> "reserved word DATE as data name",
       "01  count PIC X." -> "reserved word COUNT as data name",
+      "01  INCLUDE PIC X." -> "reserved word INCLUDE as data name",
+      "01  Process PIC X." -> "reserved word PROCESS as data name",
       "01  12 PIC X." -> "numeric literal as data name",
       "01  \"A\" PIC X." -> "alphanumeric literal as data name",
     )

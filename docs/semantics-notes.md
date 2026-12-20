@@ -374,6 +374,10 @@ does not compile `A = N`, but compiles `A = (N)` and takes it for `N`.
   takes every other word. The list was made by compiling one program for each of the 1,146 words
   that `cobc` lists as reserved words, intrinsic functions, mnemonic names and system names, with
   the word as an item that is declared, displayed and moved. Words that compiled also ran correctly.
+- **rejected** Two more words do not work as a data name, although `cobc` does not list them: `PROCESS`
+  and `INCLUDE`. They are directives. `cobc` skips the rest of a line behind `PROCESS` with a warning,
+  and looks for a file behind `INCLUDE`. They are the only ones among the 2,300 other words in capitals
+  that occur inside of `cobc` and its library. The front end refuses both.
 - **`name-free-word`** `CONSOLE`, `PRINTER` and `MAX` are among the words that can be used.
   (`data-names`)
 - **`name-longest`** A name can have 63 characters. (`data-names`)
@@ -392,7 +396,7 @@ does not compile `A = N`, but compiles `A = (N)` and takes it for `N`.
 - **rejected** A name longer than 31 characters does not compile.
 - **rejected** Most reserved words compile as a program name, even `IS` and `DATE`. These do not, in
   any spelling: `END-OF-PAGE`, `EOP`, `FUNCTION`, `INVALID`, `NULL`, `OVERFLOW`, `PIC`, `PICTURE`,
-  `SUPPRESS`, `WHEN`.
+  `PROCESS`, `SUPPRESS`, `WHEN`.
 - **rejected** The front end rejects all of these. Its list was made by compiling and running one
   program for each of about 5,000 names: every reserved word, every name visible in the C code
   generated for an M0 program, every function exported by the C library, the maths library and

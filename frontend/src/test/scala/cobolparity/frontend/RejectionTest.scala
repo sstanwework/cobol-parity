@@ -72,7 +72,8 @@ class RejectionTest extends Checks:
   private def named(name: String): Array[Byte] = Src((header(name) :+ code("    STOP RUN."))*)
 
   @Test def wordsGnuCobolRefusesAsProgramName(): Unit =
-    for name <- Seq("END-OF-PAGE", "EOP", "FUNCTION", "INVALID", "NULL", "OVERFLOW", "PIC", "PICTURE", "SUPPRESS", "WHEN") do
+    val names = "END-OF-PAGE EOP FUNCTION INVALID NULL OVERFLOW PIC PICTURE PROCESS SUPPRESS WHEN"
+    for name <- names.split(" ") do
       assertRejected(named(name), s"reserved word $name as program name", 2)
       assertRejected(named(name.toLowerCase), s"reserved word $name as program name", 2)
 

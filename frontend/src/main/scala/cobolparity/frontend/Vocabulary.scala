@@ -52,4 +52,4 @@ private[frontend] object Vocabulary:
     divisions ++ identificationParagraphs ++ figurativeConstants ++ verbs ++ displayClauses.keySet ++
       Set("PROGRAM-ID", "DIVISION", "SECTION", "RUN", "WITH", "NO", "ADVANCING", "END", "PROGRAM") ++
       // Refused by GnuCOBOL as a program name, in any spelling.
-      Set("END-OF-PAGE", "EOP", "FUNCTION", "INVALID", "OVERFLOW", "PIC", "PICTURE", "WHEN")
+      Set("END-OF-PAGE", "EOP", "FUNCTION", "INVALID", "OVERFLOW", "PIC", "PICTURE", "PROCESS", "WHEN")
