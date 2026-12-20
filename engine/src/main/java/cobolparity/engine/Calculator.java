@@ -22,7 +22,7 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Optional;
 
-/** Carries out the arithmetic statements of one run. An empty result is that of a division by zero. */
+/** Does the arithmetic of one run. An empty result is that of a division by zero. */
 final class Calculator {
     private final WorkingStorage storage;
     private final LiteralRegisters literals = new LiteralRegisters();
@@ -51,7 +51,7 @@ final class Calculator {
     }
 
     private boolean compute(Compute statement, boolean protect) {
-        Optional<BigDecimal> result = evaluate(statement.expression());
+        Optional<BigDecimal> result = evaluate(statement.expression()).result();
         boolean sizeError = false;
         for (Receiver receiver : statement.receivers()) {
             sizeError |= store(result, receiver, protect);
@@ -63,8 +63,7 @@ final class Calculator {
         Expression operand = statement.operand();
         // A sum is worked out once. A single operand is read again for each receiver, and one of them can be the
         // operand itself.
-        Optional<Optional<BigDecimal>> sum =
-                operand instanceof Operation ? Optional.of(evaluate(operand)) : Optional.empty();
+        Optional<Value> sum = operand instanceof Operation ? Optional.of(evaluate(operand)) : Optional.empty();
         boolean shortcut = !protect && takesShortcut(statement);
         boolean sizeError = false;
         for (Receiver receiver : statement.receivers()) {
@@ -77,10 +76,9 @@ final class Calculator {
                     Arithmetic.subtractWhole(field, field(operand));
                 }
             } else {
-                Optional<BigDecimal> old = Optional.of(read(field));
-                Optional<BigDecimal> result =
-                        apply(statement.operator(), old, sum.orElseGet(() -> evaluate(operand)));
-                sizeError |= store(result, receiver, protect);
+                Value old = Value.of(read(field));
+                Value result = apply(statement.operator(), old, sum.orElseGet(() -> evaluate(operand)));
+                sizeError |= store(result.result(), receiver, protect);
             }
         }
         return sizeError;
@@ -140,24 +138,33 @@ final class Calculator {
     }
 
     /**
+     * Compares two expressions. The result is negative, zero or positive, as the left one is less than, equal to or
+     * greater than the right one.
+     */
+    int compare(Expression left, Expression right) {
+        BigDecimal first = evaluate(left).comparable();
+        return first.compareTo(evaluate(right).comparable());
+    }
+
+    /**
      * The value of an expression. A long sum is as deep as it is long, so only the right sides of operations
      * recurse.
      */
-    private Optional<BigDecimal> evaluate(Expression expression) {
+    private Value evaluate(Expression expression) {
         Deque<Operation> waiting = new ArrayDeque<>();
         Expression first = expression;
         while (first instanceof Operation operation) {
             waiting.push(operation);
             first = operation.left();
         }
-        Optional<BigDecimal> result = first instanceof Negation negation
-                ? rightSide(negation.operand()).map(BigDecimal::negate)
-                : Optional.of(read(field(first)));
+        Value result = first instanceof Negation negation
+                ? rightSide(negation.operand()).negated()
+                : Value.of(read(field(first)));
         while (!waiting.isEmpty()) {
             Operation operation = waiting.pop();
-            Optional<BigDecimal> right = rightSide(operation.right());
-            if (isSum(operation) && operation.right() instanceof NumericLiteral literal) {
-                result.ifPresent(left -> literals.linedUpWith(literal, left.scale()));
+            Value right = rightSide(operation.right());
+            if (isSum(operation) && operation.right() instanceof NumericLiteral literal && result.exists()) {
+                literals.linedUpWith(literal, result.number().scale());
             }
             result = apply(operation.operator(), result, right);
         }
@@ -165,31 +172,63 @@ final class Calculator {
     }
 
     /** The value of what stands behind an operator. A literal has a register there. */
-    private Optional<BigDecimal> rightSide(Expression expression) {
+    private Value rightSide(Expression expression) {
         if (!(expression instanceof NumericLiteral literal)) {
             return evaluate(expression);
         }
         BigDecimal number = literals.withPlaces(literal, read(Field.of(literal)));
         observer.literalRead(literal, number);
-        return Optional.of(number);
+        return Value.of(number);
     }
 
     private static boolean isSum(Operation operation) {
         return operation.operator() == Operator.ADD || operation.operator() == Operator.SUBTRACT;
     }
 
-    private Optional<BigDecimal> apply(
-            Operator operator, Optional<BigDecimal> left, Optional<BigDecimal> right) {
-        if (left.isEmpty() || right.isEmpty()) {
-            return Optional.empty();
+    private Value apply(Operator operator, Value left, Value right) {
+        if (!left.exists() || !right.exists()) {
+            return Value.none(left.number());
         }
-        BigDecimal a = left.get();
-        BigDecimal b = right.get();
+        BigDecimal a = left.number();
+        BigDecimal b = right.number();
         return switch (operator) {
-            case ADD -> Optional.of(a.add(b));
-            case SUBTRACT -> Optional.of(a.subtract(b));
-            case MULTIPLY -> Optional.of(a.multiply(b));
-            case DIVIDE -> divide(a, b);
+            case ADD -> Value.of(a.add(b));
+            case SUBTRACT -> Value.of(a.subtract(b));
+            case MULTIPLY -> Value.of(a.multiply(b));
+            case DIVIDE -> divide(a, b).map(Value::of).orElse(Value.none(a));
         };
+    }
+
+    /**
+     * What an expression gives.
+     *
+     * @param number the result. If there is none, the left side of the operation that should have given it
+     * @param exists false after a division by zero, and for everything calculated from that
+     */
+    private record Value(BigDecimal number, boolean exists) {
+        /** GnuCOBOL marks a missing result with this scale. It never checks for that when it compares. */
+        private static final int NO_RESULT = -32768;
+
+        static Value of(BigDecimal number) {
+            return new Value(number, true);
+        }
+
+        static Value none(BigDecimal left) {
+            return new Value(left, false);
+        }
+
+        /** Zero minus the value. */
+        Value negated() {
+            return exists ? of(number.negate()) : none(BigDecimal.ZERO);
+        }
+
+        Optional<BigDecimal> result() {
+            return exists ? Optional.of(number) : Optional.empty();
+        }
+
+        /** The number that a comparison sees. A missing result has the digits of {@code number} and a huge size. */
+        BigDecimal comparable() {
+            return exists ? number : new BigDecimal(number.unscaledValue(), NO_RESULT);
+        }
     }
 }

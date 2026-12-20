@@ -2,6 +2,8 @@ package cobolparity.engine;
 
 import cobolparity.ir.AlphanumericLiteral;
 import cobolparity.ir.ArithmeticStatement;
+import cobolparity.ir.Branch;
+import cobolparity.ir.Choice;
 import cobolparity.ir.DataItem;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.Display;
@@ -24,12 +26,14 @@ public final class Interpreter {
 
     private final WorkingStorage storage;
     private final Calculator calculator;
+    private final Conditions conditions;
     private final OutputStream stdout;
     private final RunObserver observer;
 
     private Interpreter(Program program, OutputStream stdout, RunObserver observer) {
         this.storage = new WorkingStorage(program.workingStorage());
         this.calculator = new Calculator(storage, observer);
+        this.conditions = new Conditions(storage, calculator);
         this.stdout = stdout;
         this.observer = observer;
     }
@@ -75,6 +79,7 @@ public final class Interpreter {
                     yield false;
                 }
                 case ArithmeticStatement arithmetic -> execute(arithmetic);
+                case Choice choice -> execute(chosen(choice));
                 case StopRun stop -> true;
             };
             if (stopped) {
@@ -88,6 +93,16 @@ public final class Interpreter {
     private boolean execute(ArithmeticStatement statement) throws IOException {
         boolean sizeError = calculator.execute(statement);
         return execute(sizeError ? statement.phrases().onSizeError() : statement.phrases().notOnSizeError());
+    }
+
+    /** The statements of the first branch that applies. The conditions behind it are not looked at. */
+    private List<Statement> chosen(Choice choice) {
+        for (Branch branch : choice.branches()) {
+            if (conditions.holds(branch.condition())) {
+                return branch.statements();
+            }
+        }
+        return choice.otherwise();
     }
 
     /** Writes the operands with nothing between them, then a line feed unless NO ADVANCING. */

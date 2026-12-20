@@ -64,19 +64,21 @@ private[frontend] object UnreadableNumbers:
   /** Whether the lower half of some byte is more than 9. The sign of a number does not change that half. */
   private def hasRefusedByte(text: String): Boolean = text.exists(c => (c & 0x0f) > 9)
 
-  /** These statements, each followed by those in its SIZE ERROR phrases. */
+  /** These statements, each followed by those inside it. */
   private def withNested(statements: List[Statement]): List[Statement] = statements.flatMap {
     case a: ArithmeticStatement =>
       a :: withNested(a.phrases.onSizeError.asScala.toList ++ a.phrases.notOnSizeError.asScala)
+    case c: Choice =>
+      c :: withNested(c.branches.asScala.toList.flatMap(_.statements.asScala) ++ c.otherwise.asScala)
     case other => List(other)
   }
 
   /** The items whose number a statement reads in order to calculate. */
   private def calculatesWith(statement: Statement): List[String] = statement match
-    case u: Update                     => itemsIn(u.operand) ++ u.receivers.asScala.map(_.item.name)
-    case c: Compute                    => itemsIn(c.expression)
-    case d: DivideWithRemainder        => itemsIn(d.dividend) ++ itemsIn(d.divisor)
-    case _: (Display | Move | StopRun) => Nil
+    case u: Update                              => itemsIn(u.operand) ++ u.receivers.asScala.map(_.item.name)
+    case c: Compute                             => itemsIn(c.expression)
+    case d: DivideWithRemainder                 => itemsIn(d.dividend) ++ itemsIn(d.divisor)
+    case _: (Display | Move | Choice | StopRun) => Nil
 
   /** The items of an expression from left to right. A long sum is as deep as it is long, so this does not recurse. */
   private def itemsIn(expression: Expression): List[String] =

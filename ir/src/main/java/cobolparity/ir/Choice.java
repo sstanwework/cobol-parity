@@ -9,7 +9,7 @@ import java.util.List;
  * @param otherwise the statements to run when no branch does: those of ELSE or WHEN OTHER, or none
  * @param line the 1-based source line of the verb
  */
-public record Choice(List<Branch> branches, List<Statement> otherwise, int line) {
+public record Choice(List<Branch> branches, List<Statement> otherwise, int line) implements Statement {
     public Choice {
         branches = List.copyOf(branches);
         otherwise = List.copyOf(otherwise);

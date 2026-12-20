@@ -211,6 +211,8 @@ class ArithmeticTest extends Checks:
       case c: Compute => Compute(c.expression, c.receivers, both(c.phrases), 11)
       case d: DivideWithRemainder =>
         DivideWithRemainder(d.dividend, d.divisor, d.quotient, d.remainder, both(d.phrases), 11)
+      case c: Choice =>
+        Choice(c.branches.asScala.map(b => Branch(b.condition, all(b.statements))).asJava, all(c.otherwise), 11)
 
   @Test def sizeErrorPhrases(): Unit =
     for words <- Seq("ON SIZE ERROR", "SIZE ERROR") do

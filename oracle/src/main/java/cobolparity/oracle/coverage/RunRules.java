@@ -4,6 +4,7 @@ import cobolparity.engine.RunObserver;
 import cobolparity.ir.AlphanumericLiteral;
 import cobolparity.ir.AlphanumericType;
 import cobolparity.ir.ArithmeticStatement;
+import cobolparity.ir.Choice;
 import cobolparity.ir.DataItem;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.Display;
@@ -69,6 +70,7 @@ final class RunRules implements RunObserver {
             }
             case cobolparity.ir.Move move -> addIf(move.receivers().size() > 1, Rule.MOVE_SEVERAL);
             case ArithmeticStatement arithmetic -> {}
+            case Choice choice -> {}
             case StopRun stop -> {}
         }
     }
