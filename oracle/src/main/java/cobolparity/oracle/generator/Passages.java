@@ -62,7 +62,7 @@ final class Passages {
                 this::divisionsByZero, this::divisionsByZero,
                 this::spelledNumbers, this::numbersMoved, this::badBytesMoved, this::strangeBytes, this::textsMoved,
                 this::severalWhens, this::severalSubjects, this::evaluateInside,
-                this::ifInside, this::ifInside, this::phraseInside, this::conditionNames,
+                this::ifInside, this::ifInside, this::phraseInside, this::conditionNames, this::boundaries,
                 this::conditions, this::conditions, this::conditions, this::conditions, this::conditions);
         this.endings = List.of(this::stopInPhrase, this::stopInBranch, this::stopAndGoOn, this::openLine);
     }
@@ -308,6 +308,7 @@ final class Passages {
                 "MOVE", choices.between(1, 33) * 3 - choices.between(1, 2) + "", "TO", number,
                 "COMPUTE", first, "=", number, "/ 3 * 3",
                 "COMPUTE", second, "=", number, oneOf("+", "-"), choices.between(2, 9) + "", "*", number,
+                maybe("ADD " + number + " TO " + number + " " + first),
                 "DISPLAY", quotient, first, second);
     }
 
@@ -450,11 +451,12 @@ final class Passages {
     private String severalWhens() {
         String number = item("9(2)");
         int value = choices.between(5, 80);
+        int high = value + (choices.oneIn(2) ? 0 : choices.between(1, 9));
         int far = value + choices.between(10, 19);
         return lines(
                 "MOVE", value + "", "TO", number,
                 "EVALUATE", number,
-                "WHEN NOT", value - choices.between(1, 5) + "", "THRU", value + choices.between(0, 9) + "",
+                "WHEN NOT", value - choices.between(1, 5) + "", "THRU", high + "",
                 "DISPLAY", letter(),
                 oneOf("WHEN " + value + " WHEN " + far, "WHEN " + (value - 1) + " THRU " + far + " WHEN 0"),
                 "DISPLAY", letter(),
@@ -533,7 +535,7 @@ final class Passages {
                 true);
         String name = item.conditionNames().getFirst().name();
         return lines(
-                "MOVE", choices.between(low + 1, high) + "", "TO", item.name(),
+                "MOVE", choices.pick(List.of(low, high, choices.between(low + 1, high))) + "", "TO", item.name(),
                 shown(oneOf(name, "NOT " + name)),
                 "SET", name, "TO TRUE",
                 "DISPLAY", item.name(),
@@ -565,9 +567,9 @@ final class Passages {
                 () -> new Known("", number + oneOf(" < ", " NOT > ") + "-" + choices.between(1000, 9999)),
                 () -> new Known("", number + " / 99 > 0"),
                 () -> new Known("", number + " / 0 > " + oneOf("9", number)),
-                () -> differentBytes("9(3)", "NOT ="),
-                () -> differentBytes("9(3)", oneOf("<", "NOT =")),
-                () -> differentBytes("9(5)", "<"),
+                this::equalPictures,
+                this::equalPictures,
+                this::spacesInFront,
                 () -> text("X(4)", "\"ab\"", "%s " + oneOf("ALPHABETIC", "ALPHABETIC-LOWER", "NOT ALPHABETIC-UPPER")),
                 () -> new Known("", number + oneOf(" POSITIVE", " IS NOT NEGATIVE", " NOT ZERO")),
                 () -> new Known("", "(" + number + " = " + value + " OR " + other + " = " + (value + 1) + " AND "
@@ -576,16 +578,54 @@ final class Passages {
                 () -> new Known("", "(" + number + " = " + (value + 1) + oneOf(" OR ", " OR = ") + value + ")"),
                 () -> new Known("", "(" + number + " NOT = " + value + " OR " + (value + 1) + ")"),
                 () -> new Known("", "NOT (NOT " + number + " = " + value + " OR " + (value + 1) + ")"),
+                () -> comparedInParentheses(number, value),
                 () -> comparedInParentheses(number, value)));
-        StringBuilder before = new StringBuilder(lines("MOVE", value + "", "TO", number, other));
+        return lines("MOVE", value + "", "TO", number, other, allTrue(choices.between(3, 6), all));
+    }
+
+    /** Conditions about values that are zero, as long as they can be, or no number by a single byte. */
+    private String boundaries() {
+        int value = choices.between(1, 98);
+        String number = item("9(3)");
+        List<Supplier<Known>> all = new ArrayList<>(List.of(
+                () -> given("-0.0", "S9(3)", oneOf("%s = 0", "%s NOT < 0", "%s NOT NEGATIVE")),
+                () -> given("0", oneOf("9(3)", "S9(3)", "9V9"), oneOf("%s NOT POSITIVE", "%s NOT > 0")),
+                () -> given("-" + choices.between(1, 999), "S9(3)", "%s NUMERIC"),
+                () -> given(quoted(digits(2) + choices.pick("pqrstuvwxy")), "9(3)", "%s NOT NUMERIC"),
+                () -> given(quoted(" " + digits(2)), oneOf("9(3)", "S9(3)", "X(3)"), "%s NOT NUMERIC"),
+                () -> given(quoted("  " + digits(1)), "9(3)", "%s > -" + choices.between(1, 99)),
+                () -> given(choices.between(200, 999) + "", "9(3)", "%s < " + quoted("1000")),
+                () -> given(choices.between(200, 999) + "", "9(3)",
+                        oneOf("(%s) NOT < \"1000\"", "%s NOT < (\"1000\")", "(%s) > -1000")),
+                () -> given(quoted(digits(2) + choices.pick(NO_LAST_DIGIT)), "S9(3)",
+                        "%s NOT = 5.5 AND %s NOT NUMERIC"),
+                () -> text("X", quoted(choices.between(1, 9) + ""), "%s = -%s"),
+                () -> text("X(" + choices.between(4, 5) + ")", quoted("-" + choices.between(10, 99)), "%s = %s"),
+                () -> given(value + 1 + "", "9(3)", "%s / 0 > " + number + " / 0"),
+                () -> new Known("", "- (" + number + " / 0) = 0"),
+                () -> new Known("", number + " < " + value + ".5 + 0"),
+                () -> new Known("", number + " / 99 > 0"),
+                () -> new Known("", number + " / 0 * 0 > " + choices.between(1, 9))));
+        return lines("MOVE", value + "", "TO", number, allTrue(choices.between(3, 4), all));
+    }
+
+    /** An IF with some of the conditions, joined by AND, behind the statements that make them true. */
+    private String allTrue(int count, List<Supplier<Known>> all) {
+        StringBuilder before = new StringBuilder();
         StringBuilder condition = new StringBuilder();
-        for (int i = choices.between(3, 6); i > 0; i--) {
+        for (int i = 0; i < count; i++) {
             Known known = all.remove(choices.below(all.size())).get();
-            before.append(' ').append(known.before());
+            before.append(known.before()).append(' ');
             condition.append(condition.isEmpty() ? "" : " AND ").append(known.condition());
         }
         return lines(
-                before.toString(), "IF", condition.toString(), "DISPLAY", letter(), "ELSE DISPLAY", letter(), "END-IF");
+                before + "IF", condition.toString(), "DISPLAY", letter(), "ELSE DISPLAY", letter(), "END-IF");
+    }
+
+    /** @param condition with {@code %s} for the item, once or twice */
+    private Known given(String value, String picture, String condition) {
+        String item = item(picture);
+        return new Known(lines("MOVE", value, "TO", item), condition.formatted(item, item));
     }
 
     /** @param condition with {@code %s} for the item, and once more for a number with the same characters */
@@ -596,16 +636,38 @@ final class Passages {
         return new Known(lines("MOVE", value, "TO", item), condition.formatted(item, number));
     }
 
-    /** Two items with the same number if spaces in front do not count. */
-    private Known differentBytes(String picture, String operator) {
+    /**
+     * Two items with the same picture. The first one has a smaller first digit, but the letter behind it would make the
+     * number larger. Or they have the same number, if spaces in front do not count.
+     */
+    private Known equalPictures() {
+        if (choices.oneIn(4)) {
+            String picture = oneOf("9(2)V9", "9V99");
+            int number = choices.between(1, 99);
+            String left = fresh(picture, quoted(String.format(Locale.ROOT, "%3d", number)));
+            String right = fresh(picture, quoted(String.format(Locale.ROOT, "%03d", number)));
+            return new Known("", left + oneOf(" < ", " NOT = ") + right);
+        }
         String left = item("9(3)");
-        String right = item(picture);
+        String right = item("9(3)");
+        int first = choices.between(0, 8);
+        return new Known(
+                lines(
+                        "MOVE", quoted("" + first + choices.pick("DEFGQRXYZ") + digits(1)), "TO", left,
+                        "MOVE", first + 1 + digits(2), "TO", right),
+                left + " < " + right);
+    }
+
+    /** Two items with the same number if spaces in front do not count. */
+    private Known spacesInFront() {
+        String left = item("9(3)");
+        String right = item("9(5)");
         int number = choices.between(1, 99);
         return new Known(
                 lines(
                         "MOVE", quoted(String.format(Locale.ROOT, "%3d", number)), "TO", left,
                         "MOVE", number + "", "TO", right),
-                left + " " + operator + " " + right);
+                left + " < " + right);
     }
 
     /** The value in front is compared with what stands behind it. */

@@ -75,15 +75,15 @@ class ProgramGeneratorTest {
      */
     @Test
     void theSourceOfAFewSeedsIsPinned() {
-        assertEquals(6, ProgramGenerator.VERSION);
-        assertEquals("e81d14eaae19fac5", hash(1, SIZE));
-        assertEquals("6908c56c709ce862", hash(2, SIZE));
-        assertEquals("ac3181aee3c96618", hash(3, SIZE));
-        assertEquals("8f054eea7fc08a2b", hash(20_000, SIZE));
-        assertEquals("6ee6103af97e72a4", hash(Long.MAX_VALUE, SIZE));
-        assertEquals("a9c71ebe3ccff5d1", hash(-1, SIZE));
+        assertEquals(7, ProgramGenerator.VERSION);
+        assertEquals("3f3fcc59e1b1fa79", hash(1, SIZE));
+        assertEquals("2b074e1bf5cae608", hash(2, SIZE));
+        assertEquals("80a57fb1654d3ac5", hash(3, SIZE));
+        assertEquals("dcfd5852b9e51f2c", hash(20_000, SIZE));
+        assertEquals("0166a6c0a3403db0", hash(Long.MAX_VALUE, SIZE));
+        assertEquals("3a2a8654b386dea9", hash(-1, SIZE));
         assertEquals("f46ff4485d98a915", hash(7, 5));
-        assertEquals("e8368ba0fdc9794e", hash(7, 300));
+        assertEquals("675b41a1a5cd4ec5", hash(7, 300));
     }
 
     @Test
@@ -429,6 +429,7 @@ class ProgramGeneratorTest {
                 case Term.Text text -> "text";
                 case Term.Figurative constant -> constant.isSpace() ? "SPACE" : "ZERO";
             };
+            case Formula.Grouped(Formula.Value operand) -> "(" + side(operand) + ")";
             default -> "formula";
         };
     }
@@ -494,7 +495,8 @@ class ProgramGeneratorTest {
         }
         expected.addAll(List.of(
                 "item with item", "item with formula", "formula with item", "formula with formula",
-                "formula with number", "number with formula", "formula with ZERO", "ZERO with formula"));
+                "formula with number", "number with formula", "formula with ZERO", "ZERO with formula",
+                "(item) with number", "(item) with text", "item with (text)"));
         for (String inner : List.of("Relation", "Test", "Name", "Distributed", "Joined", "Negated", "Grouped")) {
             expected.add("NOT " + inner);
         }

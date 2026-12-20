@@ -204,8 +204,8 @@ class ShrinkerTest {
 
     @Test
     void generatedBranchesAreTakenApart() {
-        // Which condition is left depends on the program.
-        String outer = "(IF( \\S+){2,3}( CONTINUE ELSE)?|EVALUATE \\S+( [<=>]+ A)? WHEN ANY)";
+        // Which condition is left depends on the program. Two numbers alone cannot be compared.
+        String outer = "(IF(( \\S+){2,3}| # = # / #)( CONTINUE ELSE)?|EVALUATE \\S+( [<=>]+ A)? WHEN ANY)";
         for (String shrunk : shrunkStatements(ShrinkerTest::comparesARangeInABranch)) {
             assertTrue(shrunk.matches(outer + " EVALUATE A WHEN (\\S+|\" \") THRU (\\S+|\" \") CONTINUE\\."), shrunk);
         }
