@@ -15,8 +15,8 @@ import cobolparity.ir.RelationalOperator.*
  *           | condition {AND | OR} condition
  * relation  = [IS] [NOT] {= | < | > | <= | >= | <>}
  *           | [IS] [NOT] {EQUAL | EQUALS} [TO]
- *           | [IS] [NOT] {GREATER | LESS} [THAN] [OR {EQUAL | EQUALS | =} [TO]]
- *           | [IS] {> | <} OR {EQUAL | EQUALS | =} [TO]
+ *           | [IS] [NOT] {GREATER | LESS} [THAN] [OR {EQUAL | EQUALS} [TO]]
+ *           | [IS] {> | < | {GREATER | LESS} [THAN]} OR {{EQUAL | EQUALS} [TO] | =}
  * side      = expression | item | literal | SPACE | SPACES | ZERO | ZEROS | ZEROES
  * }}}
  *
@@ -101,6 +101,9 @@ private[frontend] final class Conditions(tokens: Tokens, items: Items):
       case "GREATER" | "LESS" =>
         advance()
         if isWord("THAN") then advance()
+        // Behind NOT, GnuCOBOL takes OR EQUAL but not the symbol.
+        if stack.endsWithNot && isWord("OR") && isSymbol("=", 1) then
+          unsupported(s"NOT ${word.upper} OR =", word.line)
         val equal = isWord("OR") && skipOrEqual()
         if word.upper == "GREATER" then stack.compare(if equal then GREATER_OR_EQUAL else GREATER)
         else stack.compare(if equal then LESS_OR_EQUAL else LESS)

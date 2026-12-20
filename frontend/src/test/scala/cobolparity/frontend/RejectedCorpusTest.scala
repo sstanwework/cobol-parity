@@ -79,6 +79,7 @@ class RejectedCorpusTest:
     "m4/rejected/if-without-statements.cbl" ->
       UnsupportedFeature("IF with ELSE where a statement is expected", 9),
     "m4/rejected/next-sentence.cbl" -> UnsupportedFeature("NEXT SENTENCE", 9),
+    "m4/rejected/not-greater-or-equals-sign.cbl" -> UnsupportedFeature("NOT GREATER OR =", 8),
     "m4/rejected/set-item.cbl" -> UnsupportedFeature("SET of item A", 8),
     "m4/rejected/sign-of-literal.cbl" -> UnsupportedFeature("sign condition for a literal", 8),
     "m4/rejected/unreadable-number-compared.cbl" ->
