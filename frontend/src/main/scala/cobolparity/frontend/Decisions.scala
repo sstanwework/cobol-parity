@@ -29,11 +29,16 @@ import scala.jdk.CollectionConverters.*
  *
  * @param statements reads the statements of a branch
  */
-private[frontend] final class Decisions(tokens: Tokens, items: Items, statements: Body => List[Statement]):
+private[frontend] final class Decisions(
+    tokens: Tokens,
+    items: Items,
+    operands: Operands,
+    statements: Body => List[Statement],
+):
   import Decisions.*
   import tokens.*
 
-  private val conditions = Conditions(tokens, items)
+  private val conditions = Conditions(tokens, items, operands)
   private val comparisons = Comparisons(items)
   /** How many EVALUATE statements the current token is in. */
   private var evaluates = 0

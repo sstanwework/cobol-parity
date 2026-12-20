@@ -31,15 +31,18 @@ import scala.jdk.CollectionConverters.*
  * [[Decisions]] those that have a condition.
  *
  * Anything else is rejected with an [[UnsupportedFeature]] that names the construct.
+ *
+ * @param foldsLiterals as in [[Operands]]
  */
-private[frontend] final class Parser(lexer: Lexer):
+private[frontend] final class Parser(lexer: Lexer, foldsLiterals: Boolean):
   private val tokens = Tokens(lexer)
   import tokens.*
 
   private var items = Items(tokens, Declarations(Nil, Nil))
   private var moves = Moves(tokens, items)
-  private var arithmetic = Arithmetic(tokens, items, body)
-  private var decisions = Decisions(tokens, items, body)
+  private var operands = Operands(tokens, items, foldsLiterals)
+  private var arithmetic = Arithmetic(tokens, items, operands, body)
+  private var decisions = Decisions(tokens, items, operands, body)
   /** How many statements and SIZE ERROR phrases the current statement is in. */
   private var depth = 0
 
@@ -49,8 +52,9 @@ private[frontend] final class Parser(lexer: Lexer):
     val declarations = if isWord("DATA") then DataDivision(tokens).parse() else Declarations(Nil, Nil)
     items = Items(tokens, declarations)
     moves = Moves(tokens, items)
-    arithmetic = Arithmetic(tokens, items, body)
-    decisions = Decisions(tokens, items, body)
+    operands = Operands(tokens, items, foldsLiterals)
+    arithmetic = Arithmetic(tokens, items, operands, body)
+    decisions = Decisions(tokens, items, operands, body)
     procedureDivisionHeader()
     val statements = procedureBody()
     UnreadableNumbers(declarations.items, statements).reject()
@@ -257,5 +261,8 @@ private[frontend] final class Parser(lexer: Lexer):
     StopRun(line)
 
 private[frontend] object Parser:
-  /** How deep statements can be nested, in IF, in EVALUATE and in SIZE ERROR phrases together. GnuCOBOL goes further than that. */
+  /**
+   * How deep statements can be nested, in IF, in EVALUATE and in SIZE ERROR phrases together. GnuCOBOL goes further
+   * than that.
+   */
   private val MaxDepth = 100

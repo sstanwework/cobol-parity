@@ -60,6 +60,17 @@ class FormulaTest extends Checks:
     assertReads("B / C * D / A", ((b / c) * d) / a)
     assertReads("B - C / D + A", (b - (c / d)) + a)
 
+  @Test def operationsOnLiteralsCanBeLeftForTheRun(): Unit =
+    val program = source("COMPUTE A = (2 + 3) * B.", "IF B > 2 * 3 STOP RUN.")
+    def ifGreater(limit: Expression) =
+      val branch = Branch(Relation(b, RelationalOperator.GREATER, limit), List[Statement](StopRun(12)).asJava)
+      Choice(List(branch).asJava, List.empty[Statement].asJava, 12)
+    assertAccepted(program, compute(n("5") * b, Receiver(a, false)), ifGreater(n("6")))
+    assertEquals(
+      List(compute((n("2") + n("3")) * b, Receiver(a, false)), ifGreater(n("2") * n("3"))),
+      Frontend.compileWithoutFolding(program).statements.asScala.toList,
+    )
+
   @Test def parentheses(): Unit =
     assertReads("(B + C) * D", (b + c) * d)
     assertReads("B - (C - D)", b - (c - d))

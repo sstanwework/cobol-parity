@@ -1,6 +1,5 @@
 package cobolparity.frontend
 
-import cobolparity.frontend.Operands.operation
 import cobolparity.frontend.Token.describe
 import cobolparity.ir.*
 
@@ -19,6 +18,7 @@ import cobolparity.ir.*
  */
 private[frontend] final class Formula(tokens: Tokens, operands: Operands):
   import Formula.*
+  import operands.operation
   import tokens.*
 
   def parse(): Expression =

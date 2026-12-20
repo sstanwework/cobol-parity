@@ -1,6 +1,5 @@
 package cobolparity.frontend
 
-import cobolparity.frontend.Operands.operation
 import cobolparity.frontend.Token.describe
 import cobolparity.ir.*
 
@@ -50,7 +49,7 @@ private[frontend] final case class Truth(
  * `A = 5 OR 6`. This is not a grammar, and it gives some conditions a meaning that nobody would expect. ADR-0006 has
  * examples.
  */
-private[frontend] final class ConditionStack(comparisons: Comparisons):
+private[frontend] final class ConditionStack(comparisons: Comparisons, operands: Operands):
   import ConditionStack.*
 
   private val stack = ArrayBuffer[Part | Mark]()
@@ -194,7 +193,7 @@ private[frontend] final class ConditionStack(comparisons: Comparisons):
   /** Returns whether the operator had what it needs. */
   private def carryOut(before: Option[Part | Mark], mark: Mark, last: Part): Boolean = (before, mark) match
     case (Some(left: Part), Mark.Calculation(o)) =>
-      val result = operation(o, number(left), number(last), last.line)
+      val result = operands.operation(o, number(left), number(last), last.line)
       replace(3, Value(result, left.line))
       true
     case (Some(left: Part), Mark.Comparison(o)) =>

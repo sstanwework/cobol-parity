@@ -22,7 +22,7 @@ import cobolparity.ir.RelationalOperator.*
  *
  * Behind AND and OR, the left side can be missing, and the relation as well. [[ConditionStack]] says what is meant.
  */
-private[frontend] final class Conditions(tokens: Tokens, items: Items):
+private[frontend] final class Conditions(tokens: Tokens, items: Items, operands: Operands):
   import Conditions.*
   import tokens.*
 
@@ -41,7 +41,7 @@ private[frontend] final class Conditions(tokens: Tokens, items: Items):
 
   /** Reads a condition, or something to compare, like [[whole]]. */
   def part(): Part =
-    val stack = ConditionStack(comparisons)
+    val stack = ConditionStack(comparisons, operands)
     while read(stack) do ()
     stack.finish(token)
 

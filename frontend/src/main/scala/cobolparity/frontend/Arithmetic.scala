@@ -1,6 +1,5 @@
 package cobolparity.frontend
 
-import cobolparity.frontend.Operands.operation
 import cobolparity.frontend.Token.describe
 import cobolparity.ir.*
 
@@ -35,12 +34,15 @@ import scala.jdk.CollectionConverters.*
  *
  * @param statements reads the statements of a SIZE ERROR phrase
  */
-private[frontend] final class Arithmetic(tokens: Tokens, items: Items, statements: Body => List[Statement]):
+private[frontend] final class Arithmetic(
+    tokens: Tokens,
+    items: Items,
+    operands: Operands,
+    statements: Body => List[Statement],
+):
   import Arithmetic.*
+  import operands.{operand, operation}
   import tokens.*
-
-  private val operands = Operands(tokens, items)
-  import operands.operand
 
   def add(): Statement =
     val line = token.line
