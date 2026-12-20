@@ -30,6 +30,16 @@ The generator knows the rules of the subset itself. It does not ask the front en
 fine, and nothing filters out a program that either side refuses. Such a refusal is a finding: either
 the generator, the front end or our idea of GnuCOBOL is wrong.
 
+### Passages for rules that chance does not reach
+
+*Added with generator version 6.*
+
+Some rules matter only when several statements fit together: a quotient that is rounded where that changes
+the remainder, or a literal that is used in a sum and later in a division. Statements drawn one by one
+get there in one of a hundred programs. So a program also gets a few short passages made for such rules,
+with random values, items and wording. A passage is written as COBOL text and read into the model. It
+does not know what GnuCOBOL does with it. All families of passages come once before one comes again.
+
 ### The generator builds a model, and a printer writes it down
 
 A program is a model of items, statements and layout. Layout means gaps, line breaks, comments, columns,

@@ -1,9 +1,11 @@
 package cobolparity.oracle.generator;
 
 import cobolparity.oracle.generator.Calculation.Listing;
+import cobolparity.oracle.generator.ConditionReader.Compared;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Deque;
 import java.util.HashMap;
@@ -18,23 +20,34 @@ import java.util.Set;
  * written out here and not taken from the front end.
  *
  * <p>An instance belongs to one program. It knows which numeric items can hold a byte that GnuCOBOL refuses to
- * calculate with once an item has 20 digits, and keeps such items out of calculations.
+ * calculate with once an item has 20 digits, and keeps such items out of calculations and of comparisons that read
+ * their number.
  */
 final class Limits {
     private static final int LONGEST_READABLE = 19;
     /** GnuCOBOL's compiler works out operations on literals, and is right up to this number of digits. */
     private static final int CONSTANT_DIGITS = 18;
+    private static final Formula ZERO = new Formula.Value(new Term.Figurative("ZERO"));
     private static final int MAX_REGISTERS = 31;
+    /** The same for one side of a comparison. */
+    private static final int MAX_REGISTERS_COMPARED = 30;
 
     private final Map<String, Picture> numbers = new HashMap<>();
+    /** The item that a condition name belongs to. */
+    private final Map<String, String> itemsOfNames = new HashMap<>();
+    private final Map<String, SourceConditionName> names = new HashMap<>();
     /** The numeric items that can hold such a byte. */
     private final Set<String> withText = new HashSet<>();
-    /** The long items that take part in a calculation somewhere. */
+    /** The long items whose number is read somewhere. */
     private final Set<String> calculated = new HashSet<>();
     /** Where each numeric item is moved to. */
     private final Map<String, Set<String>> moves = new HashMap<>();
 
     void add(SourceItem item) {
+        for (SourceConditionName name : item.conditionNames()) {
+            itemsOfNames.put(name.name(), item.name());
+            names.put(name.name(), name);
+        }
         Picture picture = item.picture();
         if (picture.text()) {
             return;
@@ -51,6 +64,51 @@ final class Limits {
     /** A letter, a point or anything else whose last four bits are not a digit. */
     private static boolean refused(String text) {
         return text.chars().anyMatch(c -> c % 16 > 9);
+    }
+
+    /** Whether the program stays in the subset with these statements. If so, they count from now on. */
+    boolean allow(List<SourceStatement> statements) {
+        List<Boolean> answers = new ArrayList<>();
+        Statements.visit(statements, statement -> answers.add(switch (statement) {
+            case SourceStatement.Move move -> allowMove(move.sender(), move.receivers());
+            case SourceStatement.Arithmetic arithmetic ->
+                allows(arithmetic.calculation()) && allowCalculation(CalculationGenerator.itemsRead(arithmetic));
+            case SourceStatement.If choice -> allowCondition(choice.condition());
+            case SourceStatement.Evaluate evaluate -> allow(evaluate);
+            case SourceStatement.Set set -> set.settings().stream()
+                    .allMatch(setting -> setting.names().stream().allMatch(name -> allowSet(name, setting.value())));
+            case SourceStatement.Display display -> true;
+            case SourceStatement.Continue nothing -> true;
+            case SourceStatement.Stop stop -> true;
+        }));
+        return !answers.contains(false);
+    }
+
+    private boolean allowSet(String name, boolean value) {
+        SourceConditionName moved = names.get(name);
+        return (value ? Optional.of(moved.values().getFirst().low()) : moved.whenFalse())
+                .filter(term -> allowMove(term, List.of(itemsOfNames.get(name))))
+                .isPresent();
+    }
+
+    private boolean allow(SourceStatement.Evaluate evaluate) {
+        List<Compared> compared = new ArrayList<>();
+        List<Selection> conditions = new ArrayList<>(evaluate.subjects());
+        for (SourceStatement.When when : evaluate.whens()) {
+            for (List<Selection> objects : when.alternatives()) {
+                conditions.addAll(objects);
+                for (int i = 0; i < objects.size(); i++) {
+                    if (evaluate.subjects().get(i) instanceof Selection.Values subject
+                            && objects.get(i) instanceof Selection.Values object) {
+                        compared.add(new Compared(subject.low(), object.low()));
+                        object.high().ifPresent(high -> compared.add(new Compared(subject.low(), high)));
+                    }
+                }
+            }
+        }
+        return allowCompared(compared)
+                && conditions.stream().allMatch(one ->
+                        !(one instanceof Selection.Whole whole) || allowCondition(whole.condition()));
     }
 
     /** Whether the program stays in the subset with this MOVE. If so, the MOVE counts from now on. */
@@ -94,6 +152,110 @@ final class Limits {
         }
     }
 
+    /** Whether the program stays in the subset with this condition. If so, it counts from now on. */
+    boolean allowCondition(SourceCondition condition) {
+        Optional<ConditionReader.Found> read = ConditionReader.read(condition);
+        if (read.isEmpty()) {
+            return false;
+        }
+        ConditionReader.Found found = read.get();
+        List<Compared> compared = new ArrayList<>(found.compared());
+        for (Formula side : found.signs()) {
+            compared.add(new Compared(side, ZERO));
+        }
+        for (String name : found.names()) {
+            Formula item = new Formula.Value(new Term.Item(itemsOfNames.get(name)));
+            for (SourceConditionName.Range range : names.get(name).values()) {
+                compared.add(new Compared(item, new Formula.Value(range.low())));
+                range.high().ifPresent(high -> compared.add(new Compared(item, new Formula.Value(high))));
+            }
+        }
+        return found.classes().stream().allMatch(side -> side instanceof Formula.Value(Term.Item item))
+                && found.ignored().stream().noneMatch(side -> kind(side) == Kind.NOT_ALLOWED)
+                && allowCompared(compared);
+    }
+
+    /** Whether the program stays in the subset with these comparisons. If so, they count from now on. */
+    boolean allowCompared(List<Compared> compared) {
+        List<String> read = new ArrayList<>();
+        for (Compared pair : compared) {
+            Kind left = kind(pair.left());
+            Kind right = kind(pair.right());
+            boolean literals = left.literal && right.literal;
+            boolean calculated = left == Kind.CALCULATED || right == Kind.CALCULATED;
+            boolean text = left.text || right.text;
+            if (left == Kind.NOT_ALLOWED || right == Kind.NOT_ALLOWED || literals || calculated && text) {
+                return false;
+            }
+            if (!text && !comparesBytes(pair)) {
+                read.addAll(itemsIn(pair.left()));
+                read.addAll(itemsIn(pair.right()));
+            }
+        }
+        return allowCalculation(read);
+    }
+
+    /** Whether both sides are items that look the same and have no sign. Then no number is read. */
+    private boolean comparesBytes(Compared pair) {
+        return pair.left() instanceof Formula.Value(Term.Item(String left))
+                && pair.right() instanceof Formula.Value(Term.Item(String right))
+                && !numbers.get(left).signed()
+                && numbers.get(left).sameTypeAs(numbers.get(right));
+    }
+
+    /** What stands on one side of a comparison. */
+    private enum Kind {
+        NUMBER(false, false),
+        TEXT(false, true),
+        NUMBER_LITERAL(true, false),
+        TEXT_LITERAL(true, true),
+        CALCULATED(false, false),
+        NOT_ALLOWED(false, false);
+
+        private final boolean literal;
+        private final boolean text;
+
+        Kind(boolean literal, boolean text) {
+            this.literal = literal;
+            this.text = text;
+        }
+    }
+
+    private Kind kind(Formula side) {
+        return switch (side) {
+            case Formula.Value(Term.Item(String name)) -> numbers.containsKey(name) ? Kind.NUMBER : Kind.TEXT;
+            case Formula.Value(Term.Figurative constant) ->
+                constant.isSpace() ? Kind.TEXT_LITERAL : Kind.NUMBER_LITERAL;
+            case Formula.Value(Term.Text text) -> Kind.TEXT_LITERAL;
+            case Formula.Value(Term.Number number) -> Kind.NUMBER_LITERAL;
+            case Formula.Grouped grouped -> kind(grouped.inner());
+            case Formula.Signed signed when signed.sign() == '+' -> kind(signed.operand());
+            default -> {
+                if (!allows(side, MAX_REGISTERS_COMPARED)) {
+                    yield Kind.NOT_ALLOWED;
+                }
+                yield isFolded(side) ? Kind.NUMBER_LITERAL : Kind.CALCULATED;
+            }
+        };
+    }
+
+    /** Whether the compiler makes a literal of a formula, be it one that it does not go on calculating with. */
+    private static boolean isFolded(Formula formula) {
+        return formula instanceof Formula.Operation operation
+                && constant(operation.left()).isPresent()
+                && constant(operation.right()).isPresent()
+                && constant(operation.operator(), constant(operation.left()).get(), constant(operation.right()).get())
+                        .isPresent();
+    }
+
+    /** The items of a formula. An alphanumeric one can only be all there is. */
+    private static List<String> itemsIn(Formula formula) {
+        if (formula instanceof Formula.Value value) {
+            return value.term() instanceof Term.Item item ? List.of(item.name()) : List.of();
+        }
+        return formula.parts().stream().flatMap(part -> itemsIn(part).stream()).toList();
+    }
+
     /** Whether these items can be calculated with. If so, they count as such from now on. */
     boolean allowCalculation(Collection<String> items) {
         List<String> longOnes =
@@ -108,9 +270,9 @@ final class Limits {
     /** Whether GnuCOBOL can work out a calculation, and gets its constants right. */
     static boolean allows(Calculation calculation) {
         return switch (calculation) {
-            case Calculation.Computed computed -> allows(computed.formula());
+            case Calculation.Computed computed -> allows(computed.formula(), MAX_REGISTERS);
             // With a remainder there are two numbers, and neither is worked out beforehand.
-            case Listing listing -> listing.remainder().isPresent() || allows(formula(listing));
+            case Listing listing -> listing.remainder().isPresent() || allows(formula(listing), MAX_REGISTERS);
         };
     }
 
@@ -139,13 +301,13 @@ final class Limits {
         };
     }
 
-    private static boolean allows(Formula formula) {
+    private static boolean allows(Formula formula, int maxRegisters) {
         try {
             constant(formula);
         } catch (TooLongException e) {
             return false;
         }
-        return registers(formula) <= MAX_REGISTERS;
+        return registers(formula) <= maxRegisters;
     }
 
     /** How many numbers have to be kept at the same time while a formula is worked out. */

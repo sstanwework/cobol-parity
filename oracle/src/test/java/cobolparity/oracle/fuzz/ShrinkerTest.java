@@ -183,6 +183,54 @@ class ShrinkerTest {
         }
     }
 
+    private static boolean isRange(Selection selection) {
+        return selection instanceof Selection.Values values && values.high().isPresent();
+    }
+
+    private static boolean isItem(Selection selection) {
+        return selection instanceof Selection.Values values
+                && values.low() instanceof Formula.Value(Term term)
+                && term instanceof Term.Item;
+    }
+
+    /** As if a range behind WHEN went wrong for an item, but only in a branch of another statement. */
+    private static boolean comparesARangeInABranch(SourceProgram program) {
+        return anyStatement(program, outer -> (outer instanceof If || outer instanceof Evaluate)
+                && outer.bodies().stream().flatMap(List::stream).anyMatch(inner -> inner instanceof Evaluate evaluate
+                        && evaluate.subjects().stream().allMatch(ShrinkerTest::isItem)
+                        && evaluate.whens().stream().flatMap(when -> when.alternatives().stream())
+                                .anyMatch(objects -> objects.stream().anyMatch(ShrinkerTest::isRange))));
+    }
+
+    @Test
+    void generatedBranchesAreTakenApart() {
+        // Which condition is left depends on the program.
+        String outer = "(IF( \\S+){2,3}( CONTINUE ELSE)?|EVALUATE \\S+( [<=>]+ A)? WHEN ANY)";
+        for (String shrunk : shrunkStatements(ShrinkerTest::comparesARangeInABranch)) {
+            assertTrue(shrunk.matches(outer + " EVALUATE A WHEN (\\S+|\" \") THRU (\\S+|\" \") CONTINUE\\."), shrunk);
+        }
+    }
+
+    private static boolean hasShortPartBehindNot(SourceCondition condition) {
+        return condition instanceof SourceCondition.Joined joined
+                        && joined.left() instanceof SourceCondition.Negated
+                        && joined.right() instanceof SourceCondition.Relation right && right.left().isEmpty()
+                || condition.parts().stream().anyMatch(ShrinkerTest::hasShortPartBehindNot);
+    }
+
+    /** As if {@code NOT A = 1 OR 2} went wrong. */
+    private static boolean leavesOutASubject(SourceProgram program) {
+        return anyStatement(program, statement ->
+                statement instanceof If choice && hasShortPartBehindNot(choice.condition()));
+    }
+
+    @Test
+    void generatedConditionsGetShorter() {
+        for (String shrunk : shrunkStatements(ShrinkerTest::leavesOutASubject)) {
+            assertTrue(shrunk.matches("IF NOT A [=<>] # OR (<> )?(#|ZERO) CONTINUE\\."), shrunk);
+        }
+    }
+
     private static Formula item(String name) {
         return new Formula.Value(new Term.Item(name));
     }

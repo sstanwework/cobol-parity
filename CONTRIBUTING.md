@@ -153,7 +153,8 @@ together with the new hashes in `ProgramGeneratorTest`. The test fails until bot
 refactoring must leave the hashes alone.
 
 Every rule has to stay covered by the 300 programs of the smoke test. `coverage` shows how many
-programs exercise each rule.
+programs exercise each rule. A rule that fewer than 30 of them need is too rare: write a passage for
+it in `Passages`.
 
 ## Commits and dependencies
 

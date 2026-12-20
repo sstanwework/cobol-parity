@@ -84,7 +84,9 @@ reported.
 
 - `generator` turns a seed and a size into a `SourceProgram`, a model of items, statements and layout,
   and prints it. Each program is valid by construction. Nothing asks the front end first, so a program
-  that either side refuses is a finding.
+  that either side refuses is a finding. Most statements are drawn one by one. `Passages` writes a few
+  that belong together, for rules that such statements hardly ever need. `SourceReader` turns the text of
+  an accepted program back into the model.
 - `fuzz` runs a program on both sides. GnuCOBOL builds it twice, once as it is and once with its storage
   shown wherever the run can end. `SideBySide` compares exit code, output and stored bytes, and reads
   the compiler's warnings. `FailureFolder` keeps what a finding needs. `Shrinker` makes the model

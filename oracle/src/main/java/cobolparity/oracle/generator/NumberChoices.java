@@ -1,5 +1,7 @@
 package cobolparity.oracle.generator;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 
 /** Draws numeric literals. */
@@ -58,6 +60,51 @@ final class NumberChoices {
         }
         String sign = signAllowed ? choices.pick(List.of("", "", "+", "-", "-")) : "";
         return new Term.Number(sign + digits(whole) + (scale > 0 ? "." + digits(scale) : ""));
+    }
+
+    /**
+     * A literal that is close to what the item has at the start, or the same in another form. The literal need not
+     * have the decimal places of the item.
+     */
+    Term.Number closeTo(SourceItem item) {
+        Picture picture = item.picture();
+        if (picture.length() >= MAX_DIGITS - 1 || choices.oneIn(6)) {
+            return near(picture, true, true);
+        }
+        BigDecimal start = item.value().orElse(null) instanceof Term.Number number
+                ? stored(new BigDecimal(number.written()), picture)
+                : BigDecimal.ZERO.setScale(picture.scale());
+        BigDecimal step = BigDecimal.ONE.movePointLeft(choices.oneIn(2) ? 0 : picture.scale());
+        BigDecimal close = switch (choices.below(9)) {
+            case 0, 1, 2 -> start;
+            case 3 -> start.add(step);
+            case 4 -> start.subtract(step);
+            case 5 -> start.negate();
+            case 6 -> start.add(new BigDecimal(choices.pick(List.of("0.5", "-0.5", "0.05"))));
+            // More than the item can hold.
+            case 7 -> start.add(
+                    BigDecimal.TEN.pow(picture.whole()).multiply(BigDecimal.valueOf(choices.oneIn(2) ? 1 : -1)));
+            default -> BigDecimal.ZERO;
+        };
+        String digits = close.abs().toPlainString();
+        if (choices.oneIn(6)) {
+            digits = "0" + digits;
+        }
+        if (choices.oneIn(6) && digits.contains(".")) {
+            digits += "0";
+        }
+        if (digits.replace(".", "").length() > MAX_DIGITS) {
+            return near(picture, true, true);
+        }
+        String sign = close.signum() < 0 ? "-" : choices.oneIn(8) ? "+" : choices.oneIn(12) ? "-" : "";
+        return new Term.Number(sign + digits);
+    }
+
+    /** What is left of a number in an item with this picture. */
+    private static BigDecimal stored(BigDecimal number, Picture picture) {
+        BigDecimal cut = number.setScale(picture.scale(), RoundingMode.DOWN);
+        BigDecimal left = cut.remainder(BigDecimal.TEN.pow(picture.whole()));
+        return picture.signed() ? left : left.abs();
     }
 
     /** A literal to calculate with, when the result goes to an item with this picture. */

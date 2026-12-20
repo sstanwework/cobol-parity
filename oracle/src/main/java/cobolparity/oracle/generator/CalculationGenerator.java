@@ -136,6 +136,17 @@ final class CalculationGenerator {
 
     // Formulas
 
+    /** A formula of few operations, for one side of a comparison. */
+    Formula shortFormula(Picture near) {
+        return switch (choices.below(6)) {
+            case 0 -> formula(near);
+            case 1 -> new Formula.Signed(choices.pick("+--"), new Formula.Value(operand(near)));
+            case 2 -> new Formula.Operation(
+                    '/', new Formula.Value(operand(near)), new Formula.Value(operand(near)));
+            default -> tree(choices.between(2, 3), near);
+        };
+    }
+
     private Formula formula(Picture near) {
         return switch (choices.below(40)) {
             case 0 -> nestedOnTheRight(choices.between(5, DEEPEST_FORMULA), near);
@@ -240,7 +251,7 @@ final class CalculationGenerator {
 
     // What a statement reads
 
-    private static List<String> itemsRead(Arithmetic statement) {
+    static List<String> itemsRead(Arithmetic statement) {
         List<String> items = new ArrayList<>();
         switch (statement.calculation()) {
             case Computed computed -> addItems(computed.formula(), items);

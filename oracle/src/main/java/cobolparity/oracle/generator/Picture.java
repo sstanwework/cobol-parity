@@ -55,6 +55,10 @@ public record Picture(boolean text, int whole, int scale, boolean signed, boolea
         return text == other.text && whole == other.whole && scale == other.scale && signed == other.signed;
     }
 
+    Picture written(Form form) {
+        return new Picture(text, whole, scale, signed, idlePoint, form);
+    }
+
     public String written() {
         if (text) {
             return symbols("X", whole);

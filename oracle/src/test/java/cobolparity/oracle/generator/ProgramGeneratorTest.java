@@ -10,6 +10,8 @@ import cobolparity.frontend.Frontend;
 import cobolparity.ir.AlphanumericLiteral;
 import cobolparity.ir.AlphanumericType;
 import cobolparity.ir.ArithmeticStatement;
+import cobolparity.ir.Branch;
+import cobolparity.ir.Choice;
 import cobolparity.ir.DataItem;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.DataType;
@@ -73,15 +75,15 @@ class ProgramGeneratorTest {
      */
     @Test
     void theSourceOfAFewSeedsIsPinned() {
-        assertEquals(5, ProgramGenerator.VERSION);
-        assertEquals("4f89e2c855d36add", hash(1, SIZE));
-        assertEquals("5e7782d9ce772fbc", hash(2, SIZE));
-        assertEquals("ef74bc6f13b8802f", hash(3, SIZE));
-        assertEquals("9161898e5db620d7", hash(20_000, SIZE));
-        assertEquals("7b79ce3e4871f745", hash(Long.MAX_VALUE, SIZE));
-        assertEquals("e1e8f51835d96b26", hash(-1, SIZE));
-        assertEquals("5ab1ed58e633e517", hash(7, 5));
-        assertEquals("9d76390ba7359554", hash(7, 300));
+        assertEquals(6, ProgramGenerator.VERSION);
+        assertEquals("e81d14eaae19fac5", hash(1, SIZE));
+        assertEquals("6908c56c709ce862", hash(2, SIZE));
+        assertEquals("ac3181aee3c96618", hash(3, SIZE));
+        assertEquals("8f054eea7fc08a2b", hash(20_000, SIZE));
+        assertEquals("6ee6103af97e72a4", hash(Long.MAX_VALUE, SIZE));
+        assertEquals("a9c71ebe3ccff5d1", hash(-1, SIZE));
+        assertEquals("f46ff4485d98a915", hash(7, 5));
+        assertEquals("e8368ba0fdc9794e", hash(7, 300));
     }
 
     @Test
@@ -160,13 +162,17 @@ class ProgramGeneratorTest {
             }
             case AlphanumericLiteral text -> "text" + sizeRelation(text.value().length(), to.length());
             case NumericLiteral number -> (number.scale() > 0 ? "decimal" : "integer")
-                    + (number.sign() == NumericLiteral.Sign.NONE ? "" : number.sign() == NumericLiteral.Sign.PLUS ? "+" : "-")
+                    + switch (number.sign()) {
+                        case NONE -> "";
+                        case PLUS -> "+";
+                        case MINUS -> "-";
+                    }
                     + sizeRelation(number.digits().length(), to.length());
             case FigurativeConstant constant -> constant.toString();
         } + " to " + kind(to);
     }
 
-    /** Every statement, each before those in its SIZE ERROR phrases. */
+    /** Every statement, each before those in its SIZE ERROR phrases or branches. */
     private static List<Statement> withNested(List<Statement> statements) {
         List<Statement> all = new ArrayList<>();
         for (Statement statement : statements) {
@@ -174,6 +180,9 @@ class ProgramGeneratorTest {
             if (statement instanceof ArithmeticStatement arithmetic) {
                 all.addAll(withNested(arithmetic.phrases().onSizeError()));
                 all.addAll(withNested(arithmetic.phrases().notOnSizeError()));
+            } else if (statement instanceof Choice choice) {
+                choice.branches().forEach(branch -> all.addAll(withNested(branch.statements())));
+                all.addAll(withNested(choice.otherwise()));
             }
         }
         return all;
@@ -209,12 +218,16 @@ class ProgramGeneratorTest {
                 }
             }
         });
+        assertTheSame(expected, found);
+    }
+
+    /** The message names only what differs. */
+    private static void assertTheSame(Set<String> expected, Set<String> found) {
         Set<String> missing = new TreeSet<>(expected);
         missing.removeAll(found);
-        assertEquals(Set.of(), missing);
         Set<String> unexpected = new TreeSet<>(found);
         unexpected.removeAll(expected);
-        assertEquals(Set.of(), unexpected);
+        assertEquals("missing [], unexpected []", "missing " + missing + ", unexpected " + unexpected);
     }
 
     private static String operand(Term term) {
@@ -274,15 +287,18 @@ class ProgramGeneratorTest {
             }
         }
         expected.addAll(List.of("ADD of several", "SUBTRACT of several"));
-        expected.addAll(List.of("DISPLAY in a phrase", "MOVE in a phrase", "STOP RUN in a phrase", "20 phrases deep"));
+        for (String verb : List.of("DISPLAY", "MOVE", "STOP RUN", "CONTINUE", "SET", "IF", "EVALUATE")) {
+            expected.add(verb + " in a phrase");
+        }
+        expected.add("20 phrases and branches deep");
         Set<String> found = new TreeSet<>();
         forSeeds(2000, (seed, program) -> {
             Statements.visit(program.statements(), statement -> forms(statement, found));
             if (depth(program.statements()) >= 20) {
-                found.add("20 phrases deep");
+                found.add("20 phrases and branches deep");
             }
         });
-        assertEquals(expected, found);
+        assertTheSame(expected, found);
     }
 
     private static void forms(SourceStatement statement, Set<String> found) {
@@ -326,20 +342,38 @@ class ProgramGeneratorTest {
         }
     }
 
-    /** Which statements stand in which phrase, as the generator means it. */
+    /** Which statements stand in which phrase or branch, as the generator means it. */
     private static String nesting(List<SourceStatement> statements) {
         StringBuilder text = new StringBuilder();
         for (SourceStatement statement : statements) {
-            text.append(statement.getClass().getSimpleName().charAt(0));
-            if (statement instanceof Arithmetic arithmetic && !arithmetic.phrases().isEmpty()) {
-                for (boolean negated : List.of(false, true)) {
-                    text.append(negated ? "!(" : "(");
-                    arithmetic.phrases().stream()
-                            .filter(phrase -> phrase.negated() == negated)
-                            .forEach(phrase -> text.append(nesting(phrase.statements())));
-                    text.append(')');
-                }
-            }
+            text.append(switch (statement) {
+                case SourceStatement.Display display -> "D";
+                case SourceStatement.Move move -> "M";
+                case SourceStatement.Stop stop -> "S";
+                case SourceStatement.Continue nothing -> "C";
+                // Every condition name is set by a move of its own.
+                case SourceStatement.Set set ->
+                        "M".repeat(set.settings().stream().mapToInt(setting -> setting.names().size()).sum());
+                case Arithmetic arithmetic -> "A" + (arithmetic.phrases().isEmpty() ? "" : phrases(arithmetic));
+                case If choice -> "[" + nesting(choice.statements()) + "|" + nesting(choice.otherwise()) + "]";
+                case Evaluate evaluate -> "["
+                        + evaluate.whens().stream()
+                                .map(when -> nesting(when.statements()) + "|")
+                                .reduce("", String::concat)
+                        + nesting(evaluate.other()) + "]";
+            });
+        }
+        return text.toString();
+    }
+
+    private static String phrases(Arithmetic arithmetic) {
+        StringBuilder text = new StringBuilder();
+        for (boolean negated : List.of(false, true)) {
+            text.append(negated ? "!(" : "(");
+            arithmetic.phrases().stream()
+                    .filter(phrase -> phrase.negated() == negated)
+                    .forEach(phrase -> text.append(nesting(phrase.statements())));
+            text.append(')');
         }
         return text.toString();
     }
@@ -354,6 +388,12 @@ class ProgramGeneratorTest {
                     text.append('(').append(compiledNesting(arithmetic.phrases().onSizeError()));
                     text.append(")!(").append(compiledNesting(arithmetic.phrases().notOnSizeError())).append(')');
                 }
+            } else if (statement instanceof Choice choice) {
+                text.append('[');
+                for (Branch branch : choice.branches()) {
+                    text.append(compiledNesting(branch.statements())).append('|');
+                }
+                text.append(compiledNesting(choice.otherwise())).append(']');
             } else {
                 text.append(statement.getClass().getSimpleName().charAt(0));
             }
@@ -363,7 +403,7 @@ class ProgramGeneratorTest {
 
     /** The printer has to write an END- word wherever something would move to another statement without it. */
     @Test
-    void everyStatementStandsInThePhraseItWasMeantFor() {
+    void everyStatementStandsInThePhraseOrBranchItWasMeantFor() {
         forSeeds(3000, (seed, program) -> assertEquals(
                 nesting(program.statements()), compiledNesting(Frontend.compile(program.source()).statements())));
     }
@@ -371,13 +411,232 @@ class ProgramGeneratorTest {
     private static int depth(List<SourceStatement> statements) {
         int deepest = 0;
         for (SourceStatement statement : statements) {
-            if (statement instanceof Arithmetic arithmetic) {
-                for (SourceStatement.Phrase phrase : arithmetic.phrases()) {
-                    deepest = Math.max(deepest, 1 + depth(phrase.statements()));
-                }
+            for (List<SourceStatement> body : statement.bodies()) {
+                deepest = Math.max(deepest, body.isEmpty() ? 0 : 1 + depth(body));
             }
         }
         return deepest;
+    }
+
+    // Conditions
+
+    /** What a side of a comparison is. */
+    private static String side(Formula formula) {
+        return switch (formula) {
+            case Formula.Value(Term term) -> switch (term) {
+                case Term.Item item -> "item";
+                case Term.Number number -> "number";
+                case Term.Text text -> "text";
+                case Term.Figurative constant -> constant.isSpace() ? "SPACE" : "ZERO";
+            };
+            default -> "formula";
+        };
+    }
+
+    private static void conditionForms(SourceCondition condition, boolean behindNot, Set<String> found) {
+        switch (condition) {
+            case SourceCondition.Relation relation -> {
+                found.add("operator " + relation.operator());
+                relation.left().ifPresent(left -> found.add(side(left) + " with " + side(relation.right())));
+                if (relation.left().isEmpty()) {
+                    found.add("short behind " + (behindNot ? "NOT" : "a condition"));
+                }
+            }
+            case SourceCondition.Test test -> found.add(
+                    (test.side() instanceof Formula.Value ? "item " : "formula ") + test.words());
+            case SourceCondition.Name name -> found.add("condition name");
+            case SourceCondition.Negated negated -> found.add(
+                    "NOT " + negated.inner().getClass().getSimpleName());
+            case SourceCondition.Grouped grouped -> found.add("parentheses");
+            case SourceCondition.Distributed distributed -> found.add("one operator for several");
+            case SourceCondition.Joined joined -> found.add(joined.operator()
+                    + (joined.right() instanceof SourceCondition.Joined ? " with parentheses on the right" : ""));
+        }
+        condition.parts().forEach(
+                part -> conditionForms(part, condition instanceof SourceCondition.Negated, found));
+    }
+
+    private static Set<String> operatorsAndTests() {
+        Set<String> expected = new TreeSet<>(List.of("operator ", "operator <>", "operator IS <>"));
+        List<String> equal = List.of("=", "EQUAL", "EQUAL TO", "EQUALS", "EQUALS TO");
+        for (String is : List.of("", "IS ")) {
+            for (String not : List.of("", "NOT ")) {
+                equal.forEach(words -> expected.add("operator " + is + not + words));
+                List.of(">=", "<=").forEach(words -> expected.add("operator " + is + not + words));
+                for (String words : List.of(">", "GREATER", "GREATER THAN", "<", "LESS", "LESS THAN")) {
+                    boolean symbol = words.length() == 1;
+                    expected.add("operator " + is + not + words);
+                    for (String or : equal) {
+                        // GnuCOBOL has no NOT > OR EQUAL, and no NOT GREATER THAN OR =.
+                        if (not.isEmpty() || !symbol && !or.equals("=")) {
+                            expected.add("operator " + is + not + words + " OR " + or);
+                        }
+                    }
+                }
+                for (String sign : List.of("POSITIVE", "NEGATIVE", "ZERO", "ZEROS", "ZEROES")) {
+                    expected.add("item " + is + not + sign);
+                    expected.add("formula " + is + not + sign);
+                }
+                for (String name : List.of("NUMERIC", "ALPHABETIC", "ALPHABETIC-LOWER", "ALPHABETIC-UPPER")) {
+                    expected.add("item " + is + not + name);
+                }
+            }
+        }
+        return expected;
+    }
+
+    @Test
+    void everyFormOfConditionTurnsUp() {
+        Set<String> expected = operatorsAndTests();
+        for (String other : List.of("number", "text", "SPACE", "ZERO")) {
+            expected.add("item with " + other);
+            expected.add(other + " with item");
+        }
+        expected.addAll(List.of(
+                "item with item", "item with formula", "formula with item", "formula with formula",
+                "formula with number", "number with formula", "formula with ZERO", "ZERO with formula"));
+        for (String inner : List.of("Relation", "Test", "Name", "Distributed", "Joined", "Negated", "Grouped")) {
+            expected.add("NOT " + inner);
+        }
+        expected.addAll(List.of(
+                "condition name", "parentheses", "one operator for several", "short behind NOT",
+                "short behind a condition", "AND", "OR", "AND with parentheses on the right",
+                "OR with parentheses on the right"));
+        Set<String> found = new TreeSet<>();
+        forSeeds(5000, (seed, program) -> Statements.visit(program.statements(), statement -> {
+            switch (statement) {
+                case If choice -> conditionForms(choice.condition(), false, found);
+                case Evaluate evaluate -> selections(evaluate).forEach(selection -> {
+                    if (selection instanceof Selection.Whole whole) {
+                        conditionForms(whole.condition(), false, found);
+                    }
+                });
+                default -> {}
+            }
+        }));
+        assertTheSame(expected, found);
+    }
+
+    private static List<Selection> selections(Evaluate evaluate) {
+        List<Selection> all = new ArrayList<>(evaluate.subjects());
+        evaluate.whens().forEach(when -> when.alternatives().forEach(all::addAll));
+        return all;
+    }
+
+    private static String object(Selection selection) {
+        return switch (selection) {
+            case Selection.Any any -> "ANY";
+            case Selection.Truth truth -> truth.value() ? "TRUE" : "FALSE";
+            case Selection.Whole whole -> "condition";
+            case Selection.Values values -> (values.negated() ? "NOT " : "")
+                    + side(values.low())
+                    + values.high().map(high -> " " + values.thru()).orElse("");
+        };
+    }
+
+    @Test
+    void everyFormOfBranchingTurnsUp() {
+        Set<String> expected = new TreeSet<>(List.of(
+                "IF", "IF THEN", "IF END-IF", "IF ELSE", "EVALUATE END-EVALUATE", "WHEN OTHER", "several WHEN",
+                "stacked WHEN", "1 subject", "2 subjects", "3 subjects", "31 subjects", "subject TRUE", "subject FALSE",
+                "subject condition", "subject item", "subject formula", "subject number", "subject text",
+                "object ANY", "object TRUE", "object FALSE", "object condition",
+                "SET to TRUE", "SET to FALSE", "SET of several names", "SET with several values"));
+        for (String not : List.of("", "NOT ")) {
+            for (String thru : List.of("", " THRU", " THROUGH")) {
+                for (String side : List.of("item", "number", "text", "SPACE", "ZERO", "formula")) {
+                    expected.add("object " + not + side + thru);
+                }
+            }
+        }
+        for (String verb : List.of("DISPLAY", "MOVE", "STOP RUN", "CONTINUE", "SET", "IF", "EVALUATE", "arithmetic")) {
+            expected.add(verb + " in a branch");
+        }
+        Set<String> found = new TreeSet<>();
+        forSeeds(5000, (seed, program) -> Statements.visit(program.statements(), statement -> {
+            switch (statement) {
+                case If choice -> {
+                    found.add("IF");
+                    addIf(choice.then(), "IF THEN", found);
+                    addIf(choice.endWord(), "IF END-IF", found);
+                    addIf(!choice.otherwise().isEmpty(), "IF ELSE", found);
+                }
+                case Evaluate evaluate -> evaluateForms(evaluate, found);
+                case SourceStatement.Set set -> {
+                    addIf(set.settings().size() > 1, "SET with several values", found);
+                    for (SourceStatement.Setting setting : set.settings()) {
+                        found.add("SET to " + (setting.value() ? "TRUE" : "FALSE"));
+                        addIf(setting.names().size() > 1, "SET of several names", found);
+                    }
+                }
+                default -> {}
+            }
+            if (statement instanceof If || statement instanceof Evaluate) {
+                statement.bodies().forEach(body -> body.forEach(inner -> found.add(verb(inner) + " in a branch")));
+            }
+        }));
+        assertTheSame(expected, found);
+    }
+
+    private static void addIf(boolean condition, String form, Set<String> found) {
+        if (condition) {
+            found.add(form);
+        }
+    }
+
+    private static void evaluateForms(Evaluate evaluate, Set<String> found) {
+        addIf(evaluate.endWord(), "EVALUATE END-EVALUATE", found);
+        addIf(!evaluate.other().isEmpty(), "WHEN OTHER", found);
+        addIf(evaluate.whens().size() > 1, "several WHEN", found);
+        int subjects = evaluate.subjects().size();
+        found.add(subjects + (subjects == 1 ? " subject" : " subjects"));
+        evaluate.subjects().forEach(subject -> found.add("subject " + object(subject)));
+        for (When when : evaluate.whens()) {
+            addIf(when.alternatives().size() > 1, "stacked WHEN", found);
+            when.alternatives().forEach(
+                    objects -> objects.forEach(object -> found.add("object " + object(object))));
+        }
+    }
+
+    private static String verb(SourceStatement statement) {
+        return switch (statement) {
+            case SourceStatement.Display display -> "DISPLAY";
+            case SourceStatement.Move move -> "MOVE";
+            case SourceStatement.Stop stop -> "STOP RUN";
+            case SourceStatement.Continue nothing -> "CONTINUE";
+            case SourceStatement.Set set -> "SET";
+            case If choice -> "IF";
+            case Evaluate evaluate -> "EVALUATE";
+            case Arithmetic arithmetic -> "arithmetic";
+        };
+    }
+
+    @Test
+    void everyWayToWriteAConditionNameTurnsUp() {
+        Set<String> expected = new TreeSet<>(List.of(
+                "VALUE", "VALUES", "VALUE IS", "VALUES ARE", "THRU", "THROUGH", "FALSE", "FALSE IS",
+                "WHEN SET TO FALSE", "WHEN SET TO FALSE IS", "one value", "several values", "several for one item"));
+        for (String value : List.of("number", "text", "SPACE", "ZERO")) {
+            expected.add(value + " for a text");
+            expected.add(value + " for a number");
+        }
+        Set<String> found = new TreeSet<>();
+        forSeeds(2000, (seed, program) -> {
+            for (SourceItem item : program.items()) {
+                addIf(item.conditionNames().size() > 1, "several for one item", found);
+                String of = item.picture().text() ? " for a text" : " for a number";
+                for (SourceConditionName name : item.conditionNames()) {
+                    found.add(name.wording().values());
+                    found.add(name.values().size() > 1 ? "several values" : "one value");
+                    name.whenFalse().ifPresent(value -> found.add(name.wording().whenFalse()));
+                    for (SourceConditionName.Range range : name.values()) {
+                        found.add(side(new Formula.Value(range.low())) + of);
+                        range.high().ifPresent(high -> found.add(name.wording().thru()));
+                    }
+                }
+            }
+        });
+        assertTheSame(expected, found);
     }
 
     @Test
@@ -666,6 +925,16 @@ class ProgramGeneratorTest {
         assertEquals("( A + B ) * B IS POSITIVE", condition(
                 new SourceCondition.Test(new Formula.Operation('*', sum, item("B")), "IS POSITIVE"), plain));
         assertEquals("N", condition(new SourceCondition.Name("N"), plain));
+        // Some words of operators only count with a space behind them.
+        Formula grouped = new Formula.Grouped(item("B"));
+        for (String operator : List.of("GREATER", "EQUAL TO", "LESS THAN OR EQUAL", "> OR EQUAL TO")) {
+            SourceCondition relation = new SourceCondition.Relation(Optional.of(item("A")), operator, grouped);
+            assertEquals("A " + operator + "(B)", condition(relation, tight).replace("A>", "A >"));
+        }
+        for (String operator : List.of("GREATER THAN", "LESS OR EQUAL TO", "NOT LESS THAN OR EQUALS")) {
+            assertEquals("A " + operator + " (B)", condition(
+                    new SourceCondition.Relation(Optional.of(item("A")), operator, grouped), tight));
+        }
     }
 
     @Test
