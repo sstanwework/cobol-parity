@@ -131,6 +131,20 @@ class PerformsTest extends Checks:
       "AFTER B FROM 1 BY 1 UNTIL (A = 1).",
     )
 
+  @Test def untilInASizeErrorPhrase(): Unit =
+    val loop = perform(0, 0, Until(false, equal(a, "1")))
+    val otherPhrase = Continue(line + 1)
+    def add(phrases: SizeErrorPhrases) =
+      Update(Operator.ADD, number("1"), Seq(Receiver(a, false)).asJava, phrases, line)
+    def statements(some: Statement*) = some.asJava
+    val onError = add(SizeErrorPhrases(statements(loop), statements(otherPhrase)))
+    assertReads(onError, "ADD 1 TO A SIZE ERROR PERFORM P-1 UNTIL A = 1", "NOT SIZE ERROR CONTINUE.")
+    assertReads(onError, "ADD 1 TO A SIZE ERROR PERFORM P-1 UNTIL C", "NOT ON SIZE ERROR CONTINUE.")
+    val notOnError = add(SizeErrorPhrases(statements(otherPhrase), statements(loop)))
+    assertReads(notOnError, "ADD 1 TO A NOT SIZE ERROR PERFORM P-1 UNTIL A = 1", "SIZE ERROR CONTINUE.")
+    assertNot("SIZE ERROR phrase without an arithmetic statement", "PERFORM P-1 UNTIL A = 1 NOT SIZE ERROR CONTINUE.")
+    assertNot("SIZE where an operand is expected", "ADD 1 TO A SIZE ERROR PERFORM P-1 UNTIL A = 1 NOT SIZE.")
+
   @Test def untilThatIsWrong(): Unit =
     assertNot("TEST with UNTIL where BEFORE or AFTER is expected", "PERFORM P-1 TEST UNTIL A = 1.")
     assertNot("PERFORM with numeric literal where UNTIL or VARYING is expected", "PERFORM P-1 TEST AFTER 2 TIMES.")

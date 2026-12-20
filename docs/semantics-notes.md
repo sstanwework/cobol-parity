@@ -382,8 +382,8 @@ of digits only can be qualified by a section with such a name and by no other, s
    18446744073709551618 is 2. (`perform-times-long`) (surprising)
 4. The passes that are left belong to the statement, not to one run of it. If the statement runs again before its loop
    is done, both use the same counter. (`perform-times-recursive`) (surprising)
-5. `UNTIL` tests before each pass, and with `TEST AFTER` behind each one. (`perform-until`,
-   `perform-until-test-after`)
+5. `UNTIL` tests before each pass, and with `TEST AFTER` behind each one. Its condition ends in front of a
+   `NOT SIZE ERROR` phrase. (`perform-until`, `perform-until-test-after`, `perform-until-size-error`)
 6. `VARYING` starts with a `MOVE` and steps with an `ADD` that has no `SIZE ERROR` phrase. So everything that the tables
    above say about `MOVE` and `ADD` holds for a start, a step and bad bytes as well. `cobc` generates the same C code
    for them. (`perform-varying`, `perform-varying-from`, `perform-varying-overflow`, `perform-varying-decimals`)

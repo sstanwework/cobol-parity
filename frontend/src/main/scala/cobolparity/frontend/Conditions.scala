@@ -85,6 +85,8 @@ private[frontend] final class Conditions(tokens: Tokens, items: Items, operands:
         advance()
         val next = peek(if isWord("NOT") then 1 else 0)
         if !followsIs(next) then unsupported(s"IS followed by ${describe(next)}", next.line)
+      // Behind UNTIL, the other phrase of an arithmetic statement can follow the condition.
+      case "NOT" if startsSizeError => return false
       case "NOT" =>
         advance()
         stack.not()
