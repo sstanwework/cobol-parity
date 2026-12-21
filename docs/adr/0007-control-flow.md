@@ -73,6 +73,14 @@ again and again. How deep a run gets is not known before the run.
 
 There is no result to match. The engine stops the run with a diagnostic where the 255th frame would be opened.
 
+From the 255th open `PERFORM` on, nothing is compared. What GnuCOBOL does there depends on whatever lies behind the
+array, and that can change with the program, its data items, the C compiler and the C library. Output that looks right
+is luck, not a rule: in probes, 255, 256 and 300 open frames still gave the expected output, and 1,000 crashed. Matching
+it would copy one accident, and a test that passed on it could fail on the next machine. So the stop is a failure
+everywhere and never a pass: `run` and `diff` return 2, and the fuzzer reports such a program as a finding of its own
+kind. The corpus shows both sides of the line. `corpus/m5/accepted/perform-254-open.cbl` is compared like any other
+program. `corpus/m5/stopped/perform-255-open.cbl` is only checked for the diagnostic, and no test gives it to GnuCOBOL.
+
 ### A step limit stops runs that do not end
 
 The engine counts its steps and stops the run with a diagnostic at a limit. The diagnostic names the line of the last
