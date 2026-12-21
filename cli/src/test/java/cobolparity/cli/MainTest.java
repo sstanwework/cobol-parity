@@ -43,9 +43,19 @@ class MainTest {
         assertEquals("", errors());
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"run", "diff"})
-    void anUnsupportedProgramIsNamedWithItsLine(String command) {
+    @Test
+    void anUnsupportedProgramIsNamedWithItsLine() {
+        requireNamedWithItsLine("run");
+    }
+
+    /** diff opens GnuCOBOL, and checks its version, before it reads the program. */
+    @Test
+    @Tag("oracle")
+    void diffNamesAnUnsupportedProgramWithItsLine() {
+        requireNamedWithItsLine("diff");
+    }
+
+    private void requireNamedWithItsLine(String command) {
         String file = corpus("m0/rejected/display-upon.cbl");
         assertEquals(2, execute(command, file));
         assertEquals(file + ": line 6: unsupported: DISPLAY UPON" + System.lineSeparator(), errors());
