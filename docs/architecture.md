@@ -91,7 +91,9 @@ reported.
 - **Corpus tests** read COBOL programs under `corpus/`. Programs under
   `corpus/<milestone>/accepted/` must compile. Programs under
   `corpus/<milestone>/rejected/` must be rejected with the diagnostic their test lists.
-  The build passes the corpus location to tests in the system property
+  Programs under `corpus/<milestone>/stopped/` must compile, and the engine must stop their
+  run with the diagnostic `StoppedCorpusTest` lists, because GnuCOBOL's result is not defined.
+  They are never compared. The build passes the corpus location to tests in the system property
   `cobolparity.corpus`.
 - **Oracle tests** need GnuCOBOL and are tagged `oracle`. `DifferentialTest` runs every accepted
   corpus program on both sides and compares standard output and exit code, byte for

@@ -14,8 +14,9 @@ class AcceptedCorpusTest:
     assertTrue(Corpus.programs("accepted").nonEmpty, "no accepted programs in corpus/")
 
   /** A program in a folder with another name would never run. */
-  @Test def everyProgramIsInAnAcceptedOrRejectedFolder(): Unit =
-    assertEquals((Corpus.programs("accepted") ++ Corpus.programs("rejected")).toSet, Corpus.everything.toSet)
+  @Test def everyProgramIsInAnAcceptedRejectedOrStoppedFolder(): Unit =
+    val listed = Corpus.programs("accepted") ++ Corpus.programs("rejected") ++ Corpus.programs("stopped")
+    assertEquals(listed.toSet, Corpus.everything.toSet)
 
   @TestFactory def acceptedPrograms(): java.util.List[DynamicTest] =
     Corpus.programs("accepted").map { path =>

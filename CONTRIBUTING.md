@@ -104,7 +104,9 @@ Grow the subset one construct at a time:
    under the oracle, and note anything surprising in `docs/semantics-notes.md`.
 2. **Add corpus programs.** Edge cases go under `corpus/<milestone>/accepted/`. Valid
    COBOL that is still outside the subset goes under `corpus/<milestone>/rejected/`, with
-   its expected diagnostic listed in the rejection test.
+   its expected diagnostic listed in the rejection test. A program inside the subset whose
+   run the engine stops on purpose, because GnuCOBOL has no defined result for it, goes under
+   `corpus/<milestone>/stopped/`, with its diagnostic listed in `StoppedCorpusTest`.
 3. **Implement** it in the front end and the engine, with unit tests.
 4. **Update** `docs/conformance.md` in the same commit.
 5. **Teach the generator** the construct, and give each new rule in the semantics notes an id

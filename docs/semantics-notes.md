@@ -373,7 +373,8 @@ of digits only can be qualified by a section with such a name and by no other, s
 | `perform-open-at-end` | A program can end while a `PERFORM` is open. | `perform-open-at-end` | |
 
 - **background** There is no check for more than 254 open `PERFORM`s. The next one writes past the end of a table, so
-  what happens then depends on memory. The engine stops such a run.
+  what happens then depends on memory. The engine stops such a run. `perform-254-open` opens as many as there can be,
+  and `corpus/m5/stopped/perform-255-open.cbl` one more.
 
 ### Loops
 
