@@ -44,7 +44,8 @@ corpus/m0/rejected/display-upon.cbl: line 6: unsupported: DISPLAY UPON
 ```
 
 [docs/conformance.md](docs/conformance.md) has the exact list of what is supported and what is
-rejected. A program that does not end is stopped after 100 million steps, with a message.
+rejected. A program that does not end is stopped after 100 million steps, with a message. `diff`
+stops GnuCOBOL's run after 20 seconds or at 32 MiB (33,554,432 bytes) of output, and returns 2.
 
 ## How it is verified
 

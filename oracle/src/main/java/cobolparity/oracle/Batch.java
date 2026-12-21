@@ -20,7 +20,7 @@ final class Batch {
     /** The exit code of timeout(1) when it stopped the command. The script uses it for too much output as well. */
     static final int STOPPED = 124;
     /** A program that writes more bytes is stopped. ulimit counts in blocks of 512. */
-    private static final int MOST_OUTPUT = 32 << 20;
+    static final int MOST_OUTPUT = 32 << 20;
 
     private Batch() {}
 

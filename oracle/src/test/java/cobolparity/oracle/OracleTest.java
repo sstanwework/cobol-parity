@@ -29,6 +29,36 @@ class OracleTest {
         assertEquals(7, result.exitCode());
     }
 
+    /** A program with an item X of {@code length} spaces, which DISPLAY writes with a line feed behind it. */
+    private static byte[] displaying(int length, String... lines) {
+        String source = "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. ORACLE-TEST.\n"
+                + "       DATA DIVISION.\n       WORKING-STORAGE SECTION.\n"
+                + "       01 X PIC X(" + length + ") VALUE SPACES.\n"
+                + "       01 Y PIC X(" + (length - 1) + ") VALUE SPACES.\n"
+                + "       PROCEDURE DIVISION.\n"
+                + String.join("\n", lines).indent(7);
+        return source.getBytes(StandardCharsets.ISO_8859_1);
+    }
+
+    @Test
+    void aRunThatWritesTooMuchIsStopped() {
+        byte[] endless = displaying(1023, "P-1.", "    DISPLAY X.", "    GO TO P-1.");
+        OracleException e = assertThrows(OracleException.class, () -> Oracle.open().compileAndRun(endless));
+        assertEquals("./prog wrote 33554432 bytes or more, the most that one run can write", e.getMessage());
+    }
+
+    @Test
+    void aRunJustBelowTheOutputLimitComesBackWhole() throws Exception {
+        // 32,767 lines of 1,024 bytes, and one of 1,023.
+        ProgramResult result = Oracle.open().compileAndRun(displaying(
+                1023, "    PERFORM 32767 TIMES", "        DISPLAY X", "    END-PERFORM.", "    DISPLAY Y."));
+        byte[] expected = (" ".repeat(1023) + "\n").repeat(32767).concat(" ".repeat(1022) + "\n")
+                .getBytes(StandardCharsets.ISO_8859_1);
+        assertEquals((32 << 20) - 1, expected.length);
+        assertArrayEquals(expected, result.stdout());
+        assertEquals(0, result.exitCode());
+    }
+
     @Test
     void aProgramThatDoesNotCompileIsReportedWithTheCompilerMessage() {
         RejectedByOracleException e = assertThrows(

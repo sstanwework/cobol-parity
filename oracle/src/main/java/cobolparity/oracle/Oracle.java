@@ -1,5 +1,6 @@
 package cobolparity.oracle;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -15,6 +16,18 @@ public final class Oracle {
     /** Time limits enforced on the Linux side, where killing wsl.exe might not reach. */
     private static final String COMPILE_SECONDS = "60";
     private static final String RUN_SECONDS = "20";
+
+    /**
+     * Runs the program, read by sh from standard input. The program's output goes to a file first, where ulimit stops it
+     * at {@link Batch#MOST_OUTPUT} bytes, as in a batch. Then the file comes back as the script's output.
+     */
+    private static final byte[] RUN = """
+            ulimit -f %d
+            ./prog < /dev/null > output
+            ran=$?
+            cat output
+            exit $ran
+            """.formatted(Batch.MOST_OUTPUT / 512).getBytes(StandardCharsets.US_ASCII);
 
     private static final byte[] NO_INPUT = {};
 
@@ -44,15 +57,21 @@ public final class Oracle {
      *
      * @param source the program's bytes, exactly as stored on disk
      * @throws RejectedByOracleException if GnuCOBOL does not compile the program
+     * @throws OracleException if the run takes longer than its time limit, or writes {@link Batch#MOST_OUTPUT} bytes or
+     *     more
      */
     public ProgramResult compileAndRun(byte[] source) throws RejectedByOracleException {
         try (WorkDirectory directory = new WorkDirectory(launcher)) {
             directory.write("prog.cbl", source);
-            CommandResult compiled = runIn(directory, COMPILE_SECONDS, COMPILE);
+            CommandResult compiled = runIn(directory, COMPILE_SECONDS, COMPILE, NO_INPUT, String.join(" ", COMPILE));
             if (compiled.exitCode() != 0) {
                 throw new RejectedByOracleException(compiled.describeFailure());
             }
-            CommandResult run = runIn(directory, RUN_SECONDS, List.of("./prog"));
+            CommandResult run = runIn(directory, RUN_SECONDS, List.of("sh"), RUN, "./prog");
+            if (run.stdout().length >= Batch.MOST_OUTPUT) {
+                throw new OracleException(
+                        "./prog wrote " + Batch.MOST_OUTPUT + " bytes or more, the most that one run can write");
+            }
             return new ProgramResult(run.stdout(), run.exitCode());
         }
     }
@@ -82,12 +101,14 @@ public final class Oracle {
         return Batch.results(result.stdout(), sources.size());
     }
 
-    private CommandResult runIn(WorkDirectory directory, String seconds, List<String> command) {
+    /** @param what names the command in the message if it does not finish */
+    private CommandResult runIn(
+            WorkDirectory directory, String seconds, List<String> command, byte[] stdin, String what) {
         List<String> limited = new ArrayList<>(List.of("timeout", seconds));
         limited.addAll(command);
-        CommandResult result = runClean(List.of("-C", directory.path()), limited, NO_INPUT);
+        CommandResult result = runClean(List.of("-C", directory.path()), limited, stdin);
         if (result.exitCode() == Batch.STOPPED) {
-            throw new OracleException(String.join(" ", command) + " did not finish in " + seconds + " seconds");
+            throw new OracleException(what + " did not finish in " + seconds + " seconds");
         }
         return result;
     }
