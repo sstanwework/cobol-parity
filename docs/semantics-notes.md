@@ -481,7 +481,9 @@ because an `ALTER` could give it a paragraph. The front end rejects it.
 - **rejected** Two more words do not work as a data name, although `cobc` does not list them: `PROCESS`
   and `INCLUDE`. They are directives. `cobc` skips the rest of a line behind `PROCESS` with a warning,
   and looks for a file behind `INCLUDE`. They are the only ones among the 2,300 other words in capitals
-  that occur inside of `cobc` and its library. The front end refuses both.
+  that occur inside of `cobc` and its library. The front end refuses both, and `PROCESS` as the name of
+  the program too. The programs are in `corpus/m5/rejected`: `data-name-process`, `data-name-include` and
+  `program-name-process`.
 - **`name-free-word`** `CONSOLE`, `PRINTER` and `MAX` are among the words that can be used.
   (`data-names`)
 - **`name-longest`** A name can have 63 characters. (`data-names`)

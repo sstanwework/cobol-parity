@@ -92,6 +92,8 @@ class RejectedCorpusTest:
       UnsupportedFeature("WHEN with END-EVALUATE where a statement is expected", 11),
     "m4/rejected/zero-in-front-of-and.cbl" -> UnsupportedFeature("test for ZERO in front of AND or OR", 9),
     "m5/rejected/alter.cbl" -> UnsupportedFeature("ALTER statement", 5),
+    "m5/rejected/data-name-include.cbl" -> UnsupportedFeature("reserved word INCLUDE as data name", 8),
+    "m5/rejected/data-name-process.cbl" -> UnsupportedFeature("reserved word PROCESS as data name", 8),
     "m5/rejected/declaratives.cbl" -> UnsupportedFeature("DECLARATIVES", 5),
     "m5/rejected/exit-perform-outside.cbl" ->
       UnsupportedFeature("EXIT PERFORM outside of an inline PERFORM", 10),
@@ -116,6 +118,7 @@ class RejectedCorpusTest:
     "m5/rejected/perform-without-by.cbl" -> UnsupportedFeature("PERFORM VARYING without BY", 8),
     "m5/rejected/procedure-name-mixed.cbl" ->
       UnsupportedFeature("paragraph 7 OF S-1, where only one of the names is a number", 6),
+    "m5/rejected/program-name-process.cbl" -> UnsupportedFeature("reserved word PROCESS as program name", 3),
     "m5/rejected/segment-number.cbl" -> UnsupportedFeature("segment number of a section", 5),
   )
 
