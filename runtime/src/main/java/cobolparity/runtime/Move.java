@@ -143,8 +143,9 @@ public final class Move {
 
     /**
      * Copies digit by digit with the decimal points lined up. Positions the sender does not have become
-     * zero, and digits the receiver has no room for are lost at either end. A space counts as zero. Any
-     * other byte is copied as it is.
+     * zero, and digits the receiver has no room for are lost at either end. A space counts as zero, and so
+     * does a binary zero, which a redefinition larger than its item has behind it. Any other byte is copied
+     * as it is.
      */
     private static void alignAtPoint(SignedDigits sender, NumericType from, Field receiver, NumericType to) {
         byte[] digits = sender.bytes();
@@ -152,7 +153,7 @@ public final class Move {
         int shift = (from.digits() - from.scale()) - (to.digits() - to.scale());
         for (int i = 0; i < result.length; i++) {
             int source = i + shift;
-            if (source >= 0 && source < digits.length && digits[source] != ' ') {
+            if (source >= 0 && source < digits.length && digits[source] != ' ' && digits[source] != 0) {
                 result[i] = digits[source];
             }
         }

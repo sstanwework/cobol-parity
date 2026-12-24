@@ -124,6 +124,15 @@ class MoveTest {
         assertEquals(expected, moved(from, bytes, to));
     }
 
+    /** Only a redefinition larger than its item gives a binary zero. Between other pictures it moves as 0. */
+    @Test
+    void aBinaryZeroMovesLikeASpace() {
+        assertEquals("012000", moved("99999", "12\0\0\0", "999999"));
+        assertEquals("00AB00", moved("9999", "AB\0\0", "999999"));
+        assertEquals("00", moved("9999", "AB\0\0", "99"));
+        assertEquals("12\0\0\0", moved("99999", "12\0\0\0", "99999"));
+    }
+
     @ParameterizedTest
     @CsvSource({
         "123, 999, 123",

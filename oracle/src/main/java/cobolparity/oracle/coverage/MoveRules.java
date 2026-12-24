@@ -269,7 +269,7 @@ final class MoveRules extends RuleFinder {
         for (int i = Math.max(0, -shift); i < Math.min(digits.length, stored.length - shift); i++) {
             boolean badSign = i == digits.length - 1 && fromType.signed() && Bytes.canBeNoDigit(digits[i]);
             if (!Bytes.isDigit(digits[i]) && !badSign) {
-                otherDigits[i + shift] = (byte) (digits[i] == ' ' ? ' ' : '0');
+                otherDigits[i + shift] = digits[i] == ' ' || digits[i] == 0 ? digits[i] : (byte) '0';
             }
         }
         addUnlessSame(Rule.MOVE_BAD_DIGIT, otherDigits);

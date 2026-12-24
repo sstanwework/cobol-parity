@@ -108,7 +108,7 @@ have the problem. (surprising)
 | `move-no-number` | Text with any other character moves as zero, without a sign. | `move-text-that-is-no-number` | open |
 | `move-until-full` | Reading stops when the receiver is full. `"12A"` moves to `PIC 9(2)` as 12, and to `PIC 9(4)V99` as zero. Characters that stand between lost high-order digits are not looked at either. | `move-text-read-until-full` | surprising, open |
 | `move-equal-pictures` | Between items with equal pictures the bytes are copied without a look at them, whatever they are. | `move-bad-digits-unsigned`, `move-bad-digits-signed` | open |
-| `move-bad-digit` | Between different numeric pictures a space becomes `0`, and any other byte that is not a digit moves unchanged. | `move-bad-digits-unsigned` | surprising, open |
+| `move-bad-digit` | Between different numeric pictures a space or a binary zero becomes `0`, and any other byte that is not a digit moves unchanged. | `move-bad-digits-unsigned`, `move-binary-zeros` | surprising, open |
 | `move-bad-sign` | A last byte of a signed sender that can be no digit moves as `0`. | `move-bad-digits-signed` | open |
 | `move-sign-bit` | Storing a minus sign sets the bit `0x40` in the last byte, also when it is not a digit: `-` becomes `m`, which is then shown as `0` with a plus. | `move-sign-on-bad-digit` | surprising, open |
 
@@ -468,7 +468,9 @@ A redefinition at level 01 can be larger than its item. The bytes behind the ite
 bytes that are not digits holds for them. `DISPLAY` of a numeric item leaves them out in front of the decimal point,
 and shows `0` behind it. `S9(4)` holding `12` and two zeros shows `+120`, because the sign repair puts a `0` into the
 last byte. They come before a space, so the item is less than `12` followed by spaces, and it is neither `NUMERIC` nor
-`ALPHABETIC`. A `MOVE` copies them, and `ADD` of a `9(4)` holding `12` and two zeros adds 1200. (`redefines-larger`)
+`ALPHABETIC`. A `MOVE` to text or to an item with the same picture copies them, and between other numeric pictures
+each becomes `0`, like a space (`move-binary-zeros`). `ADD` of a `9(4)` holding `12` and two zeros adds 1200.
+(`redefines-larger`)
 
 A `MOVE` between items that share bytes, with text or groups on both sides, gives what a copy of the sender would
 give. An item moved to itself keeps its bytes, also a numeric one. (`move-overlap-text`)
