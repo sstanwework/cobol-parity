@@ -83,7 +83,7 @@ record WithoutRule(Rule rule, Function<Calculation.Step, Calculation> calculatio
         final boolean store(Optional<BigDecimal> result, Receiver receiver) {
             boolean error = super.store(result, receiver);
             if (result.isPresent() && !(error && protects())) {
-                String name = receiver.item().name();
+                DataReference name = receiver.item();
                 state.set(name, changed(state.bytes(name), (NumericType) state.field(receiver.item()).type()));
             }
             return error;
@@ -452,7 +452,7 @@ record WithoutRule(Rule rule, Function<Calculation.Step, Calculation> calculatio
         void finish() {
             if (sizeError() && hasPhrases()) {
                 for (Receiver receiver : receivers(step.statement())) {
-                    String name = receiver.item().name();
+                    DataReference name = receiver.item();
                     state.set(name, step.before().bytes(name));
                 }
             }

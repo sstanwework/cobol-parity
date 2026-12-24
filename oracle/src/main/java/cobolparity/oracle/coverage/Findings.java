@@ -1,5 +1,6 @@
 package cobolparity.oracle.coverage;
 
+import cobolparity.ir.DataReference;
 import java.util.EnumSet;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
@@ -46,7 +47,7 @@ final class Findings {
     }
 
     /** Adds the rule if the run ends in another way when {@code item} holds something else from here on. */
-    void addUnlessSame(Rule rule, State now, String item, byte[] otherwise) {
+    void addUnlessSame(Rule rule, State now, DataReference item, byte[] otherwise) {
         addIf(rule, () -> whatIf.matters(now, now.with(item, otherwise)));
     }
 }

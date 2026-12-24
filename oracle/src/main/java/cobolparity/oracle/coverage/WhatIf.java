@@ -5,6 +5,8 @@ import cobolparity.engine.FinishedRun;
 import cobolparity.engine.Interpreter;
 import cobolparity.engine.RunObserver;
 import cobolparity.engine.RunStoppedException;
+import cobolparity.engine.WorkingStorage;
+import cobolparity.ir.DataItem;
 import cobolparity.ir.ProcedureReference;
 import cobolparity.ir.Program;
 import cobolparity.ir.Statement;
@@ -26,6 +28,8 @@ import java.util.List;
 final class WhatIf {
     private final Program program;
     private final Surroundings surroundings;
+    /** The items of the program, laid out once. Each state has a copy of its own. */
+    private final WorkingStorage layout;
 
     // How the program ends
     private final byte[] output;
@@ -38,6 +42,7 @@ final class WhatIf {
     WhatIf(Program program) {
         this.program = program;
         this.surroundings = new Surroundings(program);
+        this.layout = new WorkingStorage(program.workingStorage());
         ByteArrayOutputStream all = new ByteArrayOutputStream();
         try {
             this.end = Interpreter.observe(program, all, RunObserver.NONE, ProgramGenerator.MOST_STEPS);
@@ -82,6 +87,16 @@ final class WhatIf {
         return now().position();
     }
 
+    /** What the items hold here, as a copy. */
+    State state() {
+        return new State(layout.holding(now().storage()));
+    }
+
+    /** The items of the program, laid out. */
+    List<DataItem> items() {
+        return program.workingStorage();
+    }
+
     /** How the run goes on. */
     Detour now() {
         return run.now();
@@ -119,7 +134,7 @@ final class WhatIf {
         if (position == otherPosition && actual.holdsTheSameAs(other)) {
             return false;
         }
-        return endsInAnotherWay(now().at(otherPosition).holding(other.bytesOf(program.workingStorage())));
+        return endsInAnotherWay(now().at(otherPosition).holding(other.bytes()));
     }
 
     /** Whether the run ends in another way if it goes on like this from here. */

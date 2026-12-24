@@ -11,6 +11,7 @@ import cobolparity.ir.Initialize;
 import cobolparity.ir.Move;
 import cobolparity.ir.Statement;
 import cobolparity.ir.StopRun;
+import cobolparity.runtime.Field;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -25,15 +26,18 @@ import java.util.Optional;
  */
 final class Repairs extends RuleFinder {
     /** The items that have been repaired and not stored since, each with the rule that says so. */
-    private final Map<String, Rule> repaired = new HashMap<>();
+    private final Map<DataReference, Rule> repaired = new HashMap<>();
+    /** The items that a repair can change and a reference names on its own. */
+    private final List<DataReference> items;
     /** What the last step did: the items that it stored, and the rule about signs for what it read. */
-    private List<String> receivers = List.of();
+    private List<DataReference> receivers = List.of();
     private Optional<Rule> rule = Optional.empty();
     private boolean isLastLookedAt;
     private State before;
 
     Repairs(Findings findings) {
         super(findings);
+        items = State.elementaryItems(whatIf.items(), item -> false).stream().map(State.Named::reference).toList();
     }
 
     @Override
@@ -47,7 +51,7 @@ final class Repairs extends RuleFinder {
         begin(List.of(), Optional.of(Rule.COMPARE_BAD_SIGN), isLastLookedAt);
     }
 
-    private void begin(List<String> receivers, Optional<Rule> rule, boolean isLookedAt) {
+    private void begin(List<DataReference> receivers, Optional<Rule> rule, boolean isLookedAt) {
         lastIsDone();
         this.receivers = receivers;
         this.rule = rule;
@@ -65,25 +69,27 @@ final class Repairs extends RuleFinder {
             return;
         }
         State now = now();
-        for (String name : now.names()) {
-            if (receivers.contains(name)) {
-                repaired.remove(name);
-            } else if (!Arrays.equals(before.bytes(name), now.bytes(name))) {
-                // Nothing but a repair changes an item that is no receiver.
-                repaired.put(name, rule.get());
+        List<Field> stored = receivers.stream().map(now::field).toList();
+        for (DataReference item : items) {
+            Field field = now.field(item);
+            if (stored.stream().anyMatch(field::overlaps)) {
+                repaired.remove(item);
+            } else if (!Arrays.equals(before.bytes(item), field.bytes())) {
+                // Nothing but a repair changes an item that shares no byte with a receiver.
+                repaired.put(item, rule.get());
                 if (isLastLookedAt) {
-                    findings.addUnlessSame(rule.get(), now, name, before.bytes(name));
+                    findings.addUnlessSame(rule.get(), now, item, before.bytes(item));
                 }
             }
         }
     }
 
-    private static List<String> receivers(Statement statement) {
+    private static List<DataReference> receivers(Statement statement) {
         return switch (statement) {
-            case Move move -> move.receivers().stream().map(DataReference::name).toList();
-            case Initialize initialize -> initialize.items().stream().map(DataReference::name).toList();
+            case Move move -> move.receivers();
+            case Initialize initialize -> initialize.items();
             case ArithmeticStatement arithmetic ->
-                    WithoutRule.receivers(arithmetic).stream().map(receiver -> receiver.item().name()).toList();
+                    WithoutRule.receivers(arithmetic).stream().map(receiver -> receiver.item()).toList();
             case Display display -> List.of();
             case Choice choice -> List.of();
             case ControlStatement control -> List.of();

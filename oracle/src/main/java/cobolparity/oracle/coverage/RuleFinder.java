@@ -1,10 +1,7 @@
 package cobolparity.oracle.coverage;
 
 import cobolparity.engine.RunObserver;
-import cobolparity.ir.DataItem;
 import cobolparity.ir.Statement;
-import cobolparity.runtime.Field;
-import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.Map;
 
@@ -18,18 +15,11 @@ abstract class RuleFinder implements RunObserver {
 
     final Findings findings;
     final WhatIf whatIf;
-    /** The items in storage, which always show what they hold by then. */
-    final Map<String, Field> items = new HashMap<>();
     private final Map<Statement, Integer> timesRun = new IdentityHashMap<>();
 
     RuleFinder(Findings findings) {
         this.findings = findings;
         this.whatIf = findings.whatIf();
-    }
-
-    @Override
-    public final void started(DataItem item, Field field) {
-        items.put(item.name(), field);
     }
 
     @Override
@@ -40,8 +30,8 @@ abstract class RuleFinder implements RunObserver {
     /** {@code statement} is about to run. @param isLookedAt whether its rules are to be found */
     abstract void next(Statement statement, boolean isLookedAt);
 
-    /** What the items hold now. */
+    /** What the items hold now, as a copy. */
     final State now() {
-        return new State(items);
+        return whatIf.state();
     }
 }

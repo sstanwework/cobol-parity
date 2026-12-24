@@ -81,7 +81,7 @@ final class JumpRules extends RuleFinder {
     }
 
     private void depending(GoToDepending goTo) {
-        Field field = State.copy(items.get(goTo.number().name()));
+        Field field = now().field(goTo.number());
         int number = Numbers.readChoice(State.copy(field));
         if (number >= 1 && number <= goTo.targets().size()) {
             isChosen(Rule.GO_TO_DEPENDING, goTo, number + 1);
@@ -108,7 +108,7 @@ final class JumpRules extends RuleFinder {
 
     /** Adds the rule if the run would end in another way with this number. */
     private void isChosen(Rule rule, GoToDepending goTo, int number) {
-        int actual = target(goTo, Numbers.readChoice(State.copy(items.get(goTo.number().name()))));
+        int actual = target(goTo, Numbers.readChoice(now().field(goTo.number())));
         Detour now = whatIf.now();
         findings.addIf(rule, () -> whatIf.matters(now.at(target(goTo, number)), now.at(actual)));
     }

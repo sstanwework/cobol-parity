@@ -39,7 +39,7 @@ final class LoopRules extends RuleFinder {
         /** The count of TIMES. */
         private long count;
         /** What each item of an AFTER held before it got its start value the last time. */
-        private final Map<String, byte[]> beforeStart = new HashMap<>();
+        private final Map<DataReference, byte[]> beforeStart = new HashMap<>();
 
         Begun(ControlStatement statement, State before) {
             this.statement = statement;
@@ -124,7 +124,7 @@ final class LoopRules extends RuleFinder {
             findings.addIf(Rule.TIMES_NONE, () -> whatIf.matters(now.withCounter(counter, 1)));
         }
         if (loop.count() instanceof DataReference item) {
-            Field field = State.copy(items.get(item.name()));
+            Field field = now().field(item);
             if (Bytes.hasBadByte(field)) {
                 findings.addIf(
                         Rule.TIMES_BAD_BYTES,
@@ -147,7 +147,7 @@ final class LoopRules extends RuleFinder {
         }
         Detour now = whatIf.now();
         long left = now.counters().get(counter);
-        long again = Numbers.readInteger(State.copy(items.get(item.name()))) - (begun.count - left);
+        long again = Numbers.readInteger(now().field(item)) - (begun.count - left);
         if (Math.max(0, again) != Math.max(0, left)) {
             findings.addIf(Rule.TIMES_ONCE, () -> whatIf.matters(now.withCounter(counter, again)));
         }
@@ -224,7 +224,7 @@ final class LoopRules extends RuleFinder {
     private void starts(Part part, Move start) {
         Begun begun = loops.get(part.loop());
         if (begun != null && part.level() > 0) {
-            String item = start.receivers().getFirst().name();
+            DataReference item = start.receivers().getFirst();
             begun.beforeStart.put(item, now().bytes(item));
         }
     }
@@ -242,8 +242,8 @@ final class LoopRules extends RuleFinder {
             State other = new WithSizeError(new Calculation.Step(step, before, List.of())).run().state;
             return whatIf.matters(actual, behind, other, behind);
         });
-        String stepped = step.receivers().getFirst().item().name();
-        if (step.operand() instanceof DataReference(String by, var byIndices, var byPart) && !by.equals(stepped)
+        DataReference stepped = step.receivers().getFirst().item();
+        if (step.operand() instanceof DataReference by && !by.equals(stepped)
                 && !Arrays.equals(before.bytes(by), begun.before.bytes(by))) {
             findings.addIf(Rule.VARYING_STEP_AGAIN, () -> {
                 State other = calculation(step, before.with(by, begun.before.bytes(by))).run().state;

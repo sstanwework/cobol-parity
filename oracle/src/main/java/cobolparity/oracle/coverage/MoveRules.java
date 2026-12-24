@@ -3,7 +3,9 @@ package cobolparity.oracle.coverage;
 import cobolparity.ir.AlphanumericLiteral;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.DataType;
+import cobolparity.engine.RunStoppedException;
 import cobolparity.ir.FigurativeConstant;
+import cobolparity.ir.GroupType;
 import cobolparity.ir.Move;
 import cobolparity.ir.NumericLiteral;
 import cobolparity.ir.NumericType;
@@ -17,13 +19,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
-/** Finds the rules about MOVE while a program runs. */
+/**
+ * Finds the rules about MOVE while a program runs. The rules are those of elementary items: a MOVE with a group on
+ * either side copies bytes, and none of them applies.
+ */
 final class MoveRules extends RuleFinder {
     /** Text that MOVE reads as a number from its first to its last character. */
     private static final Pattern NUMBER = Pattern.compile(" *[+-]?[0-9 ,]*(\\.[0-9 ,]*)?");
 
-    /** For an item whose last value did not fit, the one that it comes from, with the bytes that it had. */
-    private final Map<String, Field> uncut = new HashMap<>();
+    /**
+     * For an item whose last value did not fit, the one that it comes from, with the bytes that it had. Anything stored
+     * into its bytes since, through any name, ends that.
+     */
+    private final Map<DataReference, Field> uncut = new HashMap<>();
     private Move move;
     private boolean isMoveLookedAt;
     private int receiversDone;
@@ -35,7 +43,7 @@ final class MoveRules extends RuleFinder {
     private Field from;
     private byte[] receiverBefore;
     private State now;
-    private String receiver;
+    private DataReference receiver;
     private DataType type;
     private byte[] stored;
 
@@ -54,19 +62,20 @@ final class MoveRules extends RuleFinder {
 
     @Override
     public void beforeMove(Sender sender, DataReference to) {
-        from = sender instanceof DataReference item ? State.copy(items.get(item.name())) : null;
+        State before = now();
+        from = sender instanceof DataReference item ? before.field(item) : null;
         if (receiversDone == 0) {
             atFirst = from;
         }
-        receiverBefore = items.get(to.name()).bytes();
+        receiverBefore = before.bytes(to);
     }
 
     @Override
     public void afterMove(Sender sender, DataReference to) {
         receiversDone++;
-        now = new State(items);
-        receiver = to.name();
-        type = items.get(receiver).type();
+        now = now();
+        receiver = to;
+        type = now.field(receiver).type();
         stored = now.bytes(receiver);
         if (receiversDone > 1) {
             addUnlessSame(Rule.MOVE_SEVERAL, receiverBefore);
@@ -74,20 +83,44 @@ final class MoveRules extends RuleFinder {
         if (type instanceof NumericType number && number.signed()) {
             addUnlessSame(Rule.STORED_SIGN, Bytes.withoutSign(stored));
         }
-        switch (sender) {
-            case DataReference item -> itemMoved(item);
-            case AlphanumericLiteral text -> textMoved(text);
-            case NumericLiteral number -> numberMoved(number);
-            case FigurativeConstant constant -> addUnlessSame(
-                    Rule.MOVE_FIGURATIVE, Otherwise.filled(type, constant == FigurativeConstant.ZERO ? ' ' : '0'));
+        boolean group = type instanceof GroupType || from != null && from.type() instanceof GroupType;
+        if (!group) {
+            switch (sender) {
+                case DataReference item -> itemMoved(item);
+                case AlphanumericLiteral text -> textMoved(text);
+                case NumericLiteral number -> numberMoved(number);
+                case FigurativeConstant constant -> addUnlessSame(
+                        Rule.MOVE_FIGURATIVE,
+                        Otherwise.filled(type, constant == FigurativeConstant.ZERO ? ' ' : '0'));
+            }
         }
-        if (!(sender instanceof DataReference item)) {
+        if (group || !(sender instanceof DataReference item)) {
             uncut.remove(receiver);
         } else if (isMoveLookedAt
                 && receiversDone == move.receivers().size()
                 && Bytes.isSigned(atFirst)
                 && Bytes.canBeNoDigit(Bytes.last(atFirst.bytes()))) {
             badSignMoved(item);
+        }
+        forget(now, receiver, false);
+    }
+
+    /**
+     * Forgets where the values of the items come from that share bytes with {@code stored}, which has just been stored.
+     *
+     * @param itself whether to forget it for {@code stored} too
+     */
+    private void forget(State state, DataReference stored, boolean itself) {
+        Field target = state.field(stored);
+        uncut.keySet().removeIf(item -> item.equals(stored) ? itself : sharesBytes(state, item, target));
+    }
+
+    private static boolean sharesBytes(State state, DataReference item, Field target) {
+        try {
+            return state.field(item).overlaps(target);
+        } catch (RunStoppedException e) {
+            // Its subscripts point outside its record by now. Nothing is known about it.
+            return true;
         }
     }
 
@@ -100,9 +133,9 @@ final class MoveRules extends RuleFinder {
         NumericType type = (NumericType) atFirst.type();
         Field unsigned = new Field(atFirst.bytes(), 0, new NumericType(type.digits(), type.scale(), false));
         for (DataReference to : move.receivers()) {
-            DataType toType = items.get(to.name()).type();
+            DataType toType = now.field(to).type();
             if (!to.equals(sender) && !toType.equals(type)) {
-                otherwise.set(to.name(), Otherwise.moved(unsigned, toType));
+                otherwise.set(to, Otherwise.moved(unsigned, toType));
             }
         }
         findings.addIf(Rule.MOVE_BAD_SIGN, () -> matters(now, otherwise));
@@ -131,10 +164,10 @@ final class MoveRules extends RuleFinder {
     }
 
     private void itemMoved(DataReference sender) {
-        if (sender.name().equals(receiver)) {
+        if (sender.equals(receiver)) {
             addUnlessSame(Rule.MOVE_TO_ITSELF, Otherwise.filled(type, Otherwise.isText(type) ? ' ' : '0'));
         }
-        Field origin = uncut.get(sender.name());
+        Field origin = uncut.get(sender);
         if (origin != null) {
             addUnlessSame(Rule.MOVE_CHAIN, Otherwise.moved(origin, type));
         }
@@ -287,11 +320,11 @@ final class MoveRules extends RuleFinder {
 
     @Override
     public void beforeShortcut(Operator operator, Receiver receiver, Field field, Field operand) {
-        uncut.remove(receiver.item().name());
+        forget(now(), receiver.item(), true);
     }
 
     @Override
     public void afterStore(Receiver receiver, Field field, boolean sizeError) {
-        uncut.remove(receiver.item().name());
+        forget(now(), receiver.item(), true);
     }
 }

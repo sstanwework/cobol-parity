@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import cobolparity.frontend.Frontend;
 import cobolparity.ir.Condition;
+import cobolparity.ir.DataReference;
 import cobolparity.ir.Display;
 import cobolparity.ir.Program;
 import cobolparity.ir.Statement;
@@ -175,8 +176,8 @@ class WhatIfTest {
         whatIf.watch(new RuleFinder(new Findings(whatIf)) {
             @Override
             void next(Statement statement, boolean isLookedAt) {
-                State other = now().with("A", new byte[] {'7'});
-                seen.add(Integer.parseInt(Bytes.ascii(now().bytes("A"))));
+                State other = now().with(new DataReference("A"), new byte[] {'7'});
+                seen.add(Integer.parseInt(Bytes.ascii(now().bytes(new DataReference("A")))));
                 assertTrue(whatIf.matters(now(), other));
                 // Behind the last DISPLAY, the output is complete.
                 boolean isLast = statement instanceof Display && seen.size() == 3;
