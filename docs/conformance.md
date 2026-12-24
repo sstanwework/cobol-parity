@@ -18,6 +18,7 @@ code must be byte-identical to GnuCOBOL's. Everything else is rejected at compil
 | Names of up to 63 characters for them, also of digits only. A statement can qualify a paragraph with `OF` or `IN` and its section | Supported |
 | Two paragraphs with the same name, if each statement that uses it can only mean one of them | Supported |
 | Names that GnuCOBOL reserves for data items, and a few more, such as `CONSOLE` | Rejected, also where GnuCOBOL allows them |
+| `INCLUDE` as the name of a paragraph, which GnuCOBOL allows, and `PROCESS`, whose line GnuCOBOL skips | Rejected |
 | The name of a section for another section or a paragraph, and the name of a data item for either | Rejected, as GnuCOBOL does |
 | Segment numbers, as in `S-1 SECTION 10` | Rejected, although GnuCOBOL allows them |
 | `DECLARATIVES`, `END PROGRAM`, several programs in one file | Rejected |

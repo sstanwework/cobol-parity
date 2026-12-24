@@ -358,6 +358,12 @@ of digits only can be qualified by a section with such a name and by no other, s
 `CONSOLE` and ten other names of devices, such as `SYSOUT`, can name a data item and no paragraph. On the other hand,
 37 words that no data item can have, such as `BOX` and `TITLE`, work for a paragraph. The front end refuses both.
 
+The two directives among the names differ too. `INCLUDE.` is a paragraph, and `PERFORM INCLUDE` runs it, although
+`INCLUDE` cannot name a data item: with a word behind it, it copies a file. `PROCESS` names nothing, because `cobc` skips
+it and the rest of its line, with a warning. A header `PROCESS.` disappears, so the paragraph in front of it goes on, and
+`PERFORM PROCESS` does not compile. The front end refuses both: `paragraph-name-include` and `paragraph-name-process` in
+`corpus/m5/rejected`.
+
 ### PERFORM of a range
 
 | Id | Rule | Corpus program | Note |
@@ -483,7 +489,8 @@ because an `ALTER` could give it a paragraph. The front end rejects it.
   and looks for a file behind `INCLUDE`. They are the only ones among the 2,300 other words in capitals
   that occur inside of `cobc` and its library. The front end refuses both, and `PROCESS` as the name of
   the program too. The programs are in `corpus/m5/rejected`: `data-name-process`, `data-name-include` and
-  `program-name-process`.
+  `program-name-process`. As the name of a paragraph they differ again: see
+  [Headers and names](#headers-and-names).
 - **`name-free-word`** `CONSOLE`, `PRINTER` and `MAX` are among the words that can be used.
   (`data-names`)
 - **`name-longest`** A name can have 63 characters. (`data-names`)

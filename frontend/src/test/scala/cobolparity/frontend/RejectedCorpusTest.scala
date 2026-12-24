@@ -100,6 +100,8 @@ class RejectedCorpusTest:
     "m5/rejected/exit-program.cbl" -> UnsupportedFeature("EXIT PROGRAM", 6),
     "m5/rejected/go-to-without-paragraph.cbl" -> UnsupportedFeature("GO TO without a paragraph", 8),
     "m5/rejected/goback.cbl" -> UnsupportedFeature("GOBACK statement", 6),
+    "m5/rejected/paragraph-name-include.cbl" -> UnsupportedFeature("unknown word INCLUDE", 8),
+    "m5/rejected/paragraph-name-process.cbl" -> UnsupportedFeature("reserved word PROCESS as paragraph name", 9),
     "m5/rejected/paragraph-reserved-word.cbl" -> UnsupportedFeature("reserved word BOX as paragraph name", 6),
     "m5/rejected/perform-after-four.cbl" ->
       UnsupportedFeature("PERFORM VARYING with more than 3 AFTER phrases", 16),
