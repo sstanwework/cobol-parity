@@ -8,6 +8,7 @@ import cobolparity.ir.ControlStatement;
 import cobolparity.ir.Display;
 import cobolparity.ir.DivideWithRemainder;
 import cobolparity.ir.Expression;
+import cobolparity.ir.Initialize;
 import cobolparity.ir.InlinePerform;
 import cobolparity.ir.Move;
 import cobolparity.ir.Program;
@@ -104,6 +105,7 @@ final class WrittenStatements {
                 case InlinePerform perform -> collect(perform.statements(), found);
                 case Display display -> {}
                 case Move move -> {}
+                case Initialize initialize -> {}
                 case ControlStatement control -> {}
                 case Continue nothing -> {}
                 case StopRun stop -> {}

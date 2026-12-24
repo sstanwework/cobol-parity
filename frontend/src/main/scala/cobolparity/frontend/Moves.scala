@@ -105,7 +105,7 @@ private[frontend] final class Moves(tokens: Tokens, items: Items):
       case r: DataReference =>
         items(r).`type` match
           case n: NumericType      => n.scale
-          case _: AlphanumericType => 0
+          case _: (AlphanumericType | GroupType) => 0
       case _: (AlphanumericLiteral | FigurativeConstant) => 0
     receiver.`type` match
       case _: NumericType if sender == FigurativeConstant.SPACE =>

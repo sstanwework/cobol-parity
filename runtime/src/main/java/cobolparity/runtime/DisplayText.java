@@ -1,6 +1,7 @@
 package cobolparity.runtime;
 
 import cobolparity.ir.AlphanumericType;
+import cobolparity.ir.GroupType;
 import cobolparity.ir.NumericType;
 import java.io.ByteArrayOutputStream;
 
@@ -23,6 +24,7 @@ public final class DisplayText {
         return switch (field.type()) {
             case AlphanumericType type -> field.bytes();
             case NumericType type -> number(SignedDigits.read(field, type), type);
+            case GroupType type -> throw new IllegalArgumentException("not yet a group: " + type);
         };
     }
 

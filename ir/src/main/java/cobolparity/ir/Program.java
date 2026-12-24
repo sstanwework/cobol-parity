@@ -7,7 +7,8 @@ import java.util.Objects;
  * One compiled program.
  *
  * @param programId the name given in PROGRAM-ID, spelled as in the source
- * @param workingStorage the WORKING-STORAGE items in source order
+ * @param workingStorage the WORKING-STORAGE items at level 01 and 77 in source order, each with the items below it.
+ *     An item that redefines the one in front of it shares its record
  * @param statements the PROCEDURE DIVISION statements in front of the first paragraph or section, in source order
  * @param procedures the paragraphs and sections in source order
  */

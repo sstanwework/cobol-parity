@@ -53,6 +53,7 @@ private[frontend] final class Comparisons(items: Items):
       items(item).`type` match
         case _: NumericType      => item
         case _: AlphanumericType => unsupported(s"alphanumeric item ${item.name} $place", value.line)
+        case _: GroupType        => unsupported(s"group item ${item.name} $place", value.line)
     case other: Expression      => other
     case _: AlphanumericLiteral => unsupported(s"alphanumeric literal $place", value.line)
     case c: FigurativeConstant  => unsupported(s"figurative constant $c $place", value.line)
@@ -88,8 +89,9 @@ private[frontend] final class Comparisons(items: Items):
         val number = NumericLiteral(NumericLiteral.Sign.NONE, text.value, 0)
         settled(t, number, operator, behind).map(Constant(_)).getOrElse(compared(text))
       case (_: NumericType, FigurativeConstant.ZERO) => compared(Zero)
-      case (t: AlphanumericType, n: NumericLiteral)  => compared(AlphanumericLiteral(asText(n, t.length, behind)))
-      case (t: AlphanumericType, FigurativeConstant.ZERO) => compared(AlphanumericLiteral("0" * t.length))
+      case (t: (AlphanumericType | GroupType), n: NumericLiteral) =>
+        compared(AlphanumericLiteral(asText(n, t.length, behind)))
+      case (t: (AlphanumericType | GroupType), FigurativeConstant.ZERO) => compared(AlphanumericLiteral("0" * t.length))
       case (_, FigurativeConstant.SPACE)                  => compared(AlphanumericLiteral(" "))
       case (_, other: Comparand)                          => compared(other)
 

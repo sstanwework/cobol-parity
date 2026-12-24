@@ -1,6 +1,7 @@
 package cobolparity.runtime;
 
 import cobolparity.ir.AlphanumericType;
+import cobolparity.ir.GroupType;
 import cobolparity.ir.NumericType;
 import java.util.Arrays;
 
@@ -18,12 +19,14 @@ public final class Move {
             case AlphanumericType from -> {
                 switch (receiver.type()) {
                     case AlphanumericType to -> placeLeft(sender.bytes(), receiver);
+                    case GroupType to -> throw new IllegalArgumentException("not yet a group: " + to);
                     case NumericType to -> storeNumberWrittenAs(sender.bytes(), receiver, to);
                 }
             }
             case NumericType from -> {
                 switch (receiver.type()) {
                     case AlphanumericType to -> placeLeft(SignedDigits.read(sender, from).bytes(), receiver);
+                    case GroupType to -> throw new IllegalArgumentException("not yet a group: " + to);
                     case NumericType to -> {
                         if (from.equals(to)) {
                             // Equal pictures: the bytes are copied without being looked at.
@@ -34,6 +37,7 @@ public final class Move {
                     }
                 }
             }
+            case GroupType from -> throw new IllegalArgumentException("not yet a group: " + from);
         }
     }
 
@@ -62,6 +66,7 @@ public final class Move {
                     moveZeros(receiver);
                 }
             }
+            case GroupType from -> throw new IllegalArgumentException("a literal is never a group");
         }
     }
 

@@ -6,6 +6,7 @@ import cobolparity.ir.Choice;
 import cobolparity.ir.Continue;
 import cobolparity.ir.ControlStatement;
 import cobolparity.ir.Display;
+import cobolparity.ir.Initialize;
 import cobolparity.ir.InlinePerform;
 import cobolparity.ir.Move;
 import cobolparity.ir.Procedure;
@@ -84,6 +85,7 @@ final class Surroundings {
                 case InlinePerform perform -> note(perform.statements(), place.inside(perform));
                 case Display display -> {}
                 case Move move -> {}
+                case Initialize initialize -> {}
                 case ControlStatement control -> {}
                 case Continue nothing -> {}
                 case StopRun stop -> {}

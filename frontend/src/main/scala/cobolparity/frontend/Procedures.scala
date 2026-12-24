@@ -149,7 +149,7 @@ private final class Targets(replaced: ProcedureReference => ProcedureReference):
     case c: Compute => Compute(c.expression, c.receivers, of(c.phrases), c.line)
     case d: DivideWithRemainder =>
       DivideWithRemainder(d.dividend, d.divisor, d.quotient, d.remainder, of(d.phrases), d.line)
-    case _: (Display | Move | Exit | Continue | StopRun) => statement
+    case _: (Display | Move | Initialize | Exit | Continue | StopRun) => statement
 
   private def of(phrases: SizeErrorPhrases): SizeErrorPhrases =
     SizeErrorPhrases(of(phrases.onSizeError), of(phrases.notOnSizeError))

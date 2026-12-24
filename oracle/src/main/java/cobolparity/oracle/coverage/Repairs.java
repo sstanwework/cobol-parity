@@ -7,6 +7,7 @@ import cobolparity.ir.ControlStatement;
 import cobolparity.ir.Condition;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.Display;
+import cobolparity.ir.Initialize;
 import cobolparity.ir.Move;
 import cobolparity.ir.Statement;
 import cobolparity.ir.StopRun;
@@ -80,6 +81,7 @@ final class Repairs extends RuleFinder {
     private static List<String> receivers(Statement statement) {
         return switch (statement) {
             case Move move -> move.receivers().stream().map(DataReference::name).toList();
+            case Initialize initialize -> initialize.items().stream().map(DataReference::name).toList();
             case ArithmeticStatement arithmetic ->
                     WithoutRule.receivers(arithmetic).stream().map(receiver -> receiver.item().name()).toList();
             case Display display -> List.of();
@@ -94,6 +96,7 @@ final class Repairs extends RuleFinder {
         return switch (statement) {
             case Display display -> Optional.of(Rule.STORED_SIGN_REPAIR);
             case Move move -> Optional.of(Rule.STORED_SIGN_REPAIR);
+            case Initialize initialize -> Optional.empty();
             case ArithmeticStatement arithmetic -> Optional.of(Rule.OPERAND_SIGN_REPAIR);
             case Choice choice -> Optional.empty();
             case ControlStatement control -> Optional.empty();

@@ -243,7 +243,7 @@ final class LoopRules extends RuleFinder {
             return whatIf.matters(actual, behind, other, behind);
         });
         String stepped = step.receivers().getFirst().item().name();
-        if (step.operand() instanceof DataReference(String by) && !by.equals(stepped)
+        if (step.operand() instanceof DataReference(String by, var byIndices, var byPart) && !by.equals(stepped)
                 && !Arrays.equals(before.bytes(by), begun.before.bytes(by))) {
             findings.addIf(Rule.VARYING_STEP_AGAIN, () -> {
                 State other = calculation(step, before.with(by, begun.before.bytes(by))).run().state;

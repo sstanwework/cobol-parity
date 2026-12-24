@@ -7,7 +7,9 @@ import cobolparity.ir.Choice;
 import cobolparity.ir.Continue;
 import cobolparity.ir.ControlStatement;
 import cobolparity.ir.DataReference;
+import cobolparity.ir.GroupType;
 import cobolparity.ir.Display;
+import cobolparity.ir.Initialize;
 import cobolparity.ir.Move;
 import cobolparity.ir.NumericLiteral;
 import cobolparity.ir.NumericType;
@@ -50,6 +52,7 @@ final class RunRules extends RuleFinder {
             }
             case StopRun stop -> stops(stop);
             case Move move -> {}
+            case Initialize initialize -> {}
             case ArithmeticStatement arithmetic -> {}
             case Choice choice -> {}
             case ControlStatement control -> {}
@@ -85,6 +88,7 @@ final class RunRules extends RuleFinder {
             case DataReference item -> {
                 switch (field.type()) {
                     case AlphanumericType type -> findings.addIf(Bytes.last(before) == ' ', Rule.DISPLAY_TEXT);
+                    case GroupType type -> findings.addIf(Bytes.last(before) == ' ', Rule.DISPLAY_TEXT);
                     case NumericType type -> numberDisplayed(type, shown);
                 }
             }

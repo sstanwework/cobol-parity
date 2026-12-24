@@ -16,6 +16,7 @@ import cobolparity.ir.DataItem;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.DataType;
 import cobolparity.ir.FigurativeConstant;
+import cobolparity.ir.GroupType;
 import cobolparity.ir.InlinePerform;
 import cobolparity.ir.Move;
 import cobolparity.ir.NumericLiteral;
@@ -196,6 +197,7 @@ class ProgramGeneratorTest {
     private static String kind(DataType type) {
         return switch (type) {
             case AlphanumericType text -> "X";
+            case GroupType group -> "group";
             case NumericType number -> (number.signed() ? "S9" : "9") + (number.scale() > 0 ? "V9" : "");
         };
     }

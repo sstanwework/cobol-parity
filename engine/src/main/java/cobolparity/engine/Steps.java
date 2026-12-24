@@ -9,6 +9,7 @@ import cobolparity.ir.Display;
 import cobolparity.ir.Exit;
 import cobolparity.ir.GoTo;
 import cobolparity.ir.GoToDepending;
+import cobolparity.ir.Initialize;
 import cobolparity.ir.InlinePerform;
 import cobolparity.ir.Level;
 import cobolparity.ir.Loop;
@@ -125,6 +126,7 @@ final class Steps {
         switch (statement) {
             case Display display -> steps.add(new Step.Show(display));
             case Move move -> steps.add(new Step.Copy(move));
+            case Initialize initialize -> throw new IllegalArgumentException("not yet: INITIALIZE");
             case Continue nothing -> steps.add(new Step.Begin(nothing));
             case StopRun stop -> steps.add(new Step.Stop(stop));
             case ArithmeticStatement arithmetic -> addCalculation(arithmetic);

@@ -5,6 +5,7 @@ import cobolparity.ir.AlphanumericType;
 import cobolparity.ir.DataItem;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.FigurativeConstant;
+import cobolparity.ir.GroupType;
 import cobolparity.ir.InitialValue;
 import cobolparity.ir.NumericLiteral;
 import cobolparity.ir.NumericType;
@@ -88,6 +89,7 @@ final class WorkingStorage {
         switch (field.type()) {
             case AlphanumericType type -> Move.moveSpaces(field);
             case NumericType type -> Move.moveZeros(field);
+            case GroupType type -> throw new IllegalArgumentException("not yet a group: " + type);
         }
     }
 }
