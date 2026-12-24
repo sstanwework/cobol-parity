@@ -259,8 +259,8 @@ public final class WorkingStorage {
 
     /**
      * {@code INITIALIZE reference}: text becomes spaces and numbers zeros, in every item below and every occurrence.
-     * Elementary FILLER items keep their bytes, and so does every redefinition below the item. A reference modification
-     * becomes spaces.
+     * Elementary FILLER items keep their bytes, and so does every redefinition below the item, but in a table the
+     * occurrences after the first become copies of the first. A reference modification becomes spaces.
      */
     void initialize(DataReference reference) {
         Location location = locate(reference);
@@ -391,17 +391,36 @@ public final class WorkingStorage {
         }
     }
 
-    /** Gives one occurrence of an item, at {@code offset}, the value that INITIALIZE gives, with everything below it. */
+    /**
+     * Gives one occurrence of an item, at {@code offset}, the value that INITIALIZE gives, with everything below it. Of
+     * a table below it, GnuCOBOL sets the first occurrence and copies that over the others, with the bytes of FILLER
+     * items in it. A table in which nothing is set keeps its bytes.
+     */
     private static void clear(DataItem item, byte[] record, int offset) {
         if (item.items().isEmpty()) {
             startWithoutValue(new Field(record, offset, item.type()));
             return;
         }
-        forEachBelow(item, offset, (below, at) -> {
-            if (!below.items().isEmpty() || !below.name().equals(DataItem.FILLER)) {
-                clear(below, record, at);
+        int shift = offset - item.offset();
+        for (DataItem below : item.items()) {
+            if (below.redefines() || !isSetByInitialize(below)) {
+                continue;
             }
-        });
+            int at = below.offset() + shift;
+            clear(below, record, at);
+            int size = below.type().length();
+            for (int i = 1; i < below.occurs().orElse(1); i++) {
+                System.arraycopy(record, at, record, at + i * size, size);
+            }
+        }
+    }
+
+    /** Whether INITIALIZE sets anything in an item: an elementary item that has a name, or a group with one below it. */
+    private static boolean isSetByInitialize(DataItem item) {
+        if (item.items().isEmpty()) {
+            return !item.name().equals(DataItem.FILLER);
+        }
+        return item.items().stream().anyMatch(below -> !below.redefines() && isSetByInitialize(below));
     }
 
     /**

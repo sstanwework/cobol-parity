@@ -521,6 +521,26 @@ class RecordsTest {
                         show(ref("G"), ref("I"))));
     }
 
+    /**
+     * 01 A: 05 B OCCURS 4, 10 C PIC X, 10 FILLER PIC 9. 01 G: 05 H OCCURS 2, 10 I PIC X, 10 J OCCURS 2, 15 FILLER PIC
+     * X, 10 FILLER PIC X.
+     */
+    @Test
+    void initializeCopiesTheFirstOccurrenceOfATableOverTheOthers() throws IOException {
+        List<DataItem> items = Items.records(
+                group(1, "A", group(5, "B", Items.text(10, "C", 1), Items.filler(10, 1)).occurs(4)),
+                group(1, "G", group(5, "H",
+                        Items.text(10, "I", 1), group(10, "J", Items.filler(15, 1)).occurs(2), Items.filler(10, 1))
+                        .occurs(2)));
+        // The FILLER items of B keep the byte of the first occurrence. J has nothing to set, so it is not copied.
+        assertEquals(
+                "[ 1 1 1 1]\n[ bcd bcd]\n[a1b2 3d4]\n",
+                run(items,
+                        move(quoted("a1b2c3d4"), ref("A")), initialize(ref("A")), show(ref("A")),
+                        move(quoted("abcdefgh"), ref("G")), initialize(ref("G")), show(ref("G")),
+                        move(quoted("a1b2c3d4"), ref("A")), initialize(ref("B OF A", at(3))), show(ref("A"))));
+    }
+
     @Test
     void initializeFillsAPartWithSpacesEvenInANumber() throws IOException {
         List<DataItem> items = Items.records(number(1, "N", 3).value(whole(123)));

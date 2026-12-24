@@ -139,6 +139,9 @@ and every occurrence. It leaves out elementary `FILLER` items, but not the items
 every redefinition below the item, with all its items. An item named in the statement is done even if it is a
 redefinition. A reference modification is filled with spaces.
 
+In a table, `INITIALIZE` sets the first occurrence and copies it over the others, with the bytes of its `FILLER` items.
+A table in which nothing is set keeps its bytes.
+
 ### What is rejected
 
 The front end rejects, with the construct and its line:

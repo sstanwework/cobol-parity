@@ -786,6 +786,36 @@ class RecordEdgeCasesTest {
             checks.add(data, stars + "INITIALIZE I# T#(I# + 1).\n" + show, new Where(16, 8, 2).subscript(1, 2));
             checks.add(data, stars + "INITIALIZE G#(I#:3).\n" + show, new Where(16, 0, 16).part(i, 3));
         }
+        // GnuCOBOL sets the first occurrence of a table and copies it over the others, with the bytes of its FILLER
+        // items. A table with nothing to set keeps its bytes.
+        String tables = """
+                01 W#.
+                    05 WB# OCCURS 4.
+                        10 WC# PIC X.
+                        10 PIC 9.
+                    05 WH# OCCURS 2.
+                        10 WI# PIC X.
+                        10 WJ# OCCURS 2.
+                            15 PIC X.
+                        10 PIC X.
+                    05 WK# OCCURS 2.
+                        10 FILLER.
+                            15 WP# PIC X.
+                        10 PIC X.
+                        10 WQ# PIC 9 OCCURS 2.
+                        10 FILLER PIC XX.
+                    05 WL# OCCURS 3.
+                        10 FILLER PIC X.
+                        10 WM# PIC 99.
+                        10 WN# REDEFINES WM# PIC XX.
+                """;
+        String letters = "MOVE \"abcdefghijklmnopqrstuvwxyz1234567890\" TO W#.\n";
+        String shown = "DISPLAY \"[\" W# \"]\" NO ADVANCING.\n";
+        for (String statement : List.of("INITIALIZE W#.", "INITIALIZE WB#(2).", "INITIALIZE WH#(2) WB#(4).",
+                "INITIALIZE WK#(1).", "INITIALIZE WQ#(2 1).", "INITIALIZE WJ#(1 2).", "INITIALIZE WL#(2) WN#(3).",
+                "INITIALIZE WC#(3) WI#(1).")) {
+            checks.add(tables, letters + statement + "\n" + shown);
+        }
         return checks.named("INITIALIZE");
     }
 

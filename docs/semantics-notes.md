@@ -588,6 +588,10 @@ an item gets spaces. In a group it leaves out elementary `FILLER` items and ever
 but not an item it names itself. The operands are set one after another, and a subscript is read when its operand's
 turn comes. (`initialize`)
 
+In a table, `INITIALIZE` sets the first occurrence and copies it over the others, so the bytes of each `FILLER` item in
+the table become those of the first occurrence. A table in which nothing is set, because it holds only `FILLER` items,
+keeps its bytes. (`initialize-table-with-filler`)
+
 - **rejected** `INITIALIZE` with `WITH FILLER`, `ALL TO VALUE`, `THEN TO DEFAULT` or `REPLACING`. GnuCOBOL refuses a
   table without subscripts and a literal as operands. (`corpus/m6/rejected/initialize-replacing.cbl`)
 
