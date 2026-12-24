@@ -188,6 +188,24 @@ class RecordsTest extends Checks:
       val source = withData("01  G.", "    05  A PIC 9.", "01  N PIC 9.")(s"    $statement", "P.", "    DISPLAY 'P'.")
       assertRejected(source, construct, 9)
 
+  /** TIMES stands behind the whole name of the count, with its qualifiers. In front of TIMES it is no paragraph. */
+  @Test def aQualifiedCountOfPerform(): Unit =
+    val source = withData("01  G.", "    05  N PIC 9.", "01  H.", "    05  N PIC 9.")(
+      "    PERFORM N OF G TIMES DISPLAY 'X' END-PERFORM.",
+      "    PERFORM P N IN H TIMES.",
+      "    STOP RUN.",
+      "P.",
+      "    DISPLAY 'P'.",
+    )
+    assertEquals(
+      List(
+        InlinePerform(List[Statement](Ir.display(10, true, "X")).asJava, Times(DataReference("N OF G")), 10),
+        Perform(ProcedureReference(0), ProcedureReference(0), Times(DataReference("N OF H")), 11),
+        StopRun(12),
+      ),
+      Frontend.compile(source).statements.asScala.toList,
+    )
+
   /** Places that are known when the program is compiled. ADR-0008 says why a number makes a difference. */
   @Test def aMoveBetweenItemsThatShareBytes(): Unit =
     def shared(statements: String*) = withData(

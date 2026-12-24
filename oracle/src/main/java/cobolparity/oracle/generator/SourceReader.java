@@ -454,7 +454,7 @@ final class SourceReader {
     }
 
     private SourceStatement perform() {
-        if (atProcedureName() && !isAt(1, "TIMES")) {
+        if (atProcedureName() && !isAt(behindName(), "TIMES")) {
             SourceProcedure.Name first = procedureName();
             Optional<SourceProcedure.Name> last = thru() ? Optional.of(procedureName()) : Optional.empty();
             return new SourceStatement.Perform(first, last, "THRU", loop(), false, List.of());
@@ -463,6 +463,32 @@ final class SourceReader {
         List<SourceStatement> statements = statements();
         expect("END-PERFORM");
         return new SourceStatement.InlinePerform(loop, statements, false, List.of());
+    }
+
+    /**
+     * How far behind the current token the first one lies that is no part of a name with its qualifiers, subscripts
+     * and reference modification. TIMES behind it makes the name a count, not a paragraph.
+     */
+    private int behindName() {
+        int distance = 1;
+        int depth = 0;
+        while (next + distance < tokens.size()) {
+            Token token = tokens.get(next + distance);
+            if (token.is("(")) {
+                depth++;
+            } else if (token.is(")") && depth > 0) {
+                depth--;
+            } else if (token.kind() == Kind.END || token.is(".")) {
+                break;
+            } else if (depth == 0) {
+                if (!token.is("OF") && !token.is("IN")) {
+                    break;
+                }
+                distance++;
+            }
+            distance++;
+        }
+        return distance;
     }
 
     private SourceLoop loop() {

@@ -45,8 +45,9 @@ private[frontend] final class Performs(
     val line = token.line
     advance()
     if isWord("FOREVER") then unsupported("PERFORM FOREVER", line)
-    // A name in front of TIMES is that of an item, and a number there is the count.
-    if procedures.startsReference && !isWord("TIMES", 1) then
+    // A name in front of TIMES is that of an item, and a number there is the count. The item can be qualified and
+    // have subscripts, as in PERFORM N OF T(I) TIMES, so TIMES is looked for behind all of that.
+    if procedures.startsReference && !isWord("TIMES", behindName) then
       val first = procedures.reference()
       val last =
         if isWord("THRU") || isWord("THROUGH") then
@@ -55,6 +56,22 @@ private[frontend] final class Performs(
         else first
       Perform(first, last, loop(line), line)
     else inlinePerform(line)
+
+  /** How far behind the current token the next one lies that is no part of a name with qualifiers and parentheses. */
+  private def behindName: Int =
+    var distance = 1
+    var depth = 0
+    var done = false
+    while !done do
+      peek(distance) match
+        case s: Token.Symbol if s.text == "("                    => depth += 1
+        case s: Token.Symbol if s.text == ")" && depth > 0       => depth -= 1
+        case _: (Token.Period | Token.End)                       => done = true
+        case _ if depth > 0                                      => ()
+        case w: Token.Word if w.upper == "OF" || w.upper == "IN" => distance += 1
+        case _                                                   => done = true
+      if !done then distance += 1
+    distance
 
   private def inlinePerform(line: Int): InlinePerform =
     val repeated = loop(line)

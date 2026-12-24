@@ -81,6 +81,20 @@ class RecordSourceTest {
                 """);
     }
 
+    /** TIMES stands behind the whole name of the count, so the name is no paragraph. */
+    @Test
+    void aCountWithQualifiersAndSubscripts() {
+        String statements = """
+                           PERFORM N OF T(I) TIMES
+                               DISPLAY G
+                           END-PERFORM.
+                """;
+        staysAsItIs(statements);
+        byte[] source = (START + ITEMS + "       PROCEDURE DIVISION.\n" + statements).getBytes(StandardCharsets.US_ASCII);
+        SourceStatement perform = SourceProgram.read(source).orElseThrow().statements().getFirst();
+        assertTrue(perform instanceof SourceStatement.InlinePerform, perform.toString());
+    }
+
     @Test
     void referenceModification() {
         staysAsItIs("""
