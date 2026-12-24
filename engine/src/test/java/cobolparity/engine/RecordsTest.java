@@ -398,6 +398,43 @@ class RecordsTest {
                 new Compute(sum(I, t(at(I))), receivers(I, t(at(I))), SizeErrorPhrases.NONE, 1)));
     }
 
+    /**
+     * 01 TG: 05 T PIC XX OCCURS 3. 01 B PIC X(6). 01 SG: 05 S PIC S99 OCCURS 2. 01 A PIC S999. 01 N PIC 9(4). 01 X PIC X.
+     * 01 XR REDEFINES X: 05 XE PIC 9 OCCURS 3. 01 FG: 05 F PIC 9, 05 G PIC 9.
+     */
+    @Test
+    void aSenderWithSubscriptsOrAPartIsCopiedOnceForSeveralReceivers() throws IOException {
+        List<DataItem> items = Items.records(
+                group(1, "TG", Items.text(5, "T", 2).occurs(3)),
+                Items.text(1, "B", 6),
+                group(1, "SG", number(5, "S", 2, 0, true).occurs(2)),
+                number(1, "A", 3, 0, true),
+                number(1, "N", 4),
+                Items.text(1, "X", 1),
+                group(1, "XR", number(5, "XE", 1).occurs(3)).redefining(),
+                group(1, "FG", number(5, "F", 1), number(5, "G", 1)));
+        DataReference s1 = ref("S OF SG", at(1));
+        // B gets BB, not what T(2) holds after TG(2:3) has been stored. Repairing the sign of S(1) leaves it as it is,
+        // unless S(1) is moved to one receiver. XE(2) holds a binary zero: its copy arrives as 0 even in an item of the
+        // same picture, which gets the byte itself from XE(3).
+        assertEquals(
+                "[ABB CC][BB    ]\n[1:2:][+010][0010]\n[102:][+010]\n[00]\n[\u00000]\n",
+                run(items,
+                        move(quoted("AABBCC"), ref("TG")),
+                        move(ref("T OF TG", at(2)), part(ref("TG"), at(2), at(3)), ref("B")),
+                        show(ref("TG"), ref("B")),
+                        move(quoted("1:2:"), ref("SG")),
+                        move(s1, ref("A"), ref("N")),
+                        show(ref("SG"), ref("A"), ref("N")),
+                        move(quoted("1:2:"), ref("SG")),
+                        move(s1, ref("A")),
+                        show(ref("SG"), ref("A")),
+                        move(ref("XE OF XR", at(2)), ref("F OF FG"), ref("G OF FG")),
+                        show(ref("FG")),
+                        move(ref("XE OF XR", at(3)), ref("F OF FG")),
+                        show(ref("FG"))));
+    }
+
     @Test
     void theRemainderIsFoundAfterTheQuotientIsStored() throws IOException {
         assertEquals("31020 2\n", afterwards("35020", new DivideWithRemainder(

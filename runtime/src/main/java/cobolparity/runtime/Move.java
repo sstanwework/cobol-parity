@@ -49,6 +49,19 @@ public final class Move {
     }
 
     /**
+     * {@code MOVE sender TO receiver}, where the sender is a copy that the MOVE took before its first receiver. GnuCOBOL
+     * then moves a number into a number as it does when their pictures differ, also when they are equal: a binary zero
+     * arrives as 0, for example, where {@link #move} copies it.
+     */
+    public static void moveCopy(Field copy, Field receiver) {
+        if (copy.type() instanceof NumericType from && receiver.type() instanceof NumericType to) {
+            alignAtPoint(SignedDigits.read(copy, from), from, receiver, to);
+        } else {
+            move(copy, receiver);
+        }
+    }
+
+    /**
      * Whether GnuCOBOL's result of {@code MOVE sender TO receiver} is not certain. That is so when the two share bytes
      * and one of them is a number, unless they are the same item: GnuCOBOL then clears the receiver before it has read
      * all of the sender. docs/adr/0008-records-and-tables.md shows examples.

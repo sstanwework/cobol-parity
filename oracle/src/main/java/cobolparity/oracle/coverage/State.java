@@ -8,6 +8,7 @@ import cobolparity.runtime.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Predicate;
 
 /**
@@ -42,9 +43,13 @@ final class State {
         field(item).store(bytes);
     }
 
-    /** {@code MOVE sender TO receiver}, as the engine does it. */
-    void move(Sender sender, DataReference receiver) {
-        storage.move(sender, storage.find(sender), receiver);
+    /**
+     * {@code MOVE sender TO receiver}, as the engine does it.
+     *
+     * @param copy the copy of the sender that the receiver gets, if the MOVE took one before its first receiver
+     */
+    void move(Sender sender, Optional<Field> copy, DataReference receiver) {
+        storage.move(sender, storage.find(sender), copy, receiver);
     }
 
     /** The bytes of the item in this state: what is stored there changes it. */

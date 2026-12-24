@@ -208,6 +208,7 @@ class RecordEdgeCasesTest {
                         initialize(),
                         values(),
                         movesBetweenSharedBytes(),
+                        severalReceivers(),
                         conditionNames())
                 .map(group -> dynamicTest(group.name(), () -> {
                     assertTrue(group.compared().size() >= 10, group.compared().size() + " checks are compared");
@@ -856,6 +857,63 @@ class RecordEdgeCasesTest {
             checks.add(data, "MOVE ZN# TO ZN#.\nMOVE ZS# TO ZS#.\nDISPLAY Z# NO ADVANCING.\n");
         }
         return checks.named("moves between parts that share bytes");
+    }
+
+    /**
+     * MOVE of an element or a part to several receivers, and to one for comparison. GnuCOBOL copies such a sender before
+     * its first receiver and gives each receiver the copy: a receiver that shares bytes with the sender changes nothing
+     * for the next one, a sign is repaired in the copy only, and the copy moves into a number of the same picture as
+     * into one of another picture. XE lies in the binary zeros behind X.
+     */
+    private static Group severalReceivers() {
+        String data = """
+                01 TG#.
+                    05 T# PIC XX OCCURS 3.
+                01 B# PIC X(6).
+                01 SG#.
+                    05 S# PIC S99 OCCURS 2.
+                01 A# PIC S999.
+                01 N# PIC 9(4).
+                01 C# PIC X(4).
+                01 X# PIC X.
+                01 XR# REDEFINES X#.
+                    05 XE# PIC 9 OCCURS 5.
+                01 FG#.
+                    05 F# PIC 9.
+                    05 G# PIC 9.
+                    05 H# PIC 99.
+                01 K# PIC 9 VALUE 2.
+                """;
+        String fill = "MOVE \"AABBCC\" TO TG#.\nMOVE \"1:2:\" TO SG#.\n";
+        String show = "DISPLAY TG# \"|\" B# \"|\" SG# \"|\" A# \"|\" N#\n\"|\" C# \"|\" XR# \"|\" FG# NO ADVANCING.\n";
+        Checks checks = new Checks();
+        for (String statement : List.of(
+                "MOVE T#(2) TO TG#(2:3) B#.",
+                "MOVE T#(K#) TO TG#(2:3) B#.",
+                "MOVE T#(2) TO TG#(2:3).\nMOVE T#(2) TO B#.",
+                "MOVE TG#(K#:2) TO TG#(1:3) B#.",
+                "MOVE TG#(2:2) TO TG#(2:3) B#.",
+                "MOVE TG#(3:2) TO TG#(1:2) TG#(2:3) B#.",
+                "MOVE T#(3) TO T#(2) B# TG#(4:).",
+                "MOVE S#(1) TO A# N#.",
+                "MOVE S#(1) TO A#.",
+                "MOVE S#(1) TO C# N#.",
+                "MOVE S#(K#) TO N# C# A#.",
+                "MOVE S#(K#) TO A#.\nMOVE S#(K#) TO N#.",
+                "MOVE SG#(1:2) TO A# N#.",
+                "MOVE XE#(2) TO F# G#.",
+                "MOVE XE#(2) TO F# G# H#.",
+                "MOVE XE#(3) TO F#.",
+                "MOVE XE#(K#) TO XE#(K#) F#.",
+                "MOVE XE#(K#) TO XE#(K#).",
+                "MOVE XR#(2:1) TO F# G#.",
+                "MOVE XR#(2:2) TO H# C#.",
+                "MOVE \"1:3A\" TO XR#(2:4).\nMOVE XE#(K#) TO F# G#.",
+                "MOVE \"1:3A\" TO XR#(2:4).\nMOVE XE#(4) TO F# G# XE#(4) H#.",
+                "MOVE \"1 3A\" TO XR#(2:4).\nMOVE XE#(3) TO F# G# H# C#.")) {
+            checks.add(data, fill + statement + "\n" + show);
+        }
+        return checks.named("several receivers of an element or a part");
     }
 
     /** Condition names of the elements of a table of 3 digits, between two more: 5 bytes in all. */

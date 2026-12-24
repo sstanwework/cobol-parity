@@ -266,6 +266,30 @@ class MoveTest {
         assertEquals(senderAfterwards, stored(sender));
     }
 
+    /**
+     * A copy that a MOVE took of its sender moves into a number of the same picture as into one of another picture.
+     * Each expected value is what GnuCOBOL stores for {@code MOVE E(2) TO F G}, with E an element of a table.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "9, '\0', 9, 0",
+        "9, ':', 9, ':'",
+        "9, A, 9, A",
+        "9, ' ', 9, 0",
+        "9, 5, 9, 5",
+        "S9, ':', S9, 0",
+        "S9, '}', S9, 0",
+        "S9, ':', S9V9, 00",
+        "99, '1\0', 99, 10",
+        "9, ' ', XXX, '   '",
+        "99, '\0\0', XXX, '\0\0 '",
+    })
+    void aCopyMovesIntoTheSamePictureAsIntoAnother(String from, String bytes, String to, String expected) {
+        Field receiver = receiver(to);
+        Move.moveCopy(holding(from, bytes), receiver);
+        assertEquals(expected, stored(receiver));
+    }
+
     @Test
     void anUnsignedSenderNeverChanges() {
         Field sender = holding("999", "12A");

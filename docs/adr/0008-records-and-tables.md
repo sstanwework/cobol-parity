@@ -107,6 +107,10 @@ GnuCOBOL works out a place where the generated code uses it, and the engine does
 
 - `MOVE` finds its sender once and reads its bytes again for each receiver. Each receiver is found after the one in front
   of it has been stored, so `MOVE 5 TO N T(N)` stores into `T(5)`.
+- With several receivers, `MOVE` copies a sender that has subscripts or a reference modification before the first
+  receiver, and each receiver gets the copy. A receiver that shares bytes with the sender then changes nothing for the
+  next one, a sign is repaired in the copy, and the copy goes into a number of the same picture as into one of another
+  picture.
 - `ADD`, `SUBTRACT`, `MULTIPLY` and `DIVIDE` with one operand and without `GIVING` find and read the operand again for each
   receiver. With several operands, with `GIVING` and in `COMPUTE`, the result is worked out once. The receivers are found
   one after the other, as in a `MOVE`.
@@ -121,7 +125,8 @@ When the sender and the receiver of a `MOVE` share bytes:
   The engine does that.
 - If either side is a number, GnuCOBOL clears the receiver and then reads the sender, which it has just overwritten. A
   `PIC 9(5)` at offset 1 holding 23456, moved to a `PIC 9(8)` over the same bytes, gives 00000000. The front end rejects
-  such a `MOVE` when both places are known at compile time. Otherwise the engine stops the run before it.
+  such a `MOVE` when both places are known at compile time. Otherwise the engine stops the run before it, also where
+  the sender is copied first and GnuCOBOL's result would be certain.
 - An item moved to itself keeps its bytes, as before. That holds for any two references with the same first byte and the
   same picture, so `MOVE T(I) TO T(J)` is fine when I equals J. The same bytes with another picture are an overlap.
 

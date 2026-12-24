@@ -312,12 +312,19 @@ public final class Interpreter {
     /**
      * Stores into the receivers from left to right. The sender is found once, and its bytes are read again for each
      * receiver, which can be the sender too. A receiver is found when the ones in front of it have been stored.
+     *
+     * <p>Some senders are copied before the first receiver instead, as {@link WorkingStorage#copiesSender} says, and
+     * each receiver gets that copy. Then a receiver that shares bytes with the sender does not change what the next one
+     * gets, and repairing a sign while reading the copy leaves the sender as it was.
      */
     private void move(Move move) {
         Optional<Field> from = storage.find(move.sender());
+        Optional<Field> copy = WorkingStorage.copiesSender(move.sender(), move.receivers().size())
+                ? from.map(field -> new Field(field.bytes(), 0, field.type()))
+                : Optional.empty();
         for (DataReference receiver : move.receivers()) {
             observer.beforeMove(move.sender(), receiver);
-            storage.move(move.sender(), from, receiver);
+            storage.move(move.sender(), from, copy, receiver);
             observer.afterMove(move.sender(), receiver);
         }
     }

@@ -4,6 +4,7 @@ import cobolparity.ir.AlphanumericLiteral;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.DataType;
 import cobolparity.engine.RunStoppedException;
+import cobolparity.engine.WorkingStorage;
 import cobolparity.ir.FigurativeConstant;
 import cobolparity.ir.GroupType;
 import cobolparity.ir.Move;
@@ -17,6 +18,7 @@ import cobolparity.runtime.Field;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
@@ -66,6 +68,8 @@ final class MoveRules extends RuleFinder {
         from = sender instanceof DataReference item ? before.field(item) : null;
         if (receiversDone == 0) {
             atFirst = from;
+        } else if (copiesSender()) {
+            from = atFirst;
         }
         receiverBefore = before.bytes(to);
     }
@@ -141,6 +145,11 @@ final class MoveRules extends RuleFinder {
         findings.addIf(Rule.MOVE_BAD_SIGN, () -> matters(now, otherwise));
     }
 
+    /** Whether each receiver gets a copy of the sender that the MOVE took before its first receiver. */
+    private boolean copiesSender() {
+        return WorkingStorage.copiesSender(move.sender(), move.receivers().size());
+    }
+
     /** Whether the run ends in another way if the items hold something else behind the whole MOVE. */
     private boolean matters(State actual, State other) {
         return whatIf.matters(actual, whatIf.behind(move), other, whatIf.behind(move));
@@ -159,7 +168,8 @@ final class MoveRules extends RuleFinder {
     /** The items when the MOVE has gone through its other receivers as well. */
     private State withOthersStored(State items, List<DataReference> receivers) {
         State done = items.copy();
-        receivers.forEach(to -> done.move(move.sender(), to));
+        Optional<Field> copy = copiesSender() ? Optional.of(State.copy(atFirst)) : Optional.empty();
+        receivers.forEach(to -> done.move(move.sender(), copy, to));
         return done;
     }
 

@@ -17,6 +17,7 @@ import cobolparity.ir.NumericLiteral;
 import cobolparity.ir.NumericType;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /** A copy of the storage, as the rule coverage uses it to try what a run would do with other bytes. */
@@ -35,7 +36,8 @@ class WorkingStorageTest {
     void aCopyHoldsItsOwnBytes() {
         WorkingStorage storage = new WorkingStorage(ITEMS);
         WorkingStorage copy = storage.copy();
-        copy.move(new AlphanumericLiteral("Q"), copy.find(new AlphanumericLiteral("Q")), ref("A OF G"));
+        AlphanumericLiteral q = new AlphanumericLiteral("Q");
+        copy.move(q, copy.find(q), Optional.empty(), ref("A OF G"));
         assertArrayEquals(ascii("  000XYZ\u0000\u00002"), storage.bytes());
         assertArrayEquals(ascii("Q 000XYZ\u0000\u00002"), copy.bytes());
     }

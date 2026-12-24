@@ -208,20 +208,36 @@ public final class WorkingStorage {
     }
 
     /**
+     * Whether a MOVE copies its sender before its first receiver, and gives each receiver that copy. GnuCOBOL does that
+     * when there are several receivers and the sender has subscripts or a reference modification.
+     */
+    public static boolean copiesSender(Sender sender, int receivers) {
+        return receivers > 1
+                && sender instanceof DataReference item
+                && (!item.subscripts().isEmpty() || item.part().isPresent());
+    }
+
+    /**
      * {@code MOVE sender TO receiver}, with the field that the sender was found at.
      *
      * @param from as {@link #find} gave it for the sender
-     * @throws RunStoppedException if the two share bytes and one of them is a number, or if a literal is moved into a
-     *     reference modification longer than its item
+     * @param copy the copy of the sender that the MOVE took before its first receiver, if {@link #copiesSender} says
+     *     that it takes one
+     * @throws RunStoppedException if the sender and the receiver share bytes and one of them is a number, also when the
+     *     receiver gets a copy, or if a literal is moved into a reference modification longer than its item
      */
-    public void move(Sender sender, Optional<Field> from, DataReference receiver) {
+    public void move(Sender sender, Optional<Field> from, Optional<Field> copy, DataReference receiver) {
         Field to = field(receiver);
         switch (sender) {
             case DataReference item -> {
                 if (Move.overlapsWithANumber(from.orElseThrow(), to)) {
                     throw RunStoppedException.overlappingMove(describe(item), describe(receiver), line);
                 }
-                Move.move(from.orElseThrow(), to);
+                if (copy.isPresent()) {
+                    Move.moveCopy(copy.get(), to);
+                } else {
+                    Move.move(from.orElseThrow(), to);
+                }
             }
             case AlphanumericLiteral literal -> moveLiteral(from.orElseThrow(), to, receiver);
             case NumericLiteral literal -> moveLiteral(from.orElseThrow(), to, receiver);

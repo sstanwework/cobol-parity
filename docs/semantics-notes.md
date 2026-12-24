@@ -517,6 +517,13 @@ A statement with several receivers finds each one after the one in front of it h
 stores into `T(5)`. With one operand and without `GIVING`, an arithmetic statement reads the operand again for each
 receiver. (`receivers-in-order`)
 
+A `MOVE` with several receivers copies a sender that has subscripts or a reference modification before the first
+receiver, and each receiver gets the copy. So `MOVE T(2) TO TG(2:3) B` gives `B` what `T(2)` held before `TG(2:3)` was
+stored. Reading the sign repairs the copy and leaves the element as it is, and the copy goes into a number of the same
+picture as into one of another picture: a binary zero arrives as `0`, where a `MOVE` from the element to one receiver
+of its picture copies the byte. A sender without subscripts or reference modification is read again for each receiver.
+(`move-element-to-several`)
+
 A condition name of an item in a table takes the subscripts of its item, behind its own name or behind its
 qualifiers: `ONE(2)`, `ONE OF U(I)`, and `SET ONE(I) TO TRUE`. (`condition-names-in-tables`)
 
