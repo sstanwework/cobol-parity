@@ -1,5 +1,7 @@
 # cobol-parity
 
+[![ci](https://github.com/sstanwework/cobol-parity/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sstanwework/cobol-parity/actions/workflows/ci.yml)
+
 cobol-parity runs a declared subset of COBOL on the JVM. One rule defines the project: for
 every program inside the subset, the output must be byte-identical to GnuCOBOL's.
 
@@ -110,11 +112,21 @@ Without GnuCOBOL, `./gradlew test -PskipOracle` runs the tests that do not need 
 
 ## Roadmap
 
-None of this exists yet. In the order planned:
+Each milestone grows the subset by one area, probed on the oracle first. The planned ones come in
+the order shown.
 
-1. Files and `SORT`
-2. A job layer: chains of steps with checkpoint and restart
-3. Shadow run: a service that compares two systems side by side
+| Milestone | What it brings | State |
+|-----------|----------------|-------|
+| M0 | Fixed-format source, `DISPLAY` of literals, `STOP RUN`, the oracle harness and `diff` | done |
+| M1 | Elementary items with `PIC` and `VALUE`, and `MOVE` | done |
+| M2 | Generated programs: `fuzz`, `replay`, `shrink` and rule coverage | done |
+| M3 | Arithmetic with exact decimals, `ROUNDED` and `SIZE ERROR` | done |
+| M4 | Conditions, `IF`, `EVALUATE`, condition names and `SET` | done |
+| M5 | Paragraphs and sections, `PERFORM`, `GO TO` and `EXIT` | done |
+| M6 | Records and tables: groups, `REDEFINES`, `OCCURS`, subscripts, reference modification, `INITIALIZE` | in progress |
+| M7 | Files and `SORT` | planned |
+| M8 | A job layer: chains of steps with checkpoint and restart | planned |
+| M9 | Shadow run: a service that compares two systems side by side | planned |
 
 ## More
 
