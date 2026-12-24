@@ -80,11 +80,11 @@ private[frontend] final class ConditionStack(comparisons: Comparisons, operands:
     case _ => stack += part
 
   /** A condition name. GnuCOBOL does not take one behind an operator, but takes it in parentheses. */
-  def conditionName(name: ConditionName, token: Token): Unit =
+  def conditionName(name: ConditionName, item: DataReference, token: Token): Unit =
     (at(2), at(1)) match
       case (Some(_: Part), Some(_: Mark.Comparison)) =>
         unsupported(s"condition name ${name.name} where a value is expected", token.line)
-      case _ => operand(Truth(comparisons.named(name, token.line), token.line), token)
+      case _ => operand(Truth(comparisons.named(name, item, token.line), token.line), token)
 
   def calculate(operator: Operator): Unit = add(Mark.Calculation(operator))
 

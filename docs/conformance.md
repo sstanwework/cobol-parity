@@ -27,22 +27,36 @@ code must be byte-identical to GnuCOBOL's. Everything else is rejected at compil
 
 | Construct | Status |
 |-----------|--------|
-| Elementary items at level 01 (or `1`) and 77 | Supported |
-| Condition names (level 88) with `VALUE` or `VALUES`, lists, ranges with `THRU` or `THROUGH`, and a `FALSE` value | Supported |
-| Group items, levels 02-49, 66 and 78 | Rejected |
-| `FILLER` and items without a name | Rejected |
+| Records at level 01 (or `1`) and 77: elementary items, and at level 01 group items | Supported |
+| Items at levels 02 to 49, written with one or two digits, below a group item | Supported |
+| A level that no item in front has, a level below an item at level 77, a group with a `PICTURE` clause, an item with neither a `PICTURE` clause nor items below it | Rejected, as GnuCOBOL does |
+| Condition names (level 88) with `VALUE` or `VALUES`, lists, ranges with `THRU` or `THROUGH`, and a `FALSE` value, for elementary items and groups, also inside groups and tables | Supported |
+| Levels 66 (`RENAMES`) and 78 (named constants) | Rejected |
+| `FILLER` and items without a name at levels 02 to 49, also groups with named items below them | Supported |
+| `FILLER` at level 01 or 77, an item without a name there, and a condition name for a `FILLER` item | Rejected, although GnuCOBOL allows the last |
 | Data names of up to 63 characters that GnuCOBOL does not reserve | Supported |
-| Two items or condition names with the same name, which GnuCOBOL allows as long as the name is not used | Rejected |
+| The same name for items in different groups, qualified with `OF` or `IN` and the groups around the item, from the nearest outward, so that the name fits one item or condition name only | Supported |
+| A name that fits no item or more than one, also where one is a condition name | Rejected, as GnuCOBOL does |
+| Two items or condition names with the same name and the same groups around them, `FILLER` not counted, which GnuCOBOL allows as long as the name is not used | Rejected |
 | `PIC X`, `9`, `S9` with an optional `V`, symbol by symbol (`999`) or with counts (`9(3)`) | Supported |
 | Numeric items of more than 38 digits | Rejected, as GnuCOBOL does |
 | Alphabetic (`A`), scaled (`P`), edited and national pictures, and pictures that mix `X` and `9` | Rejected |
 | `USAGE DISPLAY`, written out or not | Supported |
 | Every other usage | Rejected |
 | `VALUE` with an alphanumeric or numeric literal, `SPACE` or `ZERO`, for items of either category | Supported |
+| `VALUE` with an alphanumeric literal, `SPACE` or `ZERO` for a group, and `VALUE` for an item in a table, which every element gets | Supported |
 | `VALUE` pairings for an item that GnuCOBOL does not compile: `SPACE` for a numeric item, a sign for an unsigned item, a decimal point for an alphanumeric item | Rejected, as GnuCOBOL does |
 | `VALUE` text of one repeated character that is longer than its item, such as `PIC X(2) VALUE "AAA"`, for which GnuCOBOL has no reliable result | Rejected |
+| A numeric `VALUE` for a group, a text longer than the group, a `VALUE` for an item inside a group that has one | Rejected, although GnuCOBOL allows them |
 | `VALUE` with another figurative constant or an `ALL` literal; `VALUES` for an item; `OR` between the values of a condition name | Rejected |
-| `OCCURS`, `REDEFINES`, `SIGN`, `JUSTIFIED`, `SYNCHRONIZED`, `BLANK WHEN ZERO`, `GLOBAL`, `EXTERNAL` | Rejected |
+| `REDEFINES` directly behind the name, at every level: several of one item, and smaller than it. A larger one only at level 01 or 77. A `VALUE` inside a redefinition is ignored, as GnuCOBOL does | Supported |
+| `REDEFINES` of an item at another level, of an item that redefines one, of one with items in between, or larger than its item inside a group | Rejected, as GnuCOBOL does |
+| `REDEFINES` behind another clause, or of an item with `OCCURS` | Rejected, although GnuCOBOL allows them with a warning |
+| `OCCURS n` and `OCCURS n TIMES` at levels 02 to 49, nested up to 16 deep, also in a redefinition | Supported |
+| `OCCURS` nested deeper | Rejected, as GnuCOBOL does |
+| `OCCURS` at level 01 or 77, and `OCCURS 0` | Rejected, although GnuCOBOL allows them |
+| `OCCURS DEPENDING ON`, `INDEXED BY`, `ASCENDING KEY` and `DESCENDING KEY` | Rejected |
+| `SIGN`, `JUSTIFIED`, `SYNCHRONIZED`, `BLANK WHEN ZERO`, `GLOBAL`, `EXTERNAL` | Rejected |
 | A `WORKING-STORAGE SECTION` of more than 16 MiB, which GnuCOBOL allows | Rejected |
 
 ## Statements
@@ -52,7 +66,10 @@ code must be byte-identical to GnuCOBOL's. Everything else is rejected at compil
 | `DISPLAY` of one or more data items and literals, alphanumeric or numeric | Supported |
 | `[WITH] NO ADVANCING` | Supported |
 | `MOVE` of a data item, a literal, `SPACE` or `ZERO` to one or more data items, for every pairing of categories that GnuCOBOL compiles | Supported |
-| `MOVE` of `SPACE` to a numeric item, or of a number with decimal places to an alphanumeric item | Rejected, as GnuCOBOL does |
+| `MOVE` to or from a group item, which copies the bytes as they are stored and fills up with spaces. A literal goes in as its digits, without a sign | Supported |
+| `MOVE` between items that share bytes, with text or groups on both sides, as if the sender were copied first | Supported |
+| `MOVE` between items that share bytes, with a number on one side, where both places are known when the program is compiled | Rejected |
+| `MOVE` of `SPACE` to a numeric item, of a number with decimal places to an alphanumeric item, or of a literal with decimal places to a group | Rejected, as GnuCOBOL does |
 | `MOVE` of another figurative constant or an `ALL` literal, `MOVE CORRESPONDING`, special registers, functions | Rejected |
 | `ADD ... TO`, `ADD ... GIVING`, `SUBTRACT ... FROM` and `SUBTRACT ... FROM ... GIVING`, with several operands and receivers | Supported |
 | `MULTIPLY ... BY` and `DIVIDE ... INTO`, with several receivers | Supported |
@@ -89,7 +106,10 @@ code must be byte-identical to GnuCOBOL's. Everything else is rejected at compil
 | `EXIT PROGRAM`, `GOBACK` | Rejected |
 | `STOP RUN`, and running past the last statement | Supported |
 | `DISPLAY` of figurative constants | Rejected |
-| Qualified names (`OF`, `IN`), subscripts, reference modification | Rejected |
+| Items inside groups wherever an item can stand, and groups wherever GnuCOBOL takes one: in `DISPLAY`, `MOVE`, conditions and condition names | Supported |
+| Qualified names (`OF`, `IN`) for items and condition names, in every statement and condition | Supported |
+| A group where a number is expected: in a calculation, a comparison with an expression, as the count of `TIMES`, in `VARYING` and in `GO TO ... DEPENDING ON` | Rejected, as GnuCOBOL does |
+| Subscripts, reference modification | Rejected |
 | `DISPLAY ... UPON`, `ON EXCEPTION`, `END-DISPLAY`, screen clauses | Rejected |
 | `STOP RUN` with a return value, `STOP` with a literal | Rejected |
 | Every other statement | Rejected |
@@ -102,6 +122,7 @@ code must be byte-identical to GnuCOBOL's. Everything else is rejected at compil
 | Comparing items and literals of either category, `SPACE` and `ZERO`, in every combination with at least one item | Supported |
 | Expressions as in `COMPUTE`, compared with a number | Supported |
 | `NUMERIC`, `ALPHABETIC`, `ALPHABETIC-LOWER` and `ALPHABETIC-UPPER`, with and without `NOT`, for an item | Supported |
+| A group compared with an item, a literal, `SPACE` or `ZERO`, and in sign and class conditions: its bytes are compared as text, a number as its digits | Supported |
 | `POSITIVE`, `NEGATIVE` and `ZERO`, with and without `NOT`, for an item or an expression | Supported |
 | `AND`, `OR`, `NOT` and parentheses, also with the left side or the operator left out, as in `A = 1 OR 2` | Supported |
 | Condition names, alone and among other conditions | Supported |

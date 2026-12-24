@@ -43,8 +43,8 @@ class DataDivisionRejectionTest extends Checks:
 
   @Test def levels(): Unit =
     assertEachRejected(
-      "05  A PIC X." -> "level 05 (item in a group)",
-      "49  A PIC X." -> "level 49 (item in a group)",
+      "05  A PIC X." -> "level 05 without an item at level 01 in front",
+      "49  A PIC X." -> "level 49 without an item at level 01 in front",
       "66  A RENAMES B." -> "level 66 (RENAMES)",
       "78  A VALUE 5." -> "level 78 (named constant)",
       "88  A VALUE 5." -> "level 88 without an item in front",
@@ -55,14 +55,110 @@ class DataDivisionRejectionTest extends Checks:
     )
 
   @Test def groups(): Unit =
-    assertRejected(described("01  A.", "    05  B PIC X."), "item A without a PICTURE clause (group item)", 5)
+    assertRejected(described("01  A."), "item A without a PICTURE clause or items below it", 5)
+    assertRejected(described("01  A.", "01  B PIC X."), "item A without a PICTURE clause or items below it", 5)
+    assertRejected(described("01  A PIC X.", "    05  B PIC X."), "item A with a PICTURE clause and items below it", 5)
+    assertRejected(described("77  A.", "    05  B PIC X."), "level 05 below an item at level 77", 6)
+    // GnuCOBOL: no previous data item of level 07, and of level 03.
+    assertRejected(
+      described("01  G.", "    05  A.", "        10  B PIC X.", "      07  C PIC X."),
+      "level 07, which no item in front of it has",
+      8,
+    )
+    assertRejected(described("01  G.", "    05  A PIC X.", "  03  B PIC X."), "level 03, which no item in front of it has", 7)
+
+  @Test def namesInGroups(): Unit =
+    assertRejected(described("01  G.", "    05  A PIC X.", "    05  A PIC 9."), "second item named A", 7)
+    // FILLER is left out of the full name, so both are A OF G.
+    assertRejected(
+      described("01  G.", "    05  A PIC X.", "    05  FILLER.", "        10  A PIC X."),
+      "second item named A",
+      8,
+    )
+    assertRejected(
+      described("01  G.", "    05  FILLER PIC X.", "        88  F VALUE 'A'."),
+      "condition name F for a FILLER item",
+      7,
+    )
+    assertRejected(
+      described("01  G.", "    05  A PIC X.", "        88  F VALUE 'A'.", "        88  F VALUE 'B'."),
+      "second condition name named F",
+      8,
+    )
+
+  @Test def valuesOfGroups(): Unit =
+    assertRejected(described("01  G VALUE 12.", "    05  A PIC 99."), "numeric VALUE for group item G", 5)
+    assertRejected(described("01  G VALUE 'ABC'.", "    05  A PIC XX."), "VALUE longer than group item G", 5)
+    assertRejected(
+      described("01  G VALUE 'AB'.", "    05  A PIC X VALUE 'A'.", "    05  B PIC X."),
+      "VALUE inside group item G, which has a VALUE",
+      6,
+    )
+    assertRejected(
+      described("01  G.", "    05  H VALUE SPACE.", "        10  T OCCURS 2.", "            15  A PIC 9 VALUE 1."),
+      "VALUE inside group item H, which has a VALUE",
+      8,
+    )
+
+  @Test def redefinitions(): Unit =
+    assertRejected(
+      described("01  A PIC X.", "01  B PIC X.", "01  C REDEFINES A PIC X."),
+      "REDEFINES of A, with other items between them",
+      7,
+    )
+    assertRejected(
+      described("01  A PIC X.", "01  B REDEFINES A PIC X.", "01  C REDEFINES B PIC X."),
+      "REDEFINES of B, which redefines another item",
+      7,
+    )
+    assertRejected(described("77  A PIC X.", "01  B REDEFINES A PIC X."), "REDEFINES of A at another level", 6)
+    assertRejected(
+      described("01  G.", "    05  A PIC X.", "    05  B REDEFINES A PIC X(2)."),
+      "REDEFINES of A by a larger item",
+      7,
+    )
+    assertRejected(
+      described("01  G.", "    05  A PIC X OCCURS 2.", "    05  B REDEFINES A PIC X(2)."),
+      "REDEFINES of A, which has OCCURS",
+      7,
+    )
+    assertRejected(
+      described("01  B PIC X(2).", "01  A PIC X(2) REDEFINES B."),
+      "REDEFINES clause that does not follow the name",
+      6,
+    )
+    assertRejected(described("01  B PIC X.", "01  A REDEFINES."), "REDEFINES followed by period", 6)
+
+  @Test def tables(): Unit =
+    def inGroup(description: String) = described("01  G.", s"    05  $description")
+    assertRejected(described("77  A PIC X OCCURS 3."), "OCCURS at level 77", 5)
+    assertRejected(described("01  G OCCURS 2.", "    05  A PIC X."), "OCCURS at level 01", 5)
+    for (description, construct) <- Seq(
+        "A PIC X OCCURS 0." -> "OCCURS 0",
+        "A PIC X OCCURS 000." -> "OCCURS 0",
+        "A PIC X OCCURS 1 TO 5 DEPENDING ON N." -> "OCCURS ... TO (table of variable size)",
+        "A PIC X OCCURS 5 DEPENDING ON N." -> "OCCURS DEPENDING ON",
+        "A PIC X OCCURS 5 INDEXED BY I." -> "INDEXED BY",
+        "A PIC X OCCURS 5 ASCENDING KEY IS A." -> "KEY phrase of OCCURS",
+        "A PIC X OCCURS 5 TIMES OCCURS 2." -> "second OCCURS clause",
+        "A PIC X OCCURS B." -> "OCCURS followed by B",
+        "A PIC X OCCURS 1.5." -> "OCCURS followed by numeric literal",
+        "A PIC X OCCURS -2." -> "OCCURS followed by numeric literal",
+        "A PIC X(1000) OCCURS 16778." -> "WORKING-STORAGE larger than 16777216 bytes",
+        "A PIC X OCCURS 9999999999." -> "WORKING-STORAGE larger than 16777216 bytes",
+      )
+    do assertRejected(inGroup(description), construct, 6)
+    val nested = (2 to 18).map(level => s"${" " * level}$level  T$level OCCURS 2.") :+ "   19  E PIC X."
+    assertRejected(described(("01  G." +: nested)*), "OCCURS nested more than 16 deep", 22)
+    assertEquals(1, Frontend.compile(described(("01  G." +: nested.drop(1))*)).workingStorage.size)
 
   @Test def names(): Unit =
     assertEachRejected(
       "01  PIC X." -> "item without a name",
       "01  VALUE \"A\" PIC X." -> "item without a name",
       "01." -> "item without a name",
-      "01  FILLER PIC X." -> "FILLER item",
+      "01  FILLER PIC X." -> "FILLER at level 01",
+      "77  FILLER PIC X." -> "FILLER at level 77",
       "01  DATE PIC X." -> "reserved word DATE as data name",
       "01  count PIC X." -> "reserved word COUNT as data name",
       "01  INCLUDE PIC X." -> "reserved word INCLUDE as data name",
@@ -133,8 +229,8 @@ class DataDivisionRejectionTest extends Checks:
 
   @Test def otherClauses(): Unit =
     assertEachRejected(
-      "01  A REDEFINES B PIC X." -> "REDEFINES clause",
-      "01  A PIC X OCCURS 3." -> "OCCURS clause",
+      "01  A REDEFINES B PIC X." -> "REDEFINES of B, which is no item in front of it",
+      "01  A PIC X OCCURS 3." -> "OCCURS at level 01",
       "01  A PIC X(3) JUST." -> "JUST clause",
       "01  A PIC X(3) JUSTIFIED RIGHT." -> "JUSTIFIED clause",
       "01  A PIC S9 SIGN LEADING." -> "SIGN clause",
@@ -220,8 +316,8 @@ class DataDivisionRejectionTest extends Checks:
         "B" -> "undefined data name B",
         "A b" -> "undefined data name b",
         "N-5" -> "undefined data name N-5",
-        "A OF N" -> "qualified data name (OF)",
-        "A IN N" -> "qualified data name (IN)",
+        "A OF N" -> "undefined data name A OF N",
+        "A IN N" -> "undefined data name A IN N",
         "A(1:2)" -> "parenthesis",
         "A, N" -> "separator comma",
         "A SPACE" -> "figurative constant SPACE in DISPLAY",

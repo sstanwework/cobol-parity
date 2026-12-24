@@ -98,13 +98,24 @@ class ConditionNamesTest extends Checks:
   @Test def names(): Unit =
     def described(data: String*) = withData(data*)("DISPLAY 'Y'.")
     assertRejected(described("88  N VALUE 5."), "level 88 without an item in front", 5)
-    assertRejected(described("01  A PIC 9.", "88  A VALUE 5."), "second item named A", 6)
     assertRejected(described("01  A PIC 9.", "88  N VALUE 5.", "88  N VALUE 5."), "second condition name named N", 7)
-    assertRejected(described("01  A PIC 9.", "88  N VALUE 5.", "01  N PIC 9."), "second condition name named N", 7)
     assertRejected(described("01  A PIC 9.", "88  FILLER VALUE 5."), "FILLER item", 6)
     assertRejected(described("01  A PIC 9.", "88  VALUE 5."), "item without a name", 6)
     assertRejected(described("01  A PIC 9.", "88  N VALUE 5"), "PROCEDURE behind the values of condition name N", 7)
-    assertNot("IF N OF A DISPLAY 'Y'.", "qualified data name (OF)")
+
+  /** A condition name is qualified by its item, so it can share its name with an item, as in GnuCOBOL. */
+  @Test def qualifiedNames(): Unit =
+    assertEquals("A = 5", Meaning.ofFirstIf(source("VALUE 5", "IF N OF A DISPLAY 'Y'.")))
+    assertEquals("A = 5", Meaning.ofFirstIf(source("VALUE 5", "IF N IN A DISPLAY 'Y'.")))
+    assertNot("IF N OF X DISPLAY 'Y'.", "undefined data name N OF X")
+    def sameName(statement: String) = withData("01  A PIC 9.", "88  A VALUE 5.")(statement)
+    assertEquals("A = 5", Meaning.ofFirstIf(sameName("IF A OF A DISPLAY 'Y'.")))
+    assertRejected(sameName("IF A DISPLAY 'Y'."), "ambiguous data name A", 8)
+    assertRejected(sameName("DISPLAY A."), "ambiguous data name A", 8)
+    def itemToo(statement: String) = withData("01  A PIC 9.", "88  N VALUE 5.", "01  N PIC 9.")(statement)
+    assertEquals("A = 5", Meaning.ofFirstIf(itemToo("IF N OF A DISPLAY 'Y'.")))
+    assertRejected(itemToo("IF N DISPLAY 'Y'."), "ambiguous data name N", 9)
+    assertRejected(itemToo("DISPLAY N OF A."), "condition name N as a data name", 9)
 
   // SET
 
@@ -122,6 +133,7 @@ class ConditionNamesTest extends Checks:
     assertSets("VALUE 5 WHEN SET TO FALSE ZERO", "SET N TO FALSE.")(move(FigurativeConstant.ZERO, "A"))
     assertSets("VALUE 5", "SET M N M TO TRUE.")(move(ab, "X"), move(Ir.number("5"), "A"), move(ab, "X"))
     assertSets("VALUE 5", "SET N TO TRUE M TO FALSE.")(move(Ir.number("5"), "A"), move(z, "X"))
+    assertSets("VALUE 5", "SET N OF A TO TRUE.")(move(Ir.number("5"), "A"))
 
   @Test def setOutsideTheSubset(): Unit =
     assertNot("SET A TO 5.", "SET of item A")
@@ -133,7 +145,7 @@ class ConditionNamesTest extends Checks:
     assertNot("SET N TO 5.", "SET ... TO numeric literal where TRUE or FALSE is expected")
     assertNot("SET N TO TRUE TRUE.", "unknown word TRUE")
     assertNot("SET N TO FALSE.", "SET of N TO FALSE without a FALSE value")
-    assertNot("SET N OF A TO TRUE.", "qualified data name (OF)")
+    assertNot("SET N OF X TO TRUE.", "undefined data name N OF X")
 
   /** GnuCOBOL does not compile these MOVEs either. */
   @Test def setOfAValueThatCannotBeMoved(): Unit =

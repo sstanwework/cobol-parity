@@ -68,7 +68,7 @@ class MoveTest extends Checks:
     assertNotMoved("MOVE TO A.", "TO as sender of MOVE")
     assertNotMoved("MOVE.", "period as sender of MOVE")
     assertNotMoved("MOVE X TO A.", "undefined data name X")
-    assertNotMoved("MOVE A OF B TO B.", "qualified data name (OF)")
+    assertNotMoved("MOVE A OF B TO B.", "undefined data name A OF B")
     assertNotMoved("MOVE A(1:1) TO B.", "parenthesis")
 
   @Test def receiversOutsideTheSubset(): Unit =
@@ -78,7 +78,7 @@ class MoveTest extends Checks:
     assertNotMoved("MOVE A TO ZERO.", "ZERO as receiver of MOVE")
     assertNotMoved("MOVE A TO X.", "undefined data name X")
     assertNotMoved("MOVE A TO B X.", "undefined data name X")
-    assertNotMoved("MOVE A TO B IN A.", "qualified data name (IN)")
+    assertNotMoved("MOVE A TO B IN A.", "undefined data name B IN A")
     assertNotMoved("MOVE A TO B, N.", "separator comma")
     assertNotMoved("MOVE A TO B END-MOVE.", "undefined data name END-MOVE")
 

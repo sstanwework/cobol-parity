@@ -131,9 +131,9 @@ private[frontend] final class Conditions(tokens: Tokens, items: Items, operands:
       case upper if Vocabulary.figurativeConstants(upper) =>
         unsupported(s"figurative constant $upper in a condition", word.line)
       case upper if !DataNames.isReserved(upper) =>
-        items.conditionName(word) match
-          case Some(name) => stack.conditionName(name, word)
-          case None       => stack.operand(Value(items.reference(word), word.line), word)
+        items.named(word) match
+          case Named.Condition(name, item) => stack.conditionName(name, item, word)
+          case Named.Data(item)            => stack.operand(Value(item, word.line), word)
       case _ => return false
     true
 

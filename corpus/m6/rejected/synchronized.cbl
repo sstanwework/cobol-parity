@@ -1,0 +1,10 @@
+      * SYNCHRONIZED is outside the subset.
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. M6-SYNCHRONIZED.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01  G.
+           05  A PIC 9(4) SYNCHRONIZED VALUE 12.
+       PROCEDURE DIVISION.
+           DISPLAY G.
+           STOP RUN.

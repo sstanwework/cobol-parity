@@ -13,24 +13,27 @@ import scala.jdk.OptionConverters.*
  * is. For a longer one GnuCOBOL calls a library that refuses some bytes, and then goes on with the number that
  * an earlier calculation left behind. There is no result to match in that case.
  *
- * The order of the statements is not looked at. An item counts as unreadable if any statement, or its VALUE, can
- * put such a byte into it.
+ * The order of the statements is not looked at, and neither is where in its record a byte lands. A record counts as
+ * holding such a byte if any statement, or a VALUE, can put one into one of its items. Then every number in it counts
+ * as unreadable. A record that is one item is that item, as before groups and redefinitions.
  */
-private[frontend] final class UnreadableNumbers(items: List[DataItem], statements: List[Statement]):
+private[frontend] final class UnreadableNumbers(items: Items, statements: List[Statement]):
   import UnreadableNumbers.*
 
   private val all = withNested(statements)
 
-  private val numbers: Map[String, NumericType] = items.flatMap { item =>
+  private val numbers: Map[String, NumericType] = items.references.zip(items.all).flatMap { (reference, item) =>
     item.`type` match
-      case n: NumericType => Some(item.name -> n)
+      case n: NumericType => Some(reference.name -> n)
       case _              => None
   }.toMap
 
   /** Rejects the first statement that reads the number in an item of 20 or more digits with such a byte in it. */
   def reject(): Unit =
     if numbers.values.exists(_.digits > MaxReadableDigits) then
-      val suspects = itemsWithRefusedBytes().filter(numbers(_).digits > MaxReadableDigits)
+      val records = recordsWithRefusedBytes()
+      val suspects = numbers.keySet.filter(name => numbers(name).digits > MaxReadableDigits)
+        .filter(name => records(items.recordOf(DataReference(name))))
       for statement <- all do
         for name <- calculatesWith(statement).find(suspects) do
           unsupported(s"calculation with item $name of 20 or more digits, which can hold text", statement.line)
@@ -62,28 +65,39 @@ private[frontend] final class UnreadableNumbers(items: List[DataItem], statement
       case (Some(a), Some(b)) => !a.signed && a == b
       case _                  => true
 
-  /** The numeric items that can get a byte GnuCOBOL refuses, from a literal or from each other. */
-  private def itemsWithRefusedBytes(): mutable.Set[String] =
-    val found = mutable.HashSet[String]()
-    for item <- items; number <- numbers.get(item.name) do
-      item.value.toScala match
-        case Some(text: AlphanumericLiteral) if hasRefusedByte(text.value.take(number.digits)) => found += item.name
-        case _                                                                                 => ()
+  private def isNumber(reference: DataReference): Boolean = numbers.contains(reference.name)
+
+  /** The records that can get a byte GnuCOBOL refuses, from a literal or from each other. */
+  private def recordsWithRefusedBytes(): Set[Int] =
+    val found = mutable.HashSet[Int]()
+    for (root, index) <- items.roots; item <- withItemsBelow(root) do
+      (item.value.toScala, item.`type`) match
+        case (Some(text: AlphanumericLiteral), number: NumericType) if hasRefusedByte(text.value.take(number.digits)) =>
+          found += index
+        case (Some(text: AlphanumericLiteral), _: (AlphanumericType | GroupType)) if hasRefusedByte(text.value) =>
+          found += index
+        case _ => ()
     val moves = all.collect { case m: Move => m }
-    for move <- moves; receiver <- move.receivers.asScala; number <- numbers.get(receiver.name) do
+    for move <- moves; receiver <- move.receivers.asScala do
       move.sender match
         // Only a whole number gets the characters of a literal. With decimal places they are read as a number.
-        case text: AlphanumericLiteral if number.scale == 0 && hasRefusedByte(text.value.takeRight(number.digits)) =>
-          found += receiver.name
+        case text: AlphanumericLiteral =>
+          val refused = numbers.get(receiver.name) match
+            case Some(number) => number.scale == 0 && hasRefusedByte(text.value.takeRight(number.digits))
+            case None         => hasRefusedByte(text.value)
+          if refused then found += items.recordOf(receiver)
         case _ => ()
     var before = -1
     while found.size > before do
       before = found.size
-      for move <- moves; receiver <- move.receivers.asScala if numbers.contains(receiver.name) do
+      for move <- moves; receiver <- move.receivers.asScala do
         move.sender match
-          case item: DataReference if found(item.name) => found += receiver.name
-          case _                                       => ()
-    found
+          // Text that is moved to a number is converted. A group is not.
+          case sender: DataReference if found(items.recordOf(sender)) && (isNumber(sender) || !isNumber(receiver)
+                || items(sender).`type`.isInstanceOf[GroupType]) =>
+            found += items.recordOf(receiver)
+          case _ => ()
+    found.toSet
 
 private[frontend] object UnreadableNumbers:
   /** The longest number in which every byte counts. */
@@ -91,6 +105,9 @@ private[frontend] object UnreadableNumbers:
 
   /** Whether the lower half of some byte is more than 9. The sign of a number does not change that half. */
   private def hasRefusedByte(text: String): Boolean = text.exists(c => (c & 0x0f) > 9)
+
+  private def withItemsBelow(item: DataItem): List[DataItem] =
+    item :: item.items.asScala.toList.flatMap(withItemsBelow)
 
   /** These statements, each followed by those inside it. A VARYING has the MOVEs and ADDs of its items inside it. */
   private def withNested(statements: List[Statement]): List[Statement] = statements.flatMap {
@@ -108,9 +125,9 @@ private[frontend] object UnreadableNumbers:
     case _          => Nil
 
   private def conditionsOf(loop: Loop): List[Condition] = loop match
-    case u: Until           => List(u.condition)
-    case v: Varying         => v.levels.asScala.toList.map(_.until)
-    case _: (Once | Times)  => Nil
+    case u: Until          => List(u.condition)
+    case v: Varying        => v.levels.asScala.toList.map(_.until)
+    case _: (Once | Times) => Nil
 
   /** The items whose number a statement reads in order to calculate. */
   private def calculatesWith(statement: Statement): List[String] = statement match

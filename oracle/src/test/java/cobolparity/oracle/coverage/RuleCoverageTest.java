@@ -119,7 +119,7 @@ class RuleCoverageTest {
                 .getBytes(StandardCharsets.US_ASCII);
     }
 
-    /** The two rules that no corpus program can show. */
+    /** The two rules about stored bytes are found without a group around the item too. */
     @Test
     void theRulesAboutStoredBytesAreFound() {
         assertTrue(RuleCoverage.rulesIn(program("S9(3) VALUE \"12A\"", "DISPLAY A")).contains(Rule.STORED_SIGN_REPAIR));

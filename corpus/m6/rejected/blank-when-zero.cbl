@@ -1,0 +1,9 @@
+      * BLANK WHEN ZERO is outside the subset.
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. M6-BLANK-WHEN-ZERO.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01  A PIC 9(4) BLANK WHEN ZERO VALUE 0.
+       PROCEDURE DIVISION.
+           DISPLAY "[" A "]".
+           STOP RUN.

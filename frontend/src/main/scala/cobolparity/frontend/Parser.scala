@@ -66,9 +66,9 @@ private[frontend] final class Parser(lexer: Lexer, foldsLiterals: Boolean):
     jumps = Jumps(tokens, items, procedures, () => performs.isInline)
     procedureDivisionHeader()
     val (headers, statements) = procedureBody()
-    UnreadableNumbers(declarations.items, statements.flatten).reject()
+    UnreadableNumbers(items, statements.flatten).reject()
     val named = headers.zip(statements.tail).map((h, body) => Procedure(h.name, h.isSection, body.asJava, h.line))
-    Program(programId, declarations.items.asJava, statements.head.asJava, named.asJava)
+    Program(programId, declarations.records.asJava, statements.head.asJava, named.asJava)
 
   private def identificationDivision(): Unit =
     token match

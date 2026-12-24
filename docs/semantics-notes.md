@@ -44,15 +44,15 @@ An item holds one byte per character or digit. The decimal point takes no byte.
   to its last digit, so the digits 0 to 9 become `p` to `y`. A positive item holds plain digits.
   (`display-sign-byte`)
 
-Two rules change bytes in a way no program in the subset can show yet, so no corpus program stands
-for them. `StoredBytesTest` in `oracle` compares the bytes with GnuCOBOL instead:
+Two rules change bytes that only the group around an item shows. `StoredBytesTest` in `oracle` also
+compares the bytes with GnuCOBOL at the end of every corpus program:
 
 - **`stored-sign-repair`** A signed item whose last byte can be no digit gets a `0` there as soon as
   its sign is read, by `DISPLAY` or as the sender of a `MOVE` to a different picture. Displaying an
-  item can change it. (surprising, open)
+  item can change it. (surprising, open) (`stored-sign-repair`)
 - **`stored-negative-zero`** `MOVE -0` stores plain zeros when the literal has as many decimal
   places as the receiver, and a negative zero (`p` in the last byte) when it has not. Both are shown
-  as `+0`. (surprising)
+  as `+0`. (surprising) (`stored-negative-zero`)
 
 ### Items and VALUE
 
@@ -436,6 +436,63 @@ because an `ALTER` could give it a paragraph. The front end rejects it.
 | `exit-section-in-front` | In front of the first section, that is the start of this section. | `exit-section` | |
 
 `EXIT PROGRAM` does nothing in a program that no other one calls. The front end rejects it.
+
+## Records and tables
+
+[ADR-0008](adr/0008-records-and-tables.md) says how records are kept and what is rejected. The rules in this section
+have no ids yet, because the rule coverage does not count them.
+
+### Groups
+
+A group item is text as long as its items. `DISPLAY` shows its bytes, and a comparison compares them as text: a number
+on the other side counts as its digits, without a sign, so a group holding `000` is not `= 0`, which stands for `0`
+and spaces. A sign condition compares with zeros as text, so a group holding `04u` is `POSITIVE`. (`group-compare`,
+`group-conditions`)
+
+A `MOVE` to a group stores the sender's bytes as they are and fills up with spaces. Nothing is converted: -7 from an
+`S9(5)` gives `0000w`, a literal goes in as its digits without a sign, and `MOVE -4` gives `4` and spaces. A `MOVE`
+from a group treats it as an alphanumeric item, also when the receiver is numeric. (`group-move`)
+
+A `VALUE` for a group is stored like a `MOVE` of the text, and `SPACE` and `ZERO` fill the group. A `VALUE` inside a
+table goes into every element: `05 U OCCURS 2 VALUE "AB"` with two items of one character gives `ABAB`. FILLER and
+items without a name take bytes and start like any other item. (`group-start-values`, `levels-and-filler`)
+
+A signed item inside a group shows the repair of its last byte through the group: see `stored-sign-repair` under
+[What is stored](#what-is-stored).
+
+### Redefinitions
+
+A redefinition shares the bytes of its item. Its `VALUE` is ignored without a warning. (`redefines`)
+
+A redefinition at level 01 can be larger than its item. The bytes behind the item are binary zeros, and every rule for
+bytes that are not digits holds for them. `DISPLAY` of a numeric item leaves them out in front of the decimal point,
+and shows `0` behind it. `S9(4)` holding `12` and two zeros shows `+120`, because the sign repair puts a `0` into the
+last byte. They come before a space, so the item is less than `12` followed by spaces, and it is neither `NUMERIC` nor
+`ALPHABETIC`. A `MOVE` copies them, and `ADD` of a `9(4)` holding `12` and two zeros adds 1200. (`redefines-larger`)
+
+A `MOVE` between items that share bytes, with text or groups on both sides, gives what a copy of the sender would
+give. An item moved to itself keeps its bytes, also a numeric one. (`move-overlap-text`)
+
+### Names
+
+A name is qualified with `OF` or `IN` and the groups around it, from the nearest outward. Groups can be left out, but
+not swapped: `A OF R` is the `A` somewhere in `R`, `A OF R OF G` is not the `A` in `G` in `R`. The qualified name must
+then fit exactly one item or condition name. GnuCOBOL does not prefer the item with fewer groups around it, so `A` is
+ambiguous when one `A` is a record and another lies in a group. A `FILLER` group is passed over: an `A` inside it is
+`A OF` the group around the `FILLER`. A condition name is qualified by its item and the groups around that.
+(`qualified-names`, `condition-name-qualified`, `condition-names-in-groups`)
+
+- **rejected** Two items with the same name and the same groups around them compile as long as no statement uses the
+  name. That holds when one of them lies in a `FILLER` group as well. The front end rejects both.
+  (`corpus/m6/rejected/duplicate-name-through-filler`)
+- **rejected** GnuCOBOL compiles `OCCURS 0`, and the C code it makes writes one byte behind the record, for which the C
+  compiler warns. (`corpus/m6/rejected/occurs-zero`)
+- **rejected** GnuCOBOL compiles a condition name for a `FILLER` item, a `REDEFINES` behind another clause and a
+  `REDEFINES` of an item with `OCCURS`, the last two with a warning. A `VALUE` for a group that has a `VALUE` inside
+  it is ignored in favour of the group's. A numeric `VALUE` for a group is stored as text, with a warning, and a text
+  longer than the group is cut, with a warning too. The front end rejects all of them.
+- **background** `cobc` crashes with a segmentation fault when it compiles a group compared with an expression, as in
+  `IF G = N + 1`. The front end rejects it.
 
 ## End of the run
 

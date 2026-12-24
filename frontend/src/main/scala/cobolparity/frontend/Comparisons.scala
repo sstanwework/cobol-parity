@@ -26,9 +26,9 @@ private[frontend] final class Comparisons(items: Items):
         case (a, b) => throw IllegalStateException(s"no item in $a and $b")
 
   /** What a condition name asks: whether its item has one of the values, or one between two of them. */
-  def named(name: ConditionName, line: Int): Condition =
+  def named(name: ConditionName, item: DataReference, line: Int): Condition =
     def compared(operator: RelationalOperator, value: LiteralValue) =
-      relation(Value(name.item, line), operator, Value(value, line))
+      relation(Value(item, line), operator, Value(value, line))
     val conditions = name.values.map:
       case ValueRange(value, None) => compared(EQUAL, value)
       case ValueRange(low, Some(high)) =>

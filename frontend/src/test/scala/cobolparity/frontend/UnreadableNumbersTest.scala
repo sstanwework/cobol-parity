@@ -71,5 +71,28 @@ class UnreadableNumbersTest extends Checks:
     do assertRejects("A", 10, value, statement)
     assertFine(value, "DIVIDE 7 BY 2 GIVING A REMAINDER A.", "MULTIPLY 7 BY 2 GIVING A.")
 
+  /** Where a record holds more than one item, text in one of them can be read by a number in another. */
+  @Test def textInTheSameRecord(): Unit =
+    def rejected(data: Seq[String], statements: Seq[String], item: String, line: Int) =
+      assertRejected(
+        withData((data :+ "01  C PIC 9.")*)(statements*),
+        s"calculation with item $item of 20 or more digits, which can hold text",
+        line,
+      )
+    val group = Seq("01  G.", "    05  N PIC 9(20).", "    05  X PIC X(3).")
+    rejected(group, Seq("MOVE \"J\" TO X.", "ADD N TO C."), "N OF G", 11)
+    rejected(group, Seq("MOVE \"J\" TO G.", "ADD N TO C."), "N OF G", 11)
+    rejected(Seq("01  G VALUE \"J\".", "    05  N PIC 9(20).", "01  X PIC X."), Seq("ADD N TO C."), "N OF G", 10)
+    val redefined = Seq("01  X PIC X(20) VALUE \"J\".", "01  N REDEFINES X PIC 9(20).")
+    rejected(redefined, Seq("ADD N TO C."), "N", 9)
+    rejected(Seq("01  G.", "    05  FILLER PIC X VALUE \"J\".", "01  N REDEFINES G PIC 9(20)."), Seq("ADD N TO C."), "N", 10)
+    // A group is moved as it is, but text that is moved to a number is converted.
+    val moved = Seq("01  G.", "    05  X PIC X(20) VALUE \"J\".", "01  N PIC 9(20).")
+    rejected(moved, Seq("MOVE G TO N.", "ADD N TO C."), "N", 11)
+    assertTrue(Frontend.compile(withData((moved :+ "01  C PIC 9.")*)("MOVE X TO N.", "ADD N TO C.")).statements.size == 2)
+    // No byte that GnuCOBOL refuses.
+    val fine = withData((group :+ "01  C PIC 9.")*)("MOVE \"ABC\" TO X.", "MOVE ZERO TO G.", "ADD N TO C.")
+    assertTrue(Frontend.compile(fine).statements.size == 3)
+
   @Test def upTo19DigitsEveryByteCounts(): Unit =
     assertFine("", "MOVE \"1-2\" TO C.", "ADD C TO C.")

@@ -11,6 +11,8 @@ private[frontend] final case class ValueRange(low: LiteralValue, high: Option[Li
 /**
  * A level 88 entry: a name for the question whether an item has one of these values.
  *
+ * @param name the name alone, in capitals
+ * @param item the item it belongs to, without subscripts
  * @param falseValue what SET ... TO FALSE puts into the item
  */
 private[frontend] final case class ConditionName(
@@ -20,5 +22,16 @@ private[frontend] final case class ConditionName(
     falseValue: Option[LiteralValue],
 )
 
-/** What WORKING-STORAGE declares. */
-private[frontend] final case class Declarations(items: List[DataItem], conditionNames: List[ConditionName])
+/**
+ * What WORKING-STORAGE declares.
+ *
+ * @param records the items at level 01 and 77 in source order, each with the items below it
+ */
+private[frontend] final case class Declarations(records: List[DataItem], conditionNames: List[ConditionName])
+
+/** What a name in a statement stands for. */
+private[frontend] enum Named:
+  case Data(reference: DataReference)
+
+  /** A condition name, and the item it asks about, with the subscripts of the statement. */
+  case Condition(name: ConditionName, item: DataReference)

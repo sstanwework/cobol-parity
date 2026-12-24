@@ -1,4 +1,4 @@
-      * Tables are outside the subset.
+      * A table at level 01 is outside the subset.
        IDENTIFICATION DIVISION.
        PROGRAM-ID. M1-OCCURS.
        DATA DIVISION.

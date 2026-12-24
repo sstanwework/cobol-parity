@@ -95,7 +95,7 @@ class ArithmeticTest extends Checks:
     assertNot("ADD LENGTH OF A TO A.", "LENGTH as operand of ADD")
     assertNot("ADD RETURN-CODE TO A.", "RETURN-CODE as operand of ADD")
     assertNot("ADD E TO A.", "undefined data name E")
-    assertNot("ADD A OF B TO B.", "qualified data name (OF)")
+    assertNot("ADD A OF B TO B.", "undefined data name A OF B")
     assertNot("ADD A, B TO C.", "separator comma")
 
   @Test def receiversOutsideTheSubset(): Unit =

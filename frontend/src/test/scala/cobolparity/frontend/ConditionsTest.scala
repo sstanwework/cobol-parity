@@ -265,7 +265,7 @@ class ConditionsTest extends Checks:
     assertNot("FUNCTION LENGTH(X) = 3", "FUNCTION in a condition")
     assertNot("X(1:1) = 'A'", "parenthesis behind an operand (subscript or reference modification)")
     assertNot("A ** 2 = 4", "exponentiation (**)")
-    assertNot("A OF X = 4", "qualified data name (OF)")
+    assertNot("A OF X = 4", "undefined data name A OF X")
     assertNot("A = 5 UNEQUAL", "undefined data name UNEQUAL")
 
   @Test def classAndSignConditionsOutsideTheSubset(): Unit =

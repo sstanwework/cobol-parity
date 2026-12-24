@@ -1,4 +1,4 @@
-      * FILLER is outside the subset.
+      * FILLER at level 01 is outside the subset: nothing can use it.
        IDENTIFICATION DIVISION.
        PROGRAM-ID. M1-FILLER.
        DATA DIVISION.

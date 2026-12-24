@@ -1,11 +1,10 @@
-      * Group items are outside the subset.
+      * Named constants are outside the subset.
        IDENTIFICATION DIVISION.
-       PROGRAM-ID. M1-GROUP.
+       PROGRAM-ID. M6-LEVEL-78-CONSTANT.
        DATA DIVISION.
        WORKING-STORAGE SECTION.
-       01  A.
-           05  B PIC X.
-           05  C PIC X.
+       78  K VALUE "AB".
+       01  A PIC X(2) VALUE K.
        PROCEDURE DIVISION.
            DISPLAY A.
            STOP RUN.

@@ -19,14 +19,14 @@ class DataDivisionTest:
 
   extension (item: DataItem) private def dataType: DataType = item.`type`
 
-  private def item(name: String, dataType: DataType, value: Option[InitialValue], line: Int): DataItem =
-    DataItem(name, dataType, value.toJava, line)
+  private def item(name: String, dataType: DataType, value: Option[InitialValue], line: Int, level: Int = 1): DataItem =
+    DataItem(level, name, dataType, java.util.OptionalInt.empty, false, value.toJava, java.util.List.of(), 0, line)
 
   private val x3 = AlphanumericType(3)
 
   @Test def itemsKeepTheirOrderAndLine(): Unit =
     assertEquals(
-      Seq(item("A", x3, None, 5), item("B", NumericType(5, 2, true), Some(number("-1.5")), 7)),
+      Seq(item("A", x3, None, 5), item("B", NumericType(5, 2, true), Some(number("-1.5")), 7, level = 77)),
       items("01  A PIC X(3).", "", "77  B PIC S9(3)V99 VALUE -1.5."),
     )
 
@@ -44,7 +44,9 @@ class DataDivisionTest:
         "    01  A DISPLAY PIC X(3) VALUE \"ab\".",
         "01  a pic x(3) value \"ab\".",
       )
-    do assertEquals(Seq(item("A", x3, Some(AlphanumericLiteral("ab")), 5)), items(description))
+    do
+      val level = if description.strip.startsWith("77") then 77 else 1
+      assertEquals(Seq(item("A", x3, Some(AlphanumericLiteral("ab")), 5, level)), items(description))
 
   @Test def aDescriptionOverSeveralLines(): Unit =
     assertEquals(

@@ -132,8 +132,12 @@ The front end rejects, with the construct and its line:
 | Construct | Why |
 |-----------|-----|
 | `OCCURS` at level 01 or 77 | GnuCOBOL gives a start value to the first element only, and one byte more |
-| `OCCURS 0` | A table without elements. Any use would be outside it |
+| `OCCURS 0` | A table without elements. Any use would be outside it, and GnuCOBOL's start value already writes one byte behind the record |
 | A `REDEFINES` of an item with `OCCURS` | GnuCOBOL warns that the original should not have one |
+| A `REDEFINES` behind another clause | GnuCOBOL warns. The standard wants it directly behind the name |
+| `FILLER` at level 01 or 77 | Nothing can use it, and the end of a run could not show its bytes by name |
+| A condition name for a `FILLER` item | GnuCOBOL allows it. A reader would not expect a name for what has none |
+| Two items with the same name and the same groups around them, `FILLER` not counted | GnuCOBOL allows it while the name is not used. One name, one item keeps every reference clear |
 | A `VALUE` on an item inside a group with `VALUE` | The group's value wins, which a reader would not expect |
 | A numeric literal as `VALUE` of a group, or one longer than the group | GnuCOBOL warns, and the second is cut |
 | A subscript, start or length of another form, or an item with decimal places as start or length | Outside the subset. GnuCOBOL takes any arithmetic and cuts the decimal places |
