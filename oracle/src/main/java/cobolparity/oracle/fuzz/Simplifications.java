@@ -333,8 +333,11 @@ final class Simplifications {
         SourceItem shorter = new SourceItem(
                 item.level(),
                 name,
-                item.picture(),
+                item.redefines(),
+                item.pictureClause(),
                 item.value(),
+                item.occurs(),
+                item.items(),
                 item.conditionNames(),
                 item.wording(),
                 item.looks());
@@ -521,22 +524,18 @@ final class Simplifications {
     }
 
     private static SourceItem withLevel(SourceItem item, String level) {
-        return new SourceItem(level, item.name(), item.picture(), item.value(), item.conditionNames(), item.wording(),
-                item.looks());
+        return item.withLevel(level);
     }
 
     private static SourceItem withValue(SourceItem item, Optional<Term> value) {
-        return new SourceItem(item.level(), item.name(), item.picture(), value, item.conditionNames(), item.wording(),
-                item.looks());
+        return item.withValue(value);
     }
 
     private static SourceItem withPicture(SourceItem item, Picture picture) {
-        return new SourceItem(item.level(), item.name(), picture, item.value(), item.conditionNames(), item.wording(),
-                item.looks());
+        return item.withPicture(picture);
     }
 
     private static SourceItem withWording(SourceItem item, Wording wording) {
-        return new SourceItem(item.level(), item.name(), item.picture(), item.value(), item.conditionNames(), wording,
-                item.looks());
+        return item.withWording(wording);
     }
 }

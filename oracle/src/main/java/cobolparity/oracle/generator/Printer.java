@@ -78,15 +78,18 @@ final class Printer {
     static byte[] print(SourceProgram program, boolean showStorage) {
         Printer printer = new Printer();
         printer.opening(program);
-        for (int i = 0; i < program.items().size(); i++) {
-            printer.item(program.items().get(i));
-            program.items().get(i).conditionNames().forEach(printer::conditionName);
-            if (showStorage) {
-                printer.redefinition(program.items().get(i), i);
+        List<SourceItem> items = program.items();
+        int records = 0;
+        for (int i = 0; i < items.size(); i++) {
+            printer.item(items.get(i), 0);
+            boolean recordEnds = i + 1 == items.size() || items.get(i + 1).redefines().isEmpty();
+            if (showStorage && recordEnds) {
+                printer.storage(record(items, i), records);
             }
+            records += recordEnds ? 1 : 0;
         }
         printer.sentence(AREA_A, List.of("PROCEDURE", "DIVISION"), program.procedureLooks());
-        printer.itemsToShow = showStorage ? program.items().size() : 0;
+        printer.itemsToShow = showStorage ? records : 0;
         printer.statements(program.statements());
         for (SourceProcedure procedure : program.procedures()) {
             printer.header(procedure);
@@ -150,24 +153,33 @@ final class Printer {
         tokens.period();
     }
 
-    private void item(SourceItem item) {
+    /** Writes an item, its condition names and the items below it. @param depth 0 for a record */
+    private void item(SourceItem item, int depth) {
+        int column = Math.min(AREA_A + INDENT * depth, LAST_INDENT);
         Tokens tokens = new Tokens(item.looks());
-        tokens.word(item.level(), AREA_A).word(item.name());
+        tokens.word(item.level(), column).words(item.name());
+        item.redefines().ifPresent(original -> tokens.word("REDEFINES").word(original));
+        item.occurs().ifPresent(occurs ->
+                tokens.word("OCCURS").word(String.valueOf(occurs.count())).words(occurs.times() ? "TIMES" : ""));
         // The six orders of three clauses, as digits: 0 is PICTURE, 1 is VALUE, 2 is USAGE.
         String order = List.of("012", "021", "102", "120", "201", "210").get(item.wording().order());
         for (char clause : order.toCharArray()) {
             switch (clause) {
-                case '0' -> tokens.words(item.wording().picture()).word(item.picture().written());
+                case '0' -> item.pictureClause()
+                        .ifPresent(picture -> tokens.words(item.wording().picture()).word(picture.written()));
                 case '1' -> item.value().ifPresent(value -> tokens.words(item.wording().value()).term(value));
                 default -> tokens.words(item.wording().usage());
             }
         }
         tokens.period();
+        int below = Math.min(column + INDENT, LAST_INDENT);
+        item.conditionNames().forEach(name -> conditionName(name, Math.max(below, AREA_B)));
+        item.items().forEach(inner -> item(inner, depth + 1));
     }
 
-    private void conditionName(SourceConditionName name) {
+    private void conditionName(SourceConditionName name, int column) {
         Tokens tokens = new Tokens(name.looks());
-        tokens.word("88", AREA_B).word(name.name()).words(name.wording().values());
+        tokens.word("88", column).word(name.name()).words(name.wording().values());
         for (SourceConditionName.Range range : name.values()) {
             tokens.term(range.low());
             range.high().ifPresent(high -> tokens.word(name.wording().thru()).term(high));
@@ -176,15 +188,27 @@ final class Printer {
         tokens.period();
     }
 
+    /** The items at level 01 or 77 that share the record whose last one is {@code items.get(last)}. */
+    private static List<SourceItem> record(List<SourceItem> items, int last) {
+        int first = last;
+        while (items.get(first).redefines().isPresent()) {
+            first--;
+        }
+        return items.subList(first, last + 1);
+    }
+
     private static String storageName(int index) {
         return "STORED-BYTES-" + (index + 1);
     }
 
-    private void redefinition(SourceItem item, int index) {
+    /** An item over all bytes of a record, which is as large as the largest of its items. */
+    private void storage(List<SourceItem> record, int index) {
+        SourceItem first = record.getFirst();
+        int size = record.stream().mapToInt(SourceItem::size).max().orElseThrow();
         sentence(
                 AREA_A,
-                List.of(item.level(), storageName(index), "REDEFINES", item.name(), "PIC",
-                        Picture.plainText(item.picture().length()).written()),
+                List.of(first.level(), storageName(index), "REDEFINES", first.name(), "PIC",
+                        Picture.plainText(size).written()),
                 List.of());
     }
 
@@ -215,7 +239,7 @@ final class Printer {
             }
             case SourceStatement.Move move -> {
                 tokens.word("MOVE", column).term(move.sender()).word("TO");
-                move.receivers().forEach(tokens::word);
+                move.receivers().forEach(tokens::words);
             }
             case Arithmetic arithmetic -> {
                 calculation(arithmetic, tokens, column);
@@ -226,7 +250,7 @@ final class Printer {
             case SourceStatement.Set set -> {
                 tokens.word("SET", column);
                 for (Setting setting : set.settings()) {
-                    setting.names().forEach(tokens::word);
+                    setting.names().forEach(tokens::words);
                     tokens.word("TO").word(setting.value() ? "TRUE" : "FALSE");
                 }
             }
@@ -489,13 +513,13 @@ final class Printer {
                 case Term.Text text -> literal(text, look());
                 case Term.Number number -> place(number.written(), 1, look());
                 case Term.Figurative constant -> word(constant.written());
-                case Term.Item item -> word(item.name());
+                case Term.Item item -> words(item.name());
             }
             return this;
         }
 
         Tokens receiver(Receiver receiver) {
-            return word(receiver.item()).words(receiver.rounded() ? "ROUNDED" : "");
+            return words(receiver.item()).words(receiver.rounded() ? "ROUNDED" : "");
         }
 
         /** A token that can stand directly behind the one before it, because one of them is an operator. */
@@ -507,6 +531,15 @@ final class Printer {
             return this;
         }
 
+        /** A reference in a formula: its first word can touch an operator, the others stand apart. */
+        Tokens inFormula(String[] reference) {
+            inFormula(reference[0]);
+            for (int i = 1; i < reference.length; i++) {
+                word(reference[i]);
+            }
+            return this;
+        }
+
         /** Writes a formula, in parentheses if it has a lower rank than its place needs. */
         Tokens formula(Formula formula, int rankNeeded) {
             int rank = rank(formula);
@@ -515,7 +548,7 @@ final class Printer {
             }
             return switch (formula) {
                 case Formula.Value value ->
-                        value.term() instanceof Term.Text text ? term(text) : inFormula(value.term().written());
+                        value.term() instanceof Term.Text text ? term(text) : inFormula(value.term().written().split(" "));
                 case Formula.Grouped grouped -> inFormula("(").formula(grouped.inner(), SUM).inFormula(")");
                 case Formula.Signed signed ->
                         inFormula(String.valueOf(signed.sign())).formula(signed.operand(), SINGLE);
@@ -538,7 +571,7 @@ final class Printer {
                     yield operator(relation.operator()).formula(relation.right(), SUM);
                 }
                 case SourceCondition.Test test -> formula(test.side(), SUM).words(test.words());
-                case SourceCondition.Name name -> word(name.name());
+                case SourceCondition.Name name -> words(name.name());
                 case SourceCondition.Distributed distributed -> formula(distributed.left(), SUM)
                         .operator(distributed.operator())
                         .inFormula("(")
@@ -579,7 +612,7 @@ final class Printer {
                     words(varying.test());
                     for (int i = 0; i < varying.levels().size(); i++) {
                         SourceLoop.Level level = varying.levels().get(i);
-                        word(i == 0 ? "VARYING" : "AFTER").word(level.item());
+                        word(i == 0 ? "VARYING" : "AFTER").words(level.item());
                         word("FROM").term(level.from());
                         word("BY").term(level.by());
                         word("UNTIL").condition(level.until(), OR);

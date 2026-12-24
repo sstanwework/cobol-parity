@@ -10,7 +10,9 @@ import cobolparity.oracle.generator.SourceStatement.Setting;
 import cobolparity.oracle.generator.SourceStatement.When;
 import cobolparity.oracle.generator.SourceTokens.Kind;
 import cobolparity.oracle.generator.SourceTokens.Token;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -34,6 +36,9 @@ final class SourceReader {
     private static final Set<String> LINKS = Set.of("TO", "FROM", "BY", "INTO");
     private static final Pattern SYMBOLS = Pattern.compile("([SVX9])(?:\\((\\d+)\\))?");
     private static final Pattern DIGITS = Pattern.compile("\\d+");
+    /** Words that can follow the level number of an item without a name. */
+    private static final Set<String> CLAUSES =
+            Set.of("PIC", "PICTURE", "VALUE", "USAGE", "DISPLAY", "OCCURS", "REDEFINES");
 
     /** Something that the printer does not write. */
     private static final class Unknown extends RuntimeException {
@@ -77,7 +82,7 @@ final class SourceReader {
 
     /** The item that an entry without columns describes, with its condition names. */
     static SourceItem item(String text) {
-        return new SourceReader(SourceTokens.read(text)).item();
+        return new SourceReader(SourceTokens.read(text)).items().getFirst();
     }
 
     private Token token() {
@@ -115,12 +120,10 @@ final class SourceReader {
         if (takeIf("DATA")) {
             expect("DIVISION", ".");
         }
-        List<SourceItem> items = new ArrayList<>();
+        List<SourceItem> items = List.of();
         if (takeIf("WORKING-STORAGE")) {
             expect("SECTION", ".");
-            while (token().kind() == Kind.NUMBER) {
-                items.add(item());
-            }
+            items = items();
         }
         expect("PROCEDURE", "DIVISION", ".");
         List<SourceStatement> statements = sentences();
@@ -166,15 +169,60 @@ final class SourceReader {
                 name, at("OF") || at("IN") ? take().upper() + " " + take().text() : "");
     }
 
-    private SourceItem item() {
+    /** Reads the entries of WORKING-STORAGE and puts each item below the one it belongs to. */
+    private List<SourceItem> items() {
+        List<Entry> records = new ArrayList<>();
+        Deque<Entry> open = new ArrayDeque<>();
+        while (token().kind() == Kind.NUMBER) {
+            Entry entry = entry();
+            int level = Integer.parseInt(entry.level);
+            while (!open.isEmpty() && Integer.parseInt(open.peek().level) >= level) {
+                open.pop();
+            }
+            if (open.isEmpty() || level == 1 || level == 77) {
+                open.clear();
+                records.add(entry);
+            } else {
+                open.peek().items.add(entry);
+            }
+            open.push(entry);
+        }
+        return records.stream().map(Entry::item).toList();
+    }
+
+    /** An entry as it is read. The items below it come later. */
+    private record Entry(
+            String level,
+            String name,
+            Optional<String> redefines,
+            Optional<Picture> picture,
+            Optional<Term> value,
+            Optional<SourceItem.Occurs> occurs,
+            List<Entry> items,
+            List<SourceConditionName> conditionNames) {
+
+        SourceItem item() {
+            return new SourceItem(
+                    level, name, redefines, picture, value, occurs, items.stream().map(Entry::item).toList(),
+                    conditionNames, SourceItem.Wording.PLAIN, List.of());
+        }
+    }
+
+    /** Reads one entry with its condition names. */
+    private Entry entry() {
         String level = take().text();
-        String name = word();
+        String name = at(".") || token().kind() == Kind.WORD && CLAUSES.contains(token().upper()) ? "" : word();
+        Optional<String> redefines = takeIf("REDEFINES") ? Optional.of(word()) : Optional.empty();
         Optional<Picture> picture = Optional.empty();
         Optional<Term> value = Optional.empty();
+        Optional<SourceItem.Occurs> occurs = Optional.empty();
         while (!takeIf(".")) {
             if (takeIf("VALUE")) {
                 takeIf("IS");
                 value = Optional.of(term());
+            } else if (takeIf("OCCURS")) {
+                int count = Integer.parseInt(take().text());
+                occurs = Optional.of(new SourceItem.Occurs(count, takeIf("TIMES")));
             } else if (token().kind() == Kind.PICTURE) {
                 picture = Optional.of(picture(take().text()));
             } else if (!takeIf("PIC") && !takeIf("PICTURE") && !takeIf("IS") && !takeIf("USAGE")) {
@@ -185,9 +233,7 @@ final class SourceReader {
         while (at("88")) {
             names.add(conditionName());
         }
-        return new SourceItem(
-                level, name, picture.orElseThrow(() -> new Unknown(token())), value, names, SourceItem.Wording.PLAIN,
-                List.of());
+        return new Entry(level, name, redefines, picture, value, occurs, new ArrayList<>(), names);
     }
 
     private static Picture picture(String written) {
@@ -261,14 +307,75 @@ final class SourceReader {
         if (!atTerm()) {
             throw new Unknown(token());
         }
+        if (token().kind() == Kind.WORD && !FIGURATIVE.contains(token().upper())) {
+            return new Term.Item(reference());
+        }
         Token token = take();
         return switch (token.kind()) {
             case NUMBER -> new Term.Number(token.text());
             case TEXT -> new Term.Text(token.text(), token.quote());
-            default -> FIGURATIVE.contains(token.upper())
-                    ? new Term.Figurative(token.upper())
-                    : new Term.Item(token.text());
+            default -> new Term.Figurative(token.upper());
         };
+    }
+
+    /**
+     * Reads a reference to an item, with its qualifiers, subscripts and reference modification, and writes it the way
+     * {@link Term.Item} keeps it: {@code A OF G(I + 1 2)(J:3)}.
+     */
+    private String reference() {
+        StringBuilder written = new StringBuilder(word());
+        while (at("OF") || at("IN")) {
+            written.append(' ').append(take().upper()).append(' ').append(word());
+        }
+        if (at("(") && !isPartAhead()) {
+            expect("(");
+            List<String> subscripts = new ArrayList<>();
+            while (!takeIf(")")) {
+                subscripts.add(index());
+            }
+            written.append('(').append(String.join(" ", subscripts)).append(')');
+        }
+        if (at("(")) {
+            expect("(");
+            written.append('(').append(index());
+            expect(":");
+            written.append(':');
+            if (!at(")")) {
+                written.append(index());
+            }
+            expect(")");
+            written.append(')');
+        }
+        return written.toString();
+    }
+
+    /** Whether the parentheses that start here hold a reference modification: a colon stands in them. */
+    private boolean isPartAhead() {
+        int depth = 0;
+        for (int i = next; i < tokens.size() && tokens.get(i).kind() != Kind.END; i++) {
+            Token token = tokens.get(i);
+            if (token.is("(")) {
+                depth++;
+            } else if (token.is(")") && --depth == 0) {
+                return false;
+            } else if (token.is(":") && depth == 1) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** A subscript, start or length: a number, or an item with or without a number added or subtracted. */
+    private String index() {
+        if (token().kind() == Kind.NUMBER) {
+            return take().text();
+        }
+        String item = reference();
+        if ((at("+") || at("-")) && tokens.get(next + 1).kind() == Kind.NUMBER) {
+            String operator = take().text();
+            return item + " " + operator + " " + take().text();
+        }
+        return item;
     }
 
     private List<Term> terms() {
@@ -378,7 +485,7 @@ final class SourceReader {
         }
         List<SourceLoop.Level> levels = new ArrayList<>();
         do {
-            String item = word();
+            String item = reference();
             expect("FROM");
             Term from = term();
             expect("BY");
@@ -399,7 +506,7 @@ final class SourceReader {
             return SourceStatement.GoTo.always(targets.getFirst());
         }
         takeIf("ON");
-        return new SourceStatement.GoTo("GO TO", targets, "DEPENDING ON", word(), false, List.of());
+        return new SourceStatement.GoTo("GO TO", targets, "DEPENDING ON", reference(), false, List.of());
     }
 
     private Arithmetic listing(String verb) {
@@ -531,7 +638,13 @@ final class SourceReader {
             return new SourceCondition.Negated(simple());
         }
         if (token().kind() == Kind.WORD && conditionNames.contains(token().upper())) {
-            return new SourceCondition.Name(take().text());
+            // An item can have the name too. Qualified, it can stand in a comparison.
+            int start = next;
+            String name = reference();
+            if (!atWords(RELATION_WORDS) && !atWords(TEST_WORDS) && !at("+") && !at("-") && !at("*") && !at("/")) {
+                return new SourceCondition.Name(name);
+            }
+            next = start;
         }
         if (at("(")) {
             Optional<SourceCondition> inner = conditionInParentheses();

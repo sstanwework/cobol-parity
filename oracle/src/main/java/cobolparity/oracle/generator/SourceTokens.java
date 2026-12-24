@@ -14,7 +14,7 @@ final class SourceTokens {
     private static final int LAST_COLUMN = 72;
     private static final Pattern NUMBER = Pattern.compile("[+-]?(\\d+(\\.\\d+)?|\\.\\d+)(?![A-Za-z0-9-])");
     private static final Pattern WORD = Pattern.compile("[A-Za-z0-9-]+");
-    private static final Pattern SYMBOL = Pattern.compile("<=|>=|<>|[-+*/=<>().]");
+    private static final Pattern SYMBOL = Pattern.compile("<=|>=|<>|[-+*/=<>().:]");
     /** Words that end a list of items, and cannot be the name of a paragraph. */
     private static final Set<String> RESERVED = Set.of(
             "ADD", "ADVANCING", "AFTER", "ALSO", "AND", "ANY", "ARE", "BY", "COMPUTE", "CONTINUE", "DEPENDING",

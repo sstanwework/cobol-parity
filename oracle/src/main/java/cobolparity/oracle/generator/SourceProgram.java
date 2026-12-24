@@ -112,15 +112,16 @@ public record SourceProgram(
 
     /** The same program with one token after the other in the plainest layout. */
     public SourceProgram withPlainLayout() {
-        return withItems(items.stream()
-                        .map(item -> item.withLooks(List.of())
-                                .withConditionNames(item.conditionNames().stream()
-                                        .map(name -> name.withLooks(List.of()))
-                                        .toList()))
-                        .toList())
+        return withItems(items.stream().map(SourceProgram::plain).toList())
                 .withProcedures(procedures.stream().map(procedure -> procedure.withLooks(List.of())).toList())
                 .withChangedStatements(statement -> Optional.of(statement.with(statement.period(), List.of())))
                 .withLooks(List.of(), List.of(), List.of());
+    }
+
+    private static SourceItem plain(SourceItem item) {
+        return item.withLooks(List.of())
+                .withConditionNames(item.conditionNames().stream().map(name -> name.withLooks(List.of())).toList())
+                .withItems(item.items().stream().map(SourceProgram::plain).toList());
     }
 
     /** Reads a program that compiles. Nothing if it has something in it that {@link #source} never writes. */
@@ -134,10 +135,10 @@ public record SourceProgram(
     }
 
     /**
-     * The source with two additions that are outside the subset: a REDEFINES behind each item, and a DISPLAY of
-     * all of them wherever the run can end. A program with paragraphs gets a section for that, so that no PERFORM
-     * and no EXIT of its own changes its meaning. The output is that of {@link #source()} followed by the bytes of the
-     * items.
+     * The source with two additions that are outside the subset: an item over all bytes of each record, which
+     * redefines the record behind its last item, and a DISPLAY of all of them wherever the run can end. A program with
+     * paragraphs gets a section for that, so that no PERFORM and no EXIT of its own changes its meaning. The output is
+     * that of {@link #source()} followed by the bytes of the records.
      */
     public byte[] sourceWithStorageShown() {
         return Printer.print(this, true);
