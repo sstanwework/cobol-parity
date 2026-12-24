@@ -6,7 +6,10 @@ import static cobolparity.runtime.Fields.number;
 import static cobolparity.runtime.Fields.stored;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import cobolparity.ir.AlphanumericType;
+import cobolparity.ir.GroupType;
 import cobolparity.ir.NumericLiteral;
+import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -133,6 +136,24 @@ class ComparisonTest {
         check(holding("S999", "12A"), holding("XXX", "120"), "=", "120", "120");
         check(holding("XXX", "120"), holding("S999", "12A"), "=", "120", "120");
         check(holding("S999", "12A"), literal("\"12A\""), "<", "120", "12A");
+    }
+
+    /**
+     * While a number is compared with a text, its sign is out of its last byte in storage, and a bad one has become 0.
+     * A text that holds that byte holds the digit then, on either side. Afterwards the sign is back.
+     */
+    @Test
+    void aTextThatSharesTheSignOfTheNumberSeesTheDigit() {
+        byte[] storage = "AB1r".getBytes(StandardCharsets.ISO_8859_1);
+        Field number = new Field(storage, 2, Fields.type("S99"));
+        Field part = new Field(storage, 2, new AlphanumericType(2));
+        Field group = new Field(storage, 2, new GroupType(2));
+        check(part, number, "=", "1r", "1r");
+        check(number, part, "=", "1r", "1r");
+        check(group, number, "=", "1r", "1r");
+        assertEquals("AB1r", Fields.text(storage));
+        byte[] bad = "1A".getBytes(StandardCharsets.ISO_8859_1);
+        check(new Field(bad, 0, new AlphanumericType(2)), new Field(bad, 0, Fields.type("S99")), "=", "10", "10");
     }
 
     @ParameterizedTest

@@ -22,12 +22,45 @@ public final class Comparison {
     /**
      * Compares the fields as numbers if both are numeric. Otherwise both are texts, and the shorter one counts as if it
      * had spaces behind it. The text of a numeric field is its digits, without a sign and a decimal point.
+     *
+     * <p>For texts, GnuCOBOL takes the sign out of the last byte of a signed field in storage, on both sides, compares
+     * the bytes, and then puts the sign back. So a text that shares that byte, as a part of the number or a group around
+     * it does, is compared with the digit there, or with the {@code 0} that a bad sign has become.
      */
     public static int compare(Field left, Field right) {
         if (left.type() instanceof NumericType leftType && right.type() instanceof NumericType rightType) {
             return numbers(left, leftType, right, rightType);
         }
-        return texts(text(left), text(right));
+        int leftSign = takeSignOut(left);
+        int rightSign = takeSignOut(right);
+        int result = texts(left.bytes(), right.bytes());
+        putSignBack(left, leftSign);
+        putSignBack(right, rightSign);
+        return result;
+    }
+
+    /**
+     * Takes a negative sign out of the last byte of a signed field in storage, and repairs a bad one there for good.
+     *
+     * @return the byte to put back, or -1 if there is none
+     */
+    private static int takeSignOut(Field field) {
+        if (!(field.type() instanceof NumericType type) || !type.signed()) {
+            return -1;
+        }
+        if (!SignedDigits.read(field, type).negative()) {
+            return -1;
+        }
+        byte[] bytes = field.bytes();
+        byte sign = bytes[bytes.length - 1];
+        field.storeLast(SignedDigits.withoutSign(sign));
+        return sign & 0xFF;
+    }
+
+    private static void putSignBack(Field field, int sign) {
+        if (sign >= 0) {
+            field.storeLast((byte) sign);
+        }
     }
 
     /** Compares a numeric field with a literal behind it. */
@@ -92,12 +125,6 @@ public final class Comparison {
 
     private static BigDecimal value(NumericLiteral literal) {
         return Numbers.read(Field.of(literal));
-    }
-
-    private static byte[] text(Field field) {
-        return field.type() instanceof NumericType type
-                ? SignedDigits.read(field, type).bytes()
-                : field.bytes();
     }
 
     /** Compares character by character, by their codes. */
