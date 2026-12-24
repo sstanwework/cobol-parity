@@ -26,7 +26,7 @@ import org.junit.jupiter.api.TestFactory;
 /**
  * Items hold the same bytes as in GnuCOBOL, also where DISPLAY would not show a difference.
  *
- * <p>GnuCOBOL gets the program with two additions: a REDEFINES behind each item, and a DISPLAY of
+ * <p>GnuCOBOL gets the program with two additions: a REDEFINES behind each record, and a DISPLAY of
  * all of them at the end. Both are outside the subset, so cobol-parity runs the program without them
  * and its storage is read directly.
  */
@@ -161,15 +161,32 @@ class StoredBytesTest {
         return source(data, statements);
     }
 
-    /** Each item with the offset of its first byte in the output that is compared. */
+    /** Each record with the offset of its first byte in the output that is compared. */
     private static String layout(List<DataItem> items, int start) {
         StringBuilder text = new StringBuilder();
         int offset = start;
-        for (DataItem item : items) {
-            text.append(text.isEmpty() ? "" : ", ").append(item.name()).append(" at ").append(offset);
-            offset += item.type().length();
+        for (StoredRecord record : records(items)) {
+            text.append(text.isEmpty() ? "" : ", ").append(record.name()).append(" at ").append(offset);
+            offset += record.size();
         }
         return text.toString();
+    }
+
+    /** An item at level 01 or 77, with the size of the largest of it and the items that redefine it. */
+    private record StoredRecord(String name, int size) {}
+
+    private static List<StoredRecord> records(List<DataItem> items) {
+        List<StoredRecord> records = new ArrayList<>();
+        for (DataItem item : items) {
+            int size = item.type().length() * item.occurs().orElse(1);
+            if (item.redefines()) {
+                StoredRecord original = records.removeLast();
+                records.add(new StoredRecord(original.name(), Math.max(original.size(), size)));
+            } else {
+                records.add(new StoredRecord(item.name(), size));
+            }
+        }
+        return records;
     }
 
     /** Every accepted corpus program. Its source gets the two additions, whatever it looks like otherwise. */
@@ -210,15 +227,18 @@ class StoredBytesTest {
     }
 
     /**
-     * Adds a REDEFINES behind each item, with the same level number as GnuCOBOL wants it, and shows all of them in
-     * front of each line that says STOP RUN and at the end. A program with items must have nothing else on such a
-     * line.
+     * Adds a REDEFINES behind each record, with the same level number as GnuCOBOL wants it, and shows all of them in
+     * front of each line that says STOP RUN and at the end. It comes behind the items that redefine the record, because
+     * a REDEFINES must follow what it redefines. A program with items must have nothing else on a line that says STOP
+     * RUN, and a line with two items at level 01 or 77 must have nothing else either.
      */
     private static byte[] withStorageShown(byte[] source, List<DataItem> items) {
+        List<StoredRecord> records = records(items);
         List<String> lines = new ArrayList<>();
         StringBuilder display = new StringBuilder();
         String redefinition = "";
         int next = 0;
+        int record = 0;
         boolean statements = false;
         int number = 0;
         for (String line : new String(source, StandardCharsets.ISO_8859_1).lines().toList()) {
@@ -232,12 +252,15 @@ class StoredBytesTest {
                 String[] descriptions = line.substring(7).strip().split("(?<=\\.) +", itemsHere);
                 for (String description : descriptions) {
                     DataItem item = items.get(next);
-                    lines.add(redefinition);
+                    if (!item.redefines()) {
+                        lines.add(redefinition);
+                        String level = description.split(" ")[0];
+                        redefinition = "       " + level + " BYTES-OF-" + record + " REDEFINES\n       " + item.name()
+                                + "\n           PIC X(" + records.get(record).size() + ").";
+                        display.append("           DISPLAY BYTES-OF-").append(record).append(" NO ADVANCING\n");
+                        record++;
+                    }
                     lines.add("       " + description);
-                    String level = description.split(" ")[0];
-                    redefinition = "       " + level + " BYTES-OF-" + next + " REDEFINES\n       " + item.name()
-                            + "\n           PIC X(" + item.type().length() + ").";
-                    display.append("           DISPLAY BYTES-OF-").append(next).append(" NO ADVANCING\n");
                     next++;
                 }
                 continue;
