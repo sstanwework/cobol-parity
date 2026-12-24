@@ -56,9 +56,10 @@ A subscript, a start or a length is one of these:
 
 GnuCOBOL reads them in two ways. A plain item as subscript or as start counts each byte as its distance from the
 character `0`, in 64 bits, and keeps the lower 32 bits. Everything else counts a byte that is not a digit as zero, in an
-unsigned item with up to nine digits. In other items it counts the distance as well. So ` 13` in a `PIC 9(3)` is -147 as
-a plain subscript, and 13 behind a `+ 0`. A signed item is always read with its distances, and reading it can repair its
-last byte, as in [ADR-0003](0003-storage-is-bytes.md).
+unsigned item with up to nine digits. In other items it counts the distance as well. So ` 13` in a `PIC 9(3)` is -1587 as
+a plain subscript, and 13 behind a `+ 0`. ` 3` is -157 as a plain subscript in any item, and behind a `+ 0` only in a
+signed one. A signed item is always read with its distances, and reading it can repair its last byte, as in
+[ADR-0003](0003-storage-is-bytes.md).
 
 ### Inside the record GnuCOBOL's arithmetic holds, outside the run stops
 
@@ -68,10 +69,14 @@ adds the start of the reference modification. It checks none of them. The engine
 - While every byte that a reference touches lies in its record, the result is what GnuCOBOL does. In a table of 2 by 3,
   `C(1 4)` is `C(2 1)`. `T(0)` is the occurrence in front of the first one, and `X(5:3)` of a `PIC X(6)` takes a byte of
   the item behind it.
-- A length of zero is matched: `DISPLAY` shows nothing, and a `MOVE` to it changes nothing.
+- A length of zero is matched: `DISPLAY` shows nothing, a `MOVE` to it changes nothing, and as a sender it counts as
+  spaces. It touches no byte, so it never stops the run, wherever it starts.
 - If one byte lies outside the record, the engine stops the run. The diagnostic names the item and the line, and `run`
   and `diff` return 2. What GnuCOBOL does there depends on memory that it does not own.
 - A negative length stops the run too. GnuCOBOL reads far outside the record with it and can crash.
+- GnuCOBOL does the arithmetic with 32-bit integers of C, where an overflow is undefined. A subscript or a start whose
+  part of the sum does not fit in 32 bits lies far outside any record, so the engine stops there too, even where the
+  sum would come back inside.
 
 Such a stop is a failure everywhere, like the 255th open `PERFORM` in [ADR-0007](0007-control-flow.md). The generator
 never writes a program that gets there. `corpus/m6/stopped` shows each stop.
