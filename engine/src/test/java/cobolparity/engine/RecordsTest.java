@@ -231,6 +231,33 @@ class RecordsTest {
                         show(ref("X"), ref("N")), show(partToTheEnd(ref("X"), at(6)))));
     }
 
+    /** 01 R: 05 B PIC X, 05 N PIC 9, 05 G with 10 GX PIC X, 05 Z PIC X(3). 01 S PIC 9 VALUE 1. 01 L PIC 9. */
+    @Test
+    void aLiteralTakesAByteOfAnItemOfOneByteWhateverTheLength() throws IOException {
+        List<DataItem> items = Items.records(
+                group(1, "R", Items.text(5, "B", 1), number(5, "N", 1), group(5, "G", Items.text(10, "GX", 1)),
+                        Items.text(5, "Z", 3)),
+                number(1, "S", 1).value(whole(1)),
+                number(1, "L", 1));
+        Move fill = move(quoted("abcdef"), ref("R"));
+        DataReference b = part(ref("B OF R"), at(ref("S")), at(ref("L")));
+        // A literal that is not blank takes the byte at the start, also outside its item and with nothing left behind
+        // the start. An item of more than one byte takes nothing, and SPACE, ZERO, a blank literal and an item put
+        // nothing anywhere.
+        assertEquals(
+                "[2bcdef]\n[1bcdef]\n[a5cdef]\n[ab5def]\n[a5cdef]\n[5b5def]\n[abcdef]\n",
+                run(items,
+                        fill, move(quoted("23"), b), show(ref("R")),
+                        fill, move(whole(12), b), show(ref("R")),
+                        fill, move(whole(5), part(ref("N OF R"), at(ref("S")), at(ref("L")))), show(ref("R")),
+                        fill, move(quoted("5"), part(ref("B OF R"), at(ref("S"), 2), at(ref("L")))), show(ref("R")),
+                        fill, move(quoted("5"), partToTheEnd(ref("B OF R"), at(ref("S"), 1))), show(ref("R")),
+                        fill, move(quoted("5"), b, part(ref("Z OF R"), at(ref("S")), at(ref("L"))),
+                                part(ref("GX OF G OF R"), at(ref("S")), at(ref("L")))), show(ref("R")),
+                        fill, move(FigurativeConstant.SPACE, b), move(ZERO, b), move(quoted(" "), b),
+                        move(ref("Z OF R"), b), show(ref("R"))));
+    }
+
     @Test
     void aReferenceOutsideItsRecordStopsTheRun() {
         List<DataItem> items = Items.records(

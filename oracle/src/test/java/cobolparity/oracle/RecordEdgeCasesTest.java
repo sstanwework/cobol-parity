@@ -581,7 +581,10 @@ class RecordEdgeCasesTest {
         return checks.named("parts of groups, numbers and elements");
     }
 
-    /** A length of 0 never stops a run, wherever the part starts. */
+    /**
+     * A length of 0 stops no run, wherever the part starts, unless a literal goes into an item of one byte: then it
+     * takes the byte at the start.
+     */
     private static Group partsOfLengthZero() {
         String record = """
                 01 X# PIC X(6) VALUE "ABCDEF".
@@ -601,6 +604,33 @@ class RecordEdgeCasesTest {
             checks.add(data, "DISPLAY \"[\" X#(S#:L#) \"]\" NO ADVANCING.\n"
                     + "MOVE X#(S#:L#) TO Q# N# W#.\nMOVE \"ZZ\" TO X#(S#:L#).\n"
                     + "DISPLAY Q# N# W# X# NO ADVANCING.\n");
+        }
+        // Into an item of one byte, GnuCOBOL's compiler stores a literal that is not blank without looking at the
+        // length: it takes the byte at the start, which must lie in the record.
+        String bytes = """
+                01 R#.
+                    05 B# PIC X.
+                    05 N# PIC 9.
+                    05 G#.
+                        10 GX# PIC X.
+                    05 Z# PIC X(3).
+                01 L# PIC 9 VALUE 0.
+                """;
+        String fill = "MOVE \"abcdef\" TO R#.\n";
+        String show = "DISPLAY R# NO ADVANCING.\n";
+        for (int start = -1; start <= 7; start++) {
+            String data = bytes + "01 S# PIC S9 VALUE " + start + ".\n";
+            for (String literal : List.of("\"2\"", "\"23\"", "2", "12", "-2", "0")) {
+                checks.add(data, fill + "MOVE " + literal + " TO B#(S#:L#).\n" + show,
+                        new Where(6, 0, 1).part(start, 1));
+            }
+            for (String sender : List.of("\" \"", "SPACE", "ZERO", "Z#")) {
+                checks.add(data, fill + "MOVE " + sender + " TO B#(S#:L#).\n" + show);
+            }
+            checks.add(data, fill + "MOVE \"5\" TO N#(S#:L#) GX#(S#:L#) Z#(S#:L#).\n" + show,
+                    new Where(6, 1, 1).part(start, 1), new Where(6, 2, 1).part(start, 1));
+            Where rest = new Where(6, 0, 1).part(start, OptionalLong.empty());
+            checks.add(data, fill + "MOVE \"5\" TO B#(S#:).\n" + show, rest, rest.receivingALiteral());
         }
         return checks.named("parts of length 0");
     }

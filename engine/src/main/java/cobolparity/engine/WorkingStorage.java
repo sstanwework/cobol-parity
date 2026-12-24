@@ -247,14 +247,18 @@ public final class WorkingStorage {
 
     /**
      * GnuCOBOL makes a literal as long as the receiver's item, and moves as many bytes from it as a reference
-     * modification takes. Those beyond the item come from memory it does not own.
+     * modification takes. Those beyond the item come from memory it does not own. Into an item of one byte, its compiler
+     * stores a literal that is not blank without looking at the length, so a part of length 0 gets a byte there too.
      */
     private void moveLiteral(Field literal, Field to, DataReference receiver) {
         int size = place(receiver).item().type().length();
-        if (to.type().length() > size) {
-            throw RunStoppedException.literalPastItsItem(describe(receiver), to.type().length(), size, line);
+        Field into = to.type().length() == 0 && size == 1 && Move.isStoredWithoutLength(literal)
+                ? locate(receiver, true).field()
+                : to;
+        if (into.type().length() > size) {
+            throw RunStoppedException.literalPastItsItem(describe(receiver), into.type().length(), size, line);
         }
-        Move.moveLiteral(literal, to);
+        Move.moveLiteral(literal, into);
     }
 
     /**
@@ -288,6 +292,11 @@ public final class WorkingStorage {
      * 32-bit integers, so one that does not fit there stops the run too.
      */
     private Location locate(DataReference reference) {
+        return locate(reference, false);
+    }
+
+    /** @param oneByte whether a reference modification takes one byte from its start, whatever its length says */
+    private Location locate(DataReference reference, boolean oneByte) {
         Place place = place(reference);
         byte[] record = records.get(place.record()).bytes();
         DataItem item = place.item();
@@ -304,7 +313,7 @@ public final class WorkingStorage {
             long before = (long) subscript(part.start()) - 1;
             fits &= isInt(before);
             offset += before;
-            length = part.length().isPresent() ? length(part.length().get()) : length - before;
+            length = oneByte ? 1 : part.length().isPresent() ? length(part.length().get()) : length - before;
             if (length < 0) {
                 throw RunStoppedException.negativeLength(describe(reference), length, line);
             }

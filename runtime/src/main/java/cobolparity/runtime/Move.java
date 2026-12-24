@@ -148,6 +148,14 @@ public final class Move {
         return result;
     }
 
+    /**
+     * Whether GnuCOBOL's compiler stores a literal into an item of one byte itself, without looking at the length of a
+     * reference modification: unless it is blank. A blank literal fills the part with spaces, as SPACE does.
+     */
+    public static boolean isStoredWithoutLength(Field literal) {
+        return !isBlank(literal.bytes());
+    }
+
     private static boolean isBlank(byte[] text) {
         for (byte b : text) {
             if (b != ' ') {

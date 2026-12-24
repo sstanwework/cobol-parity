@@ -75,7 +75,9 @@ adds the start of the reference modification. It checks none of them. The engine
   `C(1 4)` is `C(2 1)`. `T(0)` is the occurrence in front of the first one, and `X(5:3)` of a `PIC X(6)` takes a byte of
   the item behind it.
 - A length of zero is matched: `DISPLAY` shows nothing, a `MOVE` to it changes nothing, and as a sender it counts as
-  spaces. It touches no byte, so it never stops the run, wherever it starts.
+  spaces. It touches no byte, so it never stops the run, wherever it starts. The one exception is a literal that is not
+  blank, moved to an item of one byte: GnuCOBOL's compiler stores it without looking at the length, so it takes the
+  byte at the start, as with length 1.
 - If one byte lies outside the record, the engine stops the run. The diagnostic names the item and the line, and `run`
   and `diff` return 2. What GnuCOBOL does there depends on memory that it does not own.
 - A negative length stops the run too. GnuCOBOL reads far outside the record with it and can crash.

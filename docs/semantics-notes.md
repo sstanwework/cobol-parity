@@ -562,6 +562,12 @@ text of no characters, so a numeric receiver gets zeros. In a comparison it is p
 and `"  "`, and it is less than `"A"`. It equals `ZERO` too, it is neither `POSITIVE` nor `NEGATIVE`, and it is
 `NUMERIC` and `ALPHABETIC` at once. (`length-zero`)
 
+GnuCOBOL's compiler stores a literal into an item of one byte itself, without looking at the length of the part. So a
+literal that is not blank, moved to a part of length 0 of a `PIC X`, a `PIC 9` or a group of one byte, puts the byte
+there that it puts with length 1, at the start of the part, also when that lies behind the item. A blank literal,
+`SPACE`, `ZERO` and an item put nothing there, and a part of length 0 of a longer item takes no byte at all.
+(`length-zero-one-byte`)
+
 A `MOVE` between parts of text that share bytes gives what a copy of the sender would give, in both directions. A
 number moved to itself through the same subscript keeps its bytes. (`move-overlap-parts`)
 
