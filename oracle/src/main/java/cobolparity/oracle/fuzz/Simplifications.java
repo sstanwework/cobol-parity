@@ -18,6 +18,7 @@ import cobolparity.oracle.generator.Term;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
@@ -300,11 +301,15 @@ final class Simplifications {
         return new Picture(picture.text(), whole, scale, picture.signed(), picture.idlePoint(), picture.form());
     }
 
-    static List<SourceProgram> shorterNames(SourceProgram program) {
+    /**
+     * Each name of an item or condition name, in the order in which they first appear, with the plainest name for it:
+     * A, B and so on for items, N0, N1 and so on for condition names.
+     */
+    static List<Map.Entry<String, String>> plainNames(List<SourceItem> items) {
         List<String> itemNames = new ArrayList<>();
         List<String> conditionNames = new ArrayList<>();
-        for (List<Integer> path : ItemTree.paths(program.items())) {
-            SourceItem item = ItemTree.at(program.items(), path);
+        for (List<Integer> path : ItemTree.paths(items)) {
+            SourceItem item = ItemTree.at(items, path);
             if (item.isNamed() && !itemNames.contains(item.name())) {
                 itemNames.add(item.name());
             }
@@ -313,15 +318,20 @@ final class Simplifications {
                     .filter(name -> !conditionNames.contains(name))
                     .forEach(conditionNames::add);
         }
-        List<String> shorter = new ArrayList<>();
+        List<Map.Entry<String, String>> plain = new ArrayList<>();
         for (int i = 0; i < itemNames.size(); i++) {
-            shorter.add((char) ('A' + i % 26) + (i < 26 ? "" : String.valueOf(i / 26)));
+            plain.add(Map.entry(itemNames.get(i), (char) ('A' + i % 26) + (i < 26 ? "" : String.valueOf(i / 26))));
         }
         for (int i = 0; i < conditionNames.size(); i++) {
-            shorter.add("N" + i);
+            plain.add(Map.entry(conditionNames.get(i), "N" + i));
         }
-        List<String> old = new ArrayList<>(itemNames);
-        old.addAll(conditionNames);
+        return plain;
+    }
+
+    static List<SourceProgram> shorterNames(SourceProgram program) {
+        List<Map.Entry<String, String>> plain = plainNames(program.items());
+        List<String> old = plain.stream().map(Map.Entry::getKey).toList();
+        List<String> shorter = plain.stream().map(Map.Entry::getValue).toList();
         List<SourceProgram> candidates = new ArrayList<>();
         SourceProgram allRenamed = program;
         for (int i = 0; i < old.size(); i++) {

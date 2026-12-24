@@ -224,6 +224,33 @@ class SimplerRecordsTest {
     }
 
     @Test
+    void aNameNoLongerThanThePlainOneGetsThePlainOneToo() {
+        // As when an item in a group takes the place of its group, or the items in front of it go
+        String source = """
+                       IDENTIFICATION DIVISION.
+                       PROGRAM-ID. TEST.
+                       DATA DIVISION.
+                       WORKING-STORAGE SECTION.
+                       01 B PIC 9.
+                           88 N1 VALUE 1.
+                       PROCEDURE DIVISION.
+                           IF N1
+                               DISPLAY B.
+                           STOP RUN.
+                """;
+        SourceProgram program = SourceProgram.read(source.getBytes(StandardCharsets.US_ASCII)).orElseThrow()
+                .withPlainLayout();
+        List<SourceProgram> smaller = Simplifications.shorterNames(program).stream()
+                .filter(candidate -> ProgramSize.of(candidate).compareTo(ProgramSize.of(program)) < 0)
+                .toList();
+        List<String> expected = List.of(
+                "01 A PIC 9. 88 N0 VALUE 1. | IF N0 DISPLAY A. STOP RUN.",
+                "01 A PIC 9. 88 N1 VALUE 1. | IF N1 DISPLAY A. STOP RUN.",
+                "01 B PIC 9. 88 N0 VALUE 1. | IF N0 DISPLAY B. STOP RUN.");
+        assertEquals(expected, smaller.stream().map(SimplerRecordsTest::text).toList());
+    }
+
+    @Test
     void aRecordWithFillerKeepsItsGroup() {
         String source = """
                        IDENTIFICATION DIVISION.

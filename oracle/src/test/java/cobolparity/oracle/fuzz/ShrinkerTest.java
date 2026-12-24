@@ -454,7 +454,10 @@ class ShrinkerTest {
                 """, text(shrink(judge, program).program()));
     }
 
-    /** B OF C cannot name the B at level 01, so that one goes without the statement. Then C makes way for its B. */
+    /**
+     * B OF C cannot name the B at level 01, so that one goes without the statement. Then C makes way for its B, which
+     * gets the plainest name, as the only item.
+     */
     @Test
     void anItemGoesWithoutWhatNamesAnotherOfTheSameName() {
         String source = """
@@ -476,9 +479,9 @@ class ShrinkerTest {
                        PROGRAM-ID. TEST.
                        DATA DIVISION.
                        WORKING-STORAGE SECTION.
-                       01 B PIC 9.
+                       01 A PIC 9.
                        PROCEDURE DIVISION.
-                           ADD 1 TO B.
+                           ADD 1 TO A.
                 """, text(shrink(judge, program).program()));
     }
 

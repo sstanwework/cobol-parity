@@ -49,7 +49,8 @@ import java.util.Locale;
  *     occurrences of each table, so that a table with fewer is smaller
  * @param names the characters of all names
  * @param oddities the characters of operators in conditions, everything that is not written in the plainest way,
- *     and each EXIT, and each STOP RUN in a branch or phrase, where a CONTINUE would stand as well
+ *     each name of an item or condition name other than the one {@link Simplifications#plainNames} gives it,
+ *     each EXIT, and each STOP RUN in a branch or phrase, where a CONTINUE would stand as well
  */
 record ProgramSize(int statements, int headers, int items, int terms, int symbols, int names, int oddities)
         implements Comparable<ProgramSize> {
@@ -76,6 +77,9 @@ record ProgramSize(int statements, int headers, int items, int terms, int symbol
                 + oddities(program.openingLooks())
                 + oddities(program.procedureLooks());
         ItemTree.paths(program.items()).forEach(path -> counter.add(ItemTree.at(program.items(), path)));
+        // A name that is not the plainest one for its place, where renaming saves no character
+        Simplifications.plainNames(program.items()).forEach(name ->
+                counter.oddities += one(!name.getKey().equals(name.getValue())));
         program.procedures().forEach(counter::add);
         Statements.visit(program.allStatements(), counter::add);
         // Where something has to stand in a branch or phrase, CONTINUE is plainer than STOP RUN, as it is than EXIT.
