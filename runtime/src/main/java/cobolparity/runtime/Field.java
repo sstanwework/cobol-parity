@@ -74,8 +74,8 @@ public final class Field {
         return storage == other.storage && offset == other.offset && type.equals(other.type);
     }
 
-    /** Replaces all of the field's bytes. */
-    void store(byte[] bytes) {
+    /** Replaces all of the field's bytes. Outside the runtime only a copy of storage should be written to. */
+    public void store(byte[] bytes) {
         if (bytes.length != type.length()) {
             throw new IllegalArgumentException(bytes.length + " bytes for a field of " + type.length());
         }
