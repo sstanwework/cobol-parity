@@ -174,6 +174,31 @@ class NumbersTest {
         assertEquals("120", stored(subscript));
     }
 
+    /**
+     * An element of a table on its own reads as if it had a sign. A last byte that is no digit, no digit with a negative
+     * sign and no space becomes 0, in the element too. The other bytes count as their distance from 0.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "99, 12, 12, 12",
+        "99, '1)', 10, 10",
+        "99, '1:', 10, 10",
+        "99, 1q, -11, 1q",
+        "99, 0r, -2, 0r",
+        "99, ')1', -69, ')1'",
+        "99, '1 ', -6, '1 '",
+        "9, ':', 0, 0",
+        "9, p, 0, p",
+        "9, ' ', -16, ' '",
+        "S99, 1r, -12, 1r",
+        "999999999999, 004294967298, 2, 004294967298",
+    })
+    void anElementCountsAsIfItHadASign(String picture, String bytes, int expected, String afterwards) {
+        Field element = holding(picture, bytes);
+        assertEquals(expected, Numbers.readElementSubscript(element));
+        assertEquals(afterwards, stored(element));
+    }
+
     @Test
     void countsAndChoicesRepairALastByteToo() {
         Field count = holding("S999", "00A");

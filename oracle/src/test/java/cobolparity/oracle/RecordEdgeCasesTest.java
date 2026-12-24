@@ -198,6 +198,7 @@ class RecordEdgeCasesTest {
                         subscripts(),
                         tablesInTables(),
                         elementsAsSubscripts(),
+                        elementsOnTheirOwn(),
                         subscriptsInStatements(),
                         startsAndLengths(),
                         partsOfGroupsNumbersAndElements(),
@@ -338,6 +339,64 @@ class RecordEdgeCasesTest {
             }
         }
         return checks.named("elements of a table as subscripts");
+    }
+
+    /**
+     * Elements of a table. On its own, GnuCOBOL reads an element as if it had a sign, also when it has none: a last byte
+     * that is no digit, no digit with a negative sign and no space becomes 0, in the element too, and the other bytes
+     * count as their distance from 0. Behind + or - and as a length, it reads an element as a plain item.
+     */
+    private static final List<Index> ELEMENT_BYTES = List.of(
+            new Index("99", "\"12\"", 12, 12),
+            new Index("99", "\"1)\"", 10, 10),
+            new Index("99", "\"1:\"", 10, 10),
+            new Index("99", "\"1;\"", 10, 10),
+            new Index("99", "\"1?\"", 10, 10),
+            new Index("99", "\"1/\"", 10, 10),
+            new Index("99", "\"1(\"", 10, 10),
+            new Index("99", "\"1*\"", 10, 10),
+            new Index("99", "\"0A\"", 0, 0),
+            new Index("99", "\"1q\"", -11, 10),
+            new Index("99", "\"0p\"", 0, 0),
+            new Index("99", "\"0y\"", -9, 0),
+            new Index("99", "\")1\"", -69, 1),
+            new Index("99", "\"1 \"", -6, 10),
+            new Index("99", "\" 1\"", -159, 1),
+            new Index("99", "\"/5\"", -5, 5),
+            new Index("9", "\":\"", 0, 0),
+            new Index("9", "\"q\"", -1, 0),
+            new Index("9", "\" \"", -16, 0),
+            new Index("S99", "\"1:\"", 10, 10),
+            new Index("S99", "\"1r\"", -12, -12));
+
+    /** Elements with bytes that are no digits as subscripts, starts, lengths and the count of a PERFORM. */
+    private static Group elementsOnTheirOwn() {
+        Checks checks = new Checks();
+        for (Index index : ELEMENT_BYTES) {
+            int length = index.picture().replace("S", "").length();
+            String table = "01 K#.\n    05 KT# PIC " + index.picture() + " OCCURS 2.\n";
+            String fill = "MOVE " + index.value() + " TO K#(" + (length + 1) + ":" + length + ").\n";
+            String data = TABLE + table;
+            checks.add(data, FILL_TABLE + fill + "DISPLAY T#(KT#(2)) NO ADVANCING.\nDISPLAY K# NO ADVANCING.\n",
+                    element(index.plain()));
+            checks.add(data, FILL_TABLE + fill + "DISPLAY T#(KT#(2) + 1) K# NO ADVANCING.\n",
+                    element((int) index.plus(1)));
+            checks.add(data, FILL_TABLE + fill + "MOVE \"**\" TO T#(KT#(2) - 1).\nDISPLAY G# K# NO ADVANCING.\n",
+                    element((int) index.plus(-1)));
+            checks.add(data, fill + "PERFORM KT#(2) TIMES\nDISPLAY \"*\" NO ADVANCING\nEND-PERFORM.\n"
+                    + "DISPLAY K# NO ADVANCING.\n");
+            String parts = PARTS + table;
+            checks.add(parts, fill + "DISPLAY \"[\" X#(KT#(2):2) \"]\" K# NO ADVANCING.\n",
+                    x().part(index.plain(), 2));
+            checks.add(parts, fill + "DISPLAY \"[\" X#(KT#(2) + 1:2) \"]\" K# NO ADVANCING.\n",
+                    x().part((int) index.plus(1), 2));
+            checks.add(parts, fill + "DISPLAY \"[\" X#(1:KT#(2)) \"]\" K# NO ADVANCING.\n",
+                    x().part(1, index.behindSign()));
+            Where rest = x().part(index.plain(), OptionalLong.empty());
+            checks.add(parts, fill + "MOVE \"0123456789abcdef\" TO X#(KT#(2):).\nDISPLAY G# K# NO ADVANCING.\n",
+                    rest, rest.receivingALiteral());
+        }
+        return checks.named("elements of a table on their own");
     }
 
     /**

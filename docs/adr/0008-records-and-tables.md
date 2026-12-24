@@ -55,12 +55,16 @@ A subscript, a start or a length is one of these:
   `GO TO ... DEPENDING ON`
 - a table element, which is itself a reference
 
-GnuCOBOL reads them in two ways. A plain item as subscript or as start counts each byte as its distance from the
+GnuCOBOL reads them in three ways. A plain item as subscript or as start counts each byte as its distance from the
 character `0`, in 64 bits, and keeps the lower 32 bits. Everything else counts a byte that is not a digit as zero, in an
 unsigned item with up to nine digits. In other items it counts the distance as well. So ` 13` in a `PIC 9(3)` is -1587 as
 a plain subscript, and 13 behind a `+ 0`. ` 3` is -157 as a plain subscript in any item, and behind a `+ 0` only in a
 signed one. A signed item is always read with its distances, and reading it can repair its last byte, as in
 [ADR-0003](0003-storage-is-bytes.md).
+
+A table element on its own, as a subscript or a start, is read in a third way: as a signed item, also when it has no
+sign. Its last byte is a digit, a digit with a minus sign, or a space; any other last byte becomes `0`, in the element
+too. So `1)` in an element `PIC 99` is 10, where it is 3 in a plain item.
 
 ### Inside the record GnuCOBOL's arithmetic holds, outside the run stops
 

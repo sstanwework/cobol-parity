@@ -82,6 +82,20 @@ public final class Numbers {
     }
 
     /**
+     * The number in a table element that stands alone as a subscript or as the start of a reference modification.
+     * GnuCOBOL reads it as if it had a sign, whether it has one or not: its last byte is a digit, a negative digit or a
+     * space, and any other byte there turns into the digit zero, in the element too. Each byte counts as its distance
+     * from the character {@code 0}, and the number keeps its lower 32 bits. So {@code "1)"} is 10, and {@code "1q"} is
+     * -11 in any element.
+     */
+    public static int readElementSubscript(Field field) {
+        NumericType type = numeric(field);
+        SignedDigits number = SignedDigits.read(field, new NumericType(type.digits(), type.scale(), true));
+        long value = distances(number.bytes(), number.bytes().length);
+        return (int) (number.negative() ? -value : value);
+    }
+
+    /**
      * The number in a field, as {@code GO TO ... DEPENDING ON} reads it: without its decimal places and in 32 bits. In
      * an unsigned field with one to nine digits in front of its point, a byte that is not a digit counts as zero. In
      * any other field it counts as its distance from the character {@code 0}, and reading a signed one can change its

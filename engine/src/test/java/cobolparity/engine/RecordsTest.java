@@ -182,6 +182,25 @@ class RecordsTest {
                         part(ref("TB"), at(2), at(3)), part(te(at(I)), at(2), at(1)))));
     }
 
+    /** 01 R VALUE "ABCDEFGHIJKLMNOPQRST": 05 H PIC X(10), 05 C PIC X OCCURS 10. 01 K: 05 E PIC 99 OCCURS 2. */
+    @Test
+    void anElementOnItsOwnIsReadAsIfItHadASign() throws IOException {
+        List<DataItem> items = Items.records(
+                group(1, "R", Items.text(5, "H", 10), Items.text(5, "C", 1).occurs(10)).value("ABCDEFGHIJKLMNOPQRST"),
+                group(1, "K", number(5, "E", 2).occurs(2)));
+        DataReference first = ref("E OF K", at(1));
+        // "1)" is 10, and the element becomes "10". "0r" is -2. With each byte as its distance from 0, as a plain item
+        // is read, they would be 3 and 66. "1:" is 10 as a start, and becomes "10" too.
+        assertEquals(
+                "[T][H][J][100r]\n[J][100r]\n",
+                run(items,
+                        move(quoted("1)0r"), ref("K")),
+                        show(ref("C OF R", at(first)), ref("C OF R", at(ref("E OF K", at(2)))),
+                                part(ref("R"), at(first), at(1)), ref("K")),
+                        move(quoted("1:"), part(ref("K"), at(1), at(2))),
+                        show(part(ref("R"), at(first), at(1)), ref("K"))));
+    }
+
     @Test
     void insideTheRecordGnuCobolsArithmeticHolds() throws IOException {
         List<DataItem> items = Items.records(

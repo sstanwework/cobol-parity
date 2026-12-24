@@ -313,11 +313,16 @@ public final class WorkingStorage {
         return number >= Integer.MIN_VALUE && number <= Integer.MAX_VALUE;
     }
 
-    /** A subscript or a start. A plain item is read in another way than an item with a literal. */
+    /**
+     * A subscript or a start. A plain item is read in another way than an item with a literal, and a table element in
+     * yet another way.
+     */
     private int subscript(Index index) {
         return switch (index) {
             case Index.Literal literal -> literal.value();
-            case Index.Item item -> Numbers.readSubscript(field(item.item()));
+            case Index.Item item -> item.item().subscripts().isEmpty()
+                    ? Numbers.readSubscript(field(item.item()))
+                    : Numbers.readElementSubscript(field(item.item()));
             case Index.Sum sum -> Numbers.readChoice(field(sum.item())) + sum.addend();
         };
     }

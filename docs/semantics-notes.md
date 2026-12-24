@@ -506,6 +506,13 @@ table. A subscript read from an item counts each byte as its distance from `0`, 
 such a byte as 0 instead, so `1;` is 10 and ` 3` is 3. Of a number that does not fit in 32 bits only the lower 32 bits
 count, so 4294967298 is 2. (`subscript-bytes`)
 
+An element of a table on its own, as a subscript or a start, is read in a third way: as if it had a sign, also when it
+has none. Its last byte counts as a digit, as a digit with a minus sign from `p` to `y`, or as a space, which is -16.
+Any other last byte becomes `0`, in the element too. The bytes in front of it count as their distance from `0`, and of
+the number only the lower 32 bits count. So an element `PIC 99` holding `1)` is 10 and holds `10` afterwards, `1q` is
+-11, and `)1` is -69. Behind `+` or `-`, as a length, as the count of `TIMES` and in `GO TO ... DEPENDING ON`, an
+element is read as any other item is. (`element-subscript`)
+
 A statement with several receivers finds each one after the one in front of it has been stored, so `MOVE 5 TO I T(I)`
 stores into `T(5)`. With one operand and without `GIVING`, an arithmetic statement reads the operand again for each
 receiver. (`receivers-in-order`)
