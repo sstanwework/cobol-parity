@@ -124,7 +124,7 @@ final class SimplerStatements {
                 }
                 Optional<SourceStatement> rest = Optional.of(move);
                 for (int i = move.receivers().size() - 1; i >= 0; i--) {
-                    if (names.contains(move.receivers().get(i))) {
+                    if (Reference.mentions(move.receivers().get(i), names)) {
                         Part receiver = new Part(i, i + 1);
                         rest = rest.flatMap(left -> withoutReceivers((Move) left, receiver));
                     }
@@ -134,7 +134,7 @@ final class SimplerStatements {
             case Initialize initialize -> {
                 Optional<SourceStatement> rest = Optional.of(initialize);
                 for (int i = initialize.operands().size() - 1; i >= 0; i--) {
-                    if (names.contains(initialize.operands().get(i))) {
+                    if (Reference.mentions(initialize.operands().get(i), names)) {
                         Part operand = new Part(i, i + 1);
                         rest = rest.flatMap(left -> withoutOperands((Initialize) left, operand));
                     }
@@ -143,7 +143,7 @@ final class SimplerStatements {
             }
             case Arithmetic arithmetic -> {
                 List<Receiver> receivers = arithmetic.receivers().stream()
-                        .filter(receiver -> !names.contains(receiver.item()))
+                        .filter(receiver -> !Reference.mentions(receiver.item(), names))
                         .toList();
                 Optional<Calculation> calculation = withoutItems(arithmetic.calculation(), names);
                 yield receivers.isEmpty()
@@ -156,7 +156,7 @@ final class SimplerStatements {
             case Set set -> {
                 List<Setting> settings = set.settings().stream()
                         .map(setting -> new Setting(
-                                setting.names().stream().filter(name -> !names.contains(name)).toList(),
+                                setting.names().stream().filter(name -> !Reference.mentions(name, names)).toList(),
                                 setting.value()))
                         .filter(setting -> !setting.names().isEmpty())
                         .toList();
@@ -168,7 +168,7 @@ final class SimplerStatements {
                 Optional.of(perform.withLoop(SimplerLoops.withoutItems(perform.loop(), names)));
             case InlinePerform perform ->
                 Optional.of(perform.withLoop(SimplerLoops.withoutItems(perform.loop(), names)));
-            case GoTo jump -> names.contains(jump.number()) ? Optional.empty() : Optional.of(jump);
+            case GoTo jump -> Reference.mentions(jump.number(), names) ? Optional.empty() : Optional.of(jump);
             case Exit exit -> Optional.of(exit);
             case Continue nothing -> Optional.of(nothing);
             case Stop stop -> Optional.of(stop);
@@ -214,7 +214,7 @@ final class SimplerStatements {
                 yield operands.isEmpty() || otherGoes
                         ? Optional.empty()
                         : Optional.of(new Listing(listing.verb(), operands, listing.link(), listing.other(),
-                                listing.remainder().filter(remainder -> !names.contains(remainder.item()))));
+                                listing.remainder().filter(remainder -> !Reference.mentions(remainder.item(), names))));
             }
         };
     }

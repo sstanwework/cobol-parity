@@ -39,7 +39,7 @@ final class SimplerLoops {
     }
 
     private static Optional<Level> withoutItems(Level level, List<String> names) {
-        return names.contains(level.item()) || mentions(level.from(), names) || mentions(level.by(), names)
+        return Reference.mentions(level.item(), names) || mentions(level.from(), names) || mentions(level.by(), names)
                 ? Optional.empty()
                 : SimplerConditions.withoutItems(level.until(), names)
                         .map(left -> new Level(level.item(), level.from(), level.by(), left));

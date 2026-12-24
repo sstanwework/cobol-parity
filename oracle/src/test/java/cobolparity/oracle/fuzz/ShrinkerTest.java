@@ -158,8 +158,8 @@ class ShrinkerTest {
         List<String> results = new ArrayList<>();
         for (SourceProgram program : failing(error, 10)) {
             SourceProgram shrunk = shrink(new InventedError(error), program).program();
-            assertEquals(1, shrunk.items().size());
             String source = text(shrunk);
+            assertEquals(1, shrunk.items().size(), source);
             results.add(source.substring(source.indexOf("PROCEDURE DIVISION.") + 19)
                     .strip().replaceAll("\\s+", " ").replaceAll("[0-9]", "#"));
         }
@@ -417,6 +417,99 @@ class ShrinkerTest {
             assertTrue(value.written().matches("\".?\"|'.?'|[0-9]|SPACE|ZERO"), value::written);
             assertTrue(text(shrunk).endsWith("       PROCEDURE DIVISION.\n           STOP RUN.\n"), text(shrunk));
         }
+    }
+
+    /**
+     * When an item that others redefine goes, the first of them takes its place and the next ones redefine it. Here
+     * LAMBDA takes the place of KAPPA, then gets a shorter name, also behind REDEFINES.
+     */
+    @Test
+    void aRedefinitionTakesThePlaceOfTheItemThatGoes() {
+        String source = """
+                       IDENTIFICATION DIVISION.
+                       PROGRAM-ID. TEST.
+                       DATA DIVISION.
+                       WORKING-STORAGE SECTION.
+                       01 KAPPA PIC X(3).
+                       01 LAMBDA REDEFINES KAPPA PIC 9(3).
+                       01 MU REDEFINES KAPPA PIC X(2).
+                       PROCEDURE DIVISION.
+                           MOVE 123 TO LAMBDA.
+                           DISPLAY MU.
+                           STOP RUN.
+                """;
+        SourceProgram program = SourceProgram.read(source.getBytes(StandardCharsets.US_ASCII)).orElseThrow();
+        // As if a redefinition with a picture of its own went wrong
+        Judge judge = new InventedError(shrunk -> shrunk.items().stream()
+                .anyMatch(item -> item.redefines().isPresent() && item.name().equals("MU")));
+        assertEquals("""
+                       IDENTIFICATION DIVISION.
+                       PROGRAM-ID. TEST.
+                       DATA DIVISION.
+                       WORKING-STORAGE SECTION.
+                       01 A PIC 9.
+                       01 MU REDEFINES A PIC X.
+                       PROCEDURE DIVISION.
+                           STOP RUN.
+                """, text(shrink(judge, program).program()));
+    }
+
+    /** B OF C cannot name the B at level 01, so that one goes without the statement. Then C makes way for its B. */
+    @Test
+    void anItemGoesWithoutWhatNamesAnotherOfTheSameName() {
+        String source = """
+                       IDENTIFICATION DIVISION.
+                       PROGRAM-ID. TEST.
+                       DATA DIVISION.
+                       WORKING-STORAGE SECTION.
+                       01 B PIC X.
+                       01 C.
+                           05 B PIC 9.
+                       PROCEDURE DIVISION.
+                           ADD 1 TO B OF C.
+                           STOP RUN.
+                """;
+        SourceProgram program = SourceProgram.read(source.getBytes(StandardCharsets.US_ASCII)).orElseThrow();
+        Judge judge = new InventedError(shrunk -> anyStatement(shrunk, Arithmetic.class::isInstance));
+        assertEquals("""
+                       IDENTIFICATION DIVISION.
+                       PROGRAM-ID. TEST.
+                       DATA DIVISION.
+                       WORKING-STORAGE SECTION.
+                       01 B PIC 9.
+                       PROCEDURE DIVISION.
+                           ADD 1 TO B.
+                """, text(shrink(judge, program).program()));
+    }
+
+    /** What stands between the parentheses of a reference goes, and then the item that it names. */
+    @Test
+    void referencesGetPlainer() {
+        String source = """
+                       IDENTIFICATION DIVISION.
+                       PROGRAM-ID. TEST.
+                       DATA DIVISION.
+                       WORKING-STORAGE SECTION.
+                       01 TABLE-1.
+                           05 CELL OCCURS 3 PIC X(4).
+                       01 I PIC 9 VALUE 2.
+                       PROCEDURE DIVISION.
+                           DISPLAY CELL(I + 1)(I:2).
+                           STOP RUN.
+                """;
+        SourceProgram program = SourceProgram.read(source.getBytes(StandardCharsets.US_ASCII)).orElseThrow();
+        Judge judge = new InventedError(shrunk -> anyStatement(shrunk, statement ->
+                statement instanceof SourceStatement.Display display
+                        && display.operands().stream().anyMatch(Term.Item.class::isInstance)));
+        assertEquals("""
+                       IDENTIFICATION DIVISION.
+                       PROGRAM-ID. TEST.
+                       DATA DIVISION.
+                       WORKING-STORAGE SECTION.
+                       01 B PIC X.
+                       PROCEDURE DIVISION.
+                           DISPLAY B.
+                """, text(shrink(judge, program).program()));
     }
 
     @Test

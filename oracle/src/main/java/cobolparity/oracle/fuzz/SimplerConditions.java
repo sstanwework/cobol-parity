@@ -24,7 +24,7 @@ final class SimplerConditions {
 
     /** The condition without everything that mentions one of the names, if something is left. */
     static Optional<SourceCondition> withoutItems(SourceCondition condition, List<String> names) {
-        if (condition instanceof Name name && names.contains(name.name())) {
+        if (condition instanceof Name name && Reference.mentions(name.name(), names)) {
             return Optional.empty();
         }
         List<Formula> sides = condition.sides().stream()

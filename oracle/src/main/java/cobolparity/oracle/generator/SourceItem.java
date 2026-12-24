@@ -94,6 +94,21 @@ public record SourceItem(
                 .sum();
     }
 
+    public SourceItem withName(String name) {
+        return new SourceItem(
+                level, name, redefines, pictureClause, value, occurs, items, conditionNames, wording, looks);
+    }
+
+    public SourceItem withRedefines(Optional<String> redefines) {
+        return new SourceItem(
+                level, name, redefines, pictureClause, value, occurs, items, conditionNames, wording, looks);
+    }
+
+    public SourceItem withOccurs(Optional<Occurs> occurs) {
+        return new SourceItem(
+                level, name, redefines, pictureClause, value, occurs, items, conditionNames, wording, looks);
+    }
+
     public SourceItem withLevel(String level) {
         return new SourceItem(
                 level, name, redefines, pictureClause, value, occurs, items, conditionNames, wording, looks);

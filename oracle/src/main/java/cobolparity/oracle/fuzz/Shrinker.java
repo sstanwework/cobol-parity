@@ -78,11 +78,16 @@ final class Shrinker {
     private boolean useEverySimplification() {
         boolean smaller = false;
         for (Function<SourceProgram, List<SourceProgram>> simplification : Simplifications.ALL) {
-            while (replaceByOneOf(simplification.apply(current))) {
+            while (replaceByOneOf(mended(simplification.apply(current)))) {
                 smaller = true;
             }
         }
         return smaller;
+    }
+
+    /** The programs with their REDEFINES mended: taking items away can leave one without the item that it redefines. */
+    private static List<SourceProgram> mended(List<SourceProgram> candidates) {
+        return candidates.stream().map(program -> program.withItems(ItemTree.mended(program.items()))).toList();
     }
 
     /** Takes the first candidate that fails as the current program does. Returns whether there was one. */

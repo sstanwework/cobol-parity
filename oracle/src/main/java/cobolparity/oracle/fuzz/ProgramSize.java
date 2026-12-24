@@ -33,6 +33,7 @@ import cobolparity.oracle.generator.Statements;
 import cobolparity.oracle.generator.Term;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * How much there is to read in a program. The shrinker only tries programs that are smaller than the one it
@@ -42,8 +43,10 @@ import java.util.List;
  * @param headers of paragraphs and sections. SECTION is a term
  * @param terms operands, receivers, senders and values, the words of NO ADVANCING and ROUNDED, the operators and
  *     parentheses of formulas and conditions, condition names, SIZE ERROR phrases and WHENs, the names of paragraphs
- *     and sections, the items that VARYING steps, TIMES, UNTIL and TEST AFTER
- * @param symbols the characters of literals, and the length, sign and decimal point of pictures
+ *     and sections, the items that VARYING steps, TIMES, UNTIL and TEST AFTER, each REDEFINES and OCCURS, and what
+ *     stands between the parentheses of references, as {@link Reference#termsInside} counts it
+ * @param symbols the characters of literals, the length, sign and decimal point of pictures, and the number of
+ *     occurrences of each table, so that a table with fewer is smaller
  * @param names the characters of all names
  * @param oddities the characters of operators in conditions, and everything that is not written in the plainest way
  */
@@ -71,13 +74,18 @@ record ProgramSize(int statements, int headers, int items, int terms, int symbol
                 + one(program.emptyData() != EmptyData.NOTHING)
                 + oddities(program.openingLooks())
                 + oddities(program.procedureLooks());
-        program.items().forEach(counter::add);
+        ItemTree.paths(program.items()).forEach(path -> counter.add(ItemTree.at(program.items(), path)));
         program.procedures().forEach(counter::add);
         Statements.visit(program.allStatements(), counter::add);
+        // What stands between the parentheses of each reference, wherever it stands
+        SimplerRecords.withReferences(program, written -> {
+            counter.terms += Reference.termsInside(written);
+            return written;
+        });
         return new ProgramSize(
                 counter.statements,
                 program.procedures().size(),
-                program.items().size(),
+                ItemTree.paths(program.items()).size(),
                 counter.terms,
                 counter.symbols,
                 counter.names,
@@ -91,12 +99,20 @@ record ProgramSize(int statements, int headers, int items, int terms, int symbol
         private int names;
         private int oddities;
 
+        /** One item, without those below it. */
         void add(SourceItem item) {
-            Picture picture = item.picture();
-            symbols += picture.length()
+            item.pictureClause().ifPresent(picture -> symbols += picture.length()
                     + one(picture.signed())
-                    + one(picture.scale() > 0 || picture.idlePoint());
+                    + one(picture.scale() > 0 || picture.idlePoint()));
             names += item.name().length();
+            item.redefines().ifPresent(redefined -> {
+                terms++;
+                names += redefined.length();
+            });
+            item.occurs().ifPresent(occurs -> {
+                terms++;
+                symbols += occurs.count();
+            });
             oddities += oddities(item);
             item.value().ifPresent(this::add);
             item.conditionNames().forEach(this::add);
@@ -272,13 +288,19 @@ record ProgramSize(int statements, int headers, int items, int terms, int symbol
 
     private static int oddities(SourceItem item) {
         SourceItem.Wording plain = SourceItem.Wording.PLAIN;
-        return one(!item.level().equals("01"))
-                + one(item.picture().form() != Picture.Form.COUNTED)
+        return one(!item.level().equals(plainLevel(item.level())))
+                + one(item.pictureClause().filter(picture -> picture.form() != Picture.Form.COUNTED).isPresent())
+                + one(item.occurs().filter(SourceItem.Occurs::times).isPresent())
                 + one(item.wording().order() != plain.order())
                 + one(!item.wording().picture().equals(plain.picture()))
                 + one(!item.wording().value().equals(plain.value()))
                 + one(!item.wording().usage().equals(plain.usage()))
                 + oddities(item.looks());
+    }
+
+    /** {@code 01} for an entry at level 01 or 77, and two digits below a group. */
+    static String plainLevel(String level) {
+        return level.equals("77") ? "01" : String.format(Locale.ROOT, "%02d", Integer.parseInt(level));
     }
 
     private static int oddities(List<Look> looks) {

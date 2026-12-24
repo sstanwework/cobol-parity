@@ -13,7 +13,7 @@ final class SimplerFormulas {
     private SimplerFormulas() {}
 
     static boolean mentions(Term term, List<String> names) {
-        return term instanceof Term.Item item && names.contains(item.name());
+        return term instanceof Term.Item item && Reference.mentions(item.name(), names);
     }
 
     /** The formula without everything that mentions an item, if something is left. */
