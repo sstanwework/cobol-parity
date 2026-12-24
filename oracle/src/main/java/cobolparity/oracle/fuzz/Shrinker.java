@@ -6,9 +6,11 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -30,6 +32,11 @@ final class Shrinker {
     private Finding finding;
     /** Hashes of the sources that were run. Only ever asked whether it holds one, so it needs no order. */
     private final Set<String> tried = new HashSet<>();
+    /**
+     * The findings of sources that failed as the program did, but came up behind another one that did too, by their
+     * hashes. One of them can come up again once the program is smaller, and then it is taken without a second run.
+     */
+    private final Map<String, Finding> failedTheSameWay = new HashMap<>();
     private final List<Other> others = new ArrayList<>();
 
     private Shrinker(Judge judge, SourceProgram program, Finding finding, Consumer<String> progress) {
@@ -105,7 +112,18 @@ final class Shrinker {
                     }
                     return true;
                 }
-                if (tried.add(hash(text))) {
+                String hash = hash(text);
+                Finding known = failedTheSameWay.get(hash);
+                if (known != null) {
+                    // It failed as the program does, and it is smaller now. The ones in front of it come first.
+                    if (group.isEmpty() || !replaceByOneOfGroup(group)) {
+                        current = candidate;
+                        finding = known;
+                        progress.accept(describe(current) + "\n");
+                    }
+                    return true;
+                }
+                if (tried.add(hash)) {
                     group.add(candidate);
                 }
             }
@@ -133,6 +151,8 @@ final class Shrinker {
                 replaced = true;
                 current = group.get(i);
                 finding = found;
+            } else {
+                failedTheSameWay.put(hash(text(group.get(i))), found);
             }
         }
         if (replaced) {

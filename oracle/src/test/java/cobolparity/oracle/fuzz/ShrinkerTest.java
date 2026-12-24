@@ -485,7 +485,45 @@ class ShrinkerTest {
                 """, text(shrink(judge, program).program()));
     }
 
-    /** What stands between the parentheses of a reference goes, and then the item that it names. */
+    /**
+     * B makes way for its group, and A in the place of its group fails as well, behind it. When B gets the plainest
+     * name, the program is the one with A again, and it is taken.
+     */
+    @Test
+    void aProgramThatFailedBehindTheOneTakenCanBeTakenLater() {
+        String source = """
+                       IDENTIFICATION DIVISION.
+                       PROGRAM-ID. TEST.
+                       DATA DIVISION.
+                       WORKING-STORAGE SECTION.
+                       01 A.
+                           05 B PIC X.
+                       PROCEDURE DIVISION.
+                           DISPLAY B OF A.
+                           STOP RUN.
+                """;
+        SourceProgram program = SourceProgram.read(source.getBytes(StandardCharsets.US_ASCII)).orElseThrow();
+        InventedError judge = new InventedError(candidate -> anyStatement(candidate, statement ->
+                statement instanceof SourceStatement.Display display
+                        && display.operands().stream().anyMatch(Term.Item.class::isInstance)));
+        Shrinker.Shrunk shrunk = shrink(judge, program);
+        assertEquals("""
+                       IDENTIFICATION DIVISION.
+                       PROGRAM-ID. TEST.
+                       DATA DIVISION.
+                       WORKING-STORAGE SECTION.
+                       01 A PIC X.
+                       PROCEDURE DIVISION.
+                           DISPLAY A.
+                """, text(shrunk.program()));
+        // Without a second run
+        assertEquals(shrunk.tried(), judge.judged.size());
+    }
+
+    /**
+     * What stands between the parentheses of a reference goes, and then the item that it names. The item that is left
+     * gets the plainest name.
+     */
     @Test
     void referencesGetPlainer() {
         String source = """
@@ -509,9 +547,9 @@ class ShrinkerTest {
                        PROGRAM-ID. TEST.
                        DATA DIVISION.
                        WORKING-STORAGE SECTION.
-                       01 B PIC X.
+                       01 A PIC X.
                        PROCEDURE DIVISION.
-                           DISPLAY B.
+                           DISPLAY A.
                 """, text(shrink(judge, program).program()));
     }
 
