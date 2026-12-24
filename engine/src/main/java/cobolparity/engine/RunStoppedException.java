@@ -48,6 +48,18 @@ public final class RunStoppedException extends RuntimeException {
                 + length + ", and GnuCOBOL reads memory it does not own with that");
     }
 
+    /**
+     * @param reference the reference modification as it is written, more or less
+     * @param length its length now
+     * @param size the length of its item
+     * @param line the line of the MOVE
+     */
+    static RunStoppedException literalPastItsItem(String reference, long length, int size, int line) {
+        return new RunStoppedException("stopped at line " + line + ", because " + reference + " is " + length
+                + " bytes long, more than its item of " + size + ", and GnuCOBOL takes the bytes of a literal beyond"
+                + " that from memory it does not own");
+    }
+
     /** @param line the line of the MOVE */
     static RunStoppedException overlappingMove(String sender, String receiver, int line) {
         return new RunStoppedException("stopped at line " + line + ", because " + sender + " and " + receiver

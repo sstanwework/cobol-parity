@@ -261,6 +261,35 @@ class RecordsTest {
                         new Display(List.of(partToTheEnd(ref("X"), at(ref("L")))), true, 4)).getMessage());
     }
 
+    /**
+     * GnuCOBOL makes a literal as long as the receiver's item and moves the length of the part from it: past the item,
+     * it moves whatever follows the literal in its memory. A part no longer than its item, wherever it starts, and an
+     * item as the sender move as usual.
+     */
+    @Test
+    void aLiteralMovedIntoAPartLongerThanItsItemStopsTheRun() throws IOException {
+        List<DataItem> items = Items.records(
+                group(1, "G", Items.text(5, "Y", 4).value("EFGH"), Items.text(5, "X", 4).value("ABCD"),
+                        Items.text(5, "Z", 2)),
+                Items.text(1, "W", 6).value("PQRSTU"),
+                number(1, "S", 1, 0, true),
+                number(1, "L", 1).value(whole(5)));
+        assertEquals(
+                "[EFG1PQRST ]\n",
+                run(items,
+                        move(quoted("12"), part(ref("X OF G"), at(ref("S")), at(2))),
+                        move(ref("W"), part(ref("X OF G"), at(1), at(ref("L")))),
+                        show(ref("G"))));
+        assertEquals(
+                "stopped at line 6, because X OF G(1:L) is 5 bytes long, more than its item of 4, and GnuCOBOL takes"
+                        + " the bytes of a literal beyond that from memory it does not own",
+                stop(items, new Move(quoted("Z"), List.of(part(ref("X OF G"), at(1), at(ref("L")))), 6)).getMessage());
+        assertEquals(
+                "stopped at line 6, because X OF G(S:) is 5 bytes long, more than its item of 4, and GnuCOBOL takes"
+                        + " the bytes of a literal beyond that from memory it does not own",
+                stop(items, new Move(whole(7), List.of(partToTheEnd(ref("X OF G"), at(ref("S")))), 6)).getMessage());
+    }
+
     @Test
     void aConditionStopsWithTheLineOfItsStatement() {
         List<DataItem> items = Items.records(group(1, "R", Items.text(5, "T", 1).occurs(3)), number(1, "K", 1));

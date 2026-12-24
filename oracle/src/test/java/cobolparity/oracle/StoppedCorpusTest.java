@@ -34,6 +34,9 @@ class StoppedCorpusTest {
     private static final Map<String, String> EXPECTED = Map.of(
             "m5/stopped/perform-255-open.cbl",
             "stopped at line 18, because 254 PERFORMs are open, the most that GnuCOBOL can hold",
+            "m6/stopped/literal-into-long-part.cbl",
+            "stopped at line 17, because X OF G(1:L) is 5 bytes long, more than its item of 4, and GnuCOBOL takes the"
+                    + " bytes of a literal beyond that from memory it does not own",
             "m6/stopped/move-overlap-number.cbl",
             "stopped at line 16, because N and X(I:4) share bytes, and GnuCOBOL's result depends on the order in which"
                     + " it moves a number",

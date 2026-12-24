@@ -77,6 +77,10 @@ adds the start of the reference modification. It checks none of them. The engine
 - GnuCOBOL does the arithmetic with 32-bit integers of C, where an overflow is undefined. A subscript or a start whose
   part of the sum does not fit in 32 bits lies far outside any record, so the engine stops there too, even where the
   sum would come back inside.
+- A literal moved into a reference modification longer than its item stops the run as well. GnuCOBOL makes the literal
+  as long as the item, padded or cut, and moves the length of the part from it, so the bytes past the item come from
+  whatever follows that literal in its memory. A part no longer than its item is matched wherever it starts, and so is
+  an item, `SPACE` or `ZERO` as the sender. A literal length past the item does not compile.
 
 Such a stop is a failure everywhere, like the 255th open `PERFORM` in [ADR-0007](0007-control-flow.md). The generator
 never writes a program that gets there. `corpus/m6/stopped` shows each stop.

@@ -211,7 +211,8 @@ public final class WorkingStorage {
      * {@code MOVE sender TO receiver}, with the field that the sender was found at.
      *
      * @param from as {@link #find} gave it for the sender
-     * @throws RunStoppedException if the two share bytes and one of them is a number
+     * @throws RunStoppedException if the two share bytes and one of them is a number, or if a literal is moved into a
+     *     reference modification longer than its item
      */
     public void move(Sender sender, Optional<Field> from, DataReference receiver) {
         Field to = field(receiver);
@@ -222,10 +223,22 @@ public final class WorkingStorage {
                 }
                 Move.move(from.orElseThrow(), to);
             }
-            case AlphanumericLiteral literal -> Move.moveLiteral(from.orElseThrow(), to);
-            case NumericLiteral literal -> Move.moveLiteral(from.orElseThrow(), to);
+            case AlphanumericLiteral literal -> moveLiteral(from.orElseThrow(), to, receiver);
+            case NumericLiteral literal -> moveLiteral(from.orElseThrow(), to, receiver);
             case FigurativeConstant constant -> fill(to, constant);
         }
+    }
+
+    /**
+     * GnuCOBOL makes a literal as long as the receiver's item, and moves as many bytes from it as a reference
+     * modification takes. Those beyond the item come from memory it does not own.
+     */
+    private void moveLiteral(Field literal, Field to, DataReference receiver) {
+        int size = place(receiver).item().type().length();
+        if (to.type().length() > size) {
+            throw RunStoppedException.literalPastItsItem(describe(receiver), to.type().length(), size, line);
+        }
+        Move.moveLiteral(literal, to);
     }
 
     /**

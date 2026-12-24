@@ -544,6 +544,11 @@ number moved to itself through the same subscript keeps its bytes. (`move-overla
   that depends on the order in which GnuCOBOL moves the digits. The front end rejects it when both places are fixed,
   and the engine stops the run otherwise. (`corpus/m6/rejected/move-overlap-number.cbl`,
   `corpus/m6/stopped/move-overlap-number.cbl`)
+- **background** A literal moved to a part longer than its item: GnuCOBOL makes the literal as long as the item, padded
+  with spaces or cut, and moves the length of the part from that. The bytes behind the item come from whatever follows
+  the literal in its memory, such as a binary zero or another constant. A part no longer than its item is fine wherever
+  it starts, and so are an item, `SPACE` and `ZERO` as the sender. A literal length past the item does not compile, and
+  the engine stops the run when the start or the length is an item. (`corpus/m6/stopped/literal-into-long-part.cbl`)
 
 ### INITIALIZE
 
