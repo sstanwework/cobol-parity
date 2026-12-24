@@ -131,8 +131,9 @@ reported.
 The same seed and generator version give the same bytes on every system. Programs reach GnuCOBOL in
 batches of 100, which takes one call of its launcher instead of 200.
 
-`.github/workflows/fuzz.yml` compares 5,000 new programs every night. Its start seed is the number of the
-run times one million.
+`.github/workflows/fuzz.yml` compares 5,000 new programs every night, and 1,000 of the realistic profile.
+The start seed of the first part is the number of the run times one million, and that of the second is half a
+million higher. The second part runs even if the first one finds something.
 
 ## Build
 

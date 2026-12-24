@@ -128,8 +128,8 @@ A finding prints the command that repeats it, such as
 
 A seed means a program only together with the generator version, the profile and the size, so the
 report has all of them. The folder `build/fuzz/seed-42/` holds the program, the output and stored bytes of both
-sides, and `report.txt` with a hex diff. For a finding from the nightly run, take the seed from its
-log and check out the commit it ran on.
+sides, and `report.txt` with a hex diff. For a finding from the nightly run, take the seed, and the
+profile if it is `realistic`, from its log, and check out the commit it ran on.
 
 ### Shrinking it
 

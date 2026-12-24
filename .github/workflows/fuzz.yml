@@ -32,6 +32,13 @@ jobs:
           start=$((GITHUB_RUN_NUMBER * 1000000))
           echo "Start seed: $start"
           ./gradlew :cli:run --args="fuzz --start-seed $start --count 5000"
+      # Seeds of their own, half way to the next run's. This step runs even if the one above found something.
+      - name: Compare 1,000 realistic programs with GnuCOBOL
+        if: ${{ !cancelled() }}
+        run: |
+          start=$((GITHUB_RUN_NUMBER * 1000000 + 500000))
+          echo "Start seed: $start"
+          ./gradlew :cli:run --args="fuzz --profile realistic --start-seed $start --count 1000"
       - name: Keep the folder of each finding
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
