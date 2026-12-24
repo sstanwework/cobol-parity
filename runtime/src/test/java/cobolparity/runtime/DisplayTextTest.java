@@ -61,7 +61,38 @@ class DisplayTextTest {
 
     @ParameterizedTest
     @CsvSource({
+        "999, '\u000023', 23",
+        "999, '1\u00003', 13",
+        "999, '12\u0000', 12",
+        "999, '\u0000\u0000\u0000', ''",
+        "S999, '\u000023', +23",
+        "S999, '1\u00003', +13",
+        "S999, '12\u0000', +120",
+        "S999, '\u0000\u0000\u0000', +0",
+        "99V9, '\u000023', 2.3",
+        "99V9, '12\u0000', 12.0",
+        "99V9, '\u0000\u0000\u0000', .0",
+        "9V99, '1\u00003', 1.03",
+        "9V99, '\u0000\u0000\u0000', .00",
+        "S9V99, '12\u0000', +1.20",
+        "S9V99, '\u0000\u0000\u0000', +.00",
+    })
+    void aBinaryZeroIsLeftOutInFrontOfThePointAndShownAsZeroBehindIt(String picture, String bytes, String expected) {
+        assertEquals(expected, text(DisplayText.of(holding(picture, bytes))));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GGGGG, '04u  '", "GGG, '\u0000AB'", "GGG, 12A"})
+    void aGroupIsShownAsItIsStored(String picture, String bytes) {
+        Field group = holding(picture, bytes);
+        assertEquals(bytes, text(DisplayText.of(group)));
+        assertEquals(bytes, stored(group));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
         "S999, 12A, 120", "S999, '12 ', '12 '", "S999, 12s, 12s", "S9V99, 1AB, 1A0", "999, 12A, 12A",
+        "S999, '12\u0000', 120",
     })
     void showingASignedItemCanChangeItsLastByte(String picture, String bytes, String afterwards) {
         Field field = holding(picture, bytes);

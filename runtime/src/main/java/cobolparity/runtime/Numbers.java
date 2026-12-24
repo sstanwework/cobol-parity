@@ -63,10 +63,24 @@ public final class Numbers {
     }
 
     /**
+     * The number in a field without decimal places, as GnuCOBOL reads a plain item that stands as a subscript or as the
+     * start of a reference modification. Each byte counts as its distance from the character {@code 0}, and the number
+     * keeps its lower 32 bits. So {@code " 3"} is -157 in any field.
+     *
+     * <p>Reading a signed field can change its last byte, as {@link SignedDigits#read} says.
+     */
+    public static int readSubscript(Field field) {
+        return (int) readInteger(field);
+    }
+
+    /**
      * The number in a field, as {@code GO TO ... DEPENDING ON} reads it: without its decimal places and in 32 bits. In
      * an unsigned field with one to nine digits in front of its point, a byte that is not a digit counts as zero. In
      * any other field it counts as its distance from the character {@code 0}, and reading a signed one can change its
      * last byte.
+     *
+     * <p>A subscript or a start that is an item plus or minus a literal reads the item in the same way, and so does a
+     * length, with or without a literal.
      */
     public static int readChoice(Field field) {
         NumericType type = numeric(field);

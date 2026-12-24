@@ -21,7 +21,7 @@ public final class Field {
     /**
      * @param storage the array the item lives in; the field reads and writes it directly
      * @param offset where the item starts
-     * @param type how long the item is and how its bytes are read
+     * @param type how long the item is and how its bytes are read. Only a reference modification can have length 0
      */
     public Field(byte[] storage, int offset, DataType type) {
         Objects.checkFromIndexSize(offset, type.length(), storage.length);
@@ -58,6 +58,20 @@ public final class Field {
     /** A copy of the field's bytes. */
     public byte[] bytes() {
         return Arrays.copyOfRange(storage, offset, offset + type.length());
+    }
+
+    /** Whether the two fields share at least one byte. */
+    public boolean overlaps(Field other) {
+        return storage == other.storage
+                && type.length() > 0
+                && other.type.length() > 0
+                && offset < other.offset + other.type.length()
+                && other.offset < offset + type.length();
+    }
+
+    /** Whether the two fields are the same item: the same first byte and the same type. */
+    public boolean isSameAs(Field other) {
+        return storage == other.storage && offset == other.offset && type.equals(other.type);
     }
 
     /** Replaces all of the field's bytes. */

@@ -136,9 +136,42 @@ class NumbersTest {
         "9999999999, ' 12      1', 1282091425",
         "9999999999V99, ' 12      125', 1282091425",
         "999999999V99, ' /   0/ 21r', 2",
+        "999, '1;3', 103",
+        "999, '1A3', 103",
+        "999, ' 13', 13",
+        "999, '5\u00003', 503",
+        "S999, '1A3', 273",
+        "S999, '2 3', 43",
+        "S999, '5\u00003', 23",
     })
     void aChoiceIsReadWithoutDecimalPlacesIn32Bits(String picture, String bytes, int expected) {
         assertEquals(expected, Numbers.readChoice(holding(picture, bytes)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "999, 213, 213",
+        "999, '1;3', 213",
+        "999, '1A3', 273",
+        "999, '5\u00003', 23",
+        "999, ' 13', -1587",
+        "99, ' 3', -157",
+        "S99, ' 3', -157",
+        "S999, '2 3', 43",
+        "S999, 04u, -45",
+        "999999999999, 004294967298, 2",
+        "99999999999999999999, 18446744073709552115, 499",
+        "S999999999999, 00429496700p, 296",
+    })
+    void aSubscriptCountsEachByteAsItsDistanceFromZeroIn32Bits(String picture, String bytes, int expected) {
+        assertEquals(expected, Numbers.readSubscript(holding(picture, bytes)));
+    }
+
+    @Test
+    void aSubscriptRepairsALastByteToo() {
+        Field subscript = holding("S999", "12A");
+        assertEquals(120, Numbers.readSubscript(subscript));
+        assertEquals("120", stored(subscript));
     }
 
     @Test

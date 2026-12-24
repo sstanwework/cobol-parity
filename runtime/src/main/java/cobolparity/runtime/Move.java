@@ -13,20 +13,28 @@ import java.util.Arrays;
 public final class Move {
     private Move() {}
 
-    /** {@code MOVE sender TO receiver} where the sender is a data item. */
+    /**
+     * {@code MOVE sender TO receiver} where the sender is a data item. If either is a group, the bytes are copied as
+     * they are, without regard to the other side: a number goes into a group as it is stored, and a group into a number
+     * as text that is not converted.
+     *
+     * <p>When the two share bytes and one is a number, GnuCOBOL's result is not certain, and this method must not be
+     * called: see {@link #overlapsWithANumber}. Any other overlap gives the result of copying the sender first.
+     */
     public static void move(Field sender, Field receiver) {
         switch (sender.type()) {
+            case GroupType from -> placeLeft(sender.bytes(), receiver);
             case AlphanumericType from -> {
                 switch (receiver.type()) {
                     case AlphanumericType to -> placeLeft(sender.bytes(), receiver);
-                    case GroupType to -> throw new IllegalArgumentException("not yet a group: " + to);
+                    case GroupType to -> placeLeft(sender.bytes(), receiver);
                     case NumericType to -> storeNumberWrittenAs(sender.bytes(), receiver, to);
                 }
             }
             case NumericType from -> {
                 switch (receiver.type()) {
                     case AlphanumericType to -> placeLeft(SignedDigits.read(sender, from).bytes(), receiver);
-                    case GroupType to -> throw new IllegalArgumentException("not yet a group: " + to);
+                    case GroupType to -> placeLeft(sender.bytes(), receiver);
                     case NumericType to -> {
                         if (from.equals(to)) {
                             // Equal pictures: the bytes are copied without being looked at.
@@ -37,16 +45,30 @@ public final class Move {
                     }
                 }
             }
-            case GroupType from -> throw new IllegalArgumentException("not yet a group: " + from);
         }
     }
 
     /**
+     * Whether GnuCOBOL's result of {@code MOVE sender TO receiver} is not certain. That is so when the two share bytes
+     * and one of them is a number, unless they are the same item: GnuCOBOL then clears the receiver before it has read
+     * all of the sender. docs/adr/0008-records-and-tables.md shows examples.
+     */
+    public static boolean overlapsWithANumber(Field sender, Field receiver) {
+        boolean number = sender.type() instanceof NumericType || receiver.type() instanceof NumericType;
+        return number && sender.overlaps(receiver) && !sender.isSameAs(receiver);
+    }
+
+    /**
      * {@code MOVE literal TO receiver}. GnuCOBOL's compiler works out most moves of a literal itself, and
-     * in three cases the result differs from moving an item with the same content: a literal of spaces
-     * only, text moved to a whole number, and a negative literal that ends up as zero.
+     * in four cases the result differs from moving an item with the same content: a literal of spaces
+     * only, text moved to a whole number, a negative literal that ends up as zero, and a number moved to a
+     * group, which gets the digits without the sign.
      */
     public static void moveLiteral(Field literal, Field receiver) {
+        if (literal.type() instanceof NumericType from && receiver.type() instanceof GroupType) {
+            placeLeft(SignedDigits.read(literal, from).bytes(), receiver);
+            return;
+        }
         switch (literal.type()) {
             case AlphanumericType from -> {
                 if (isBlank(literal.bytes())) {

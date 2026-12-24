@@ -3,6 +3,7 @@ package cobolparity.runtime;
 import cobolparity.ir.AlphanumericLiteral;
 import cobolparity.ir.AlphanumericType;
 import cobolparity.ir.DataType;
+import cobolparity.ir.GroupType;
 import cobolparity.ir.NumericLiteral;
 import cobolparity.ir.NumericType;
 import java.nio.charset.StandardCharsets;
@@ -16,8 +17,11 @@ final class Fields {
 
     private Fields() {}
 
-    /** The type of a picture without repetition counts, such as {@code XXX} or {@code S99V9}. */
+    /** The type of a picture without repetition counts, such as {@code XXX} or {@code S99V9}. A group is {@code GGG}. */
     static DataType type(String picture) {
+        if (picture.matches("G+")) {
+            return new GroupType(picture.length());
+        }
         if (picture.matches("X+")) {
             return new AlphanumericType(picture.length());
         }

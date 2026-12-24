@@ -4,8 +4,11 @@ import static cobolparity.runtime.Fields.stored;
 import static cobolparity.runtime.Fields.text;
 import static cobolparity.runtime.Fields.type;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import cobolparity.ir.AlphanumericType;
 import cobolparity.ir.NumericLiteral;
 import cobolparity.ir.NumericType;
 import java.nio.charset.StandardCharsets;
@@ -44,6 +47,40 @@ class FieldTest {
     @Test
     void aFieldMustLieInsideStorage() {
         assertThrows(IndexOutOfBoundsException.class, () -> new Field(new byte[4], 2, type("XXX")));
+        assertThrows(IndexOutOfBoundsException.class, () -> new Field(new byte[4], -1, type("X")));
+    }
+
+    @Test
+    void aFieldCanBeEmptyAnywhereInStorage() {
+        byte[] storage = "ABCD".getBytes(StandardCharsets.ISO_8859_1);
+        assertEquals("", stored(new Field(storage, 0, new AlphanumericType(0))));
+        assertEquals("", stored(new Field(storage, 4, new AlphanumericType(0))));
+        assertThrows(IndexOutOfBoundsException.class, () -> new Field(storage, 5, new AlphanumericType(0)));
+    }
+
+    @Test
+    void fieldsOverlapWhenTheyShareAByte() {
+        byte[] storage = new byte[8];
+        Field middle = new Field(storage, 2, type("XXXX"));
+        assertTrue(middle.overlaps(middle));
+        assertTrue(middle.overlaps(new Field(storage, 5, type("XXX"))));
+        assertTrue(middle.overlaps(new Field(storage, 0, type("GGG"))));
+        assertTrue(middle.overlaps(new Field(storage, 3, type("9"))));
+        assertFalse(middle.overlaps(new Field(storage, 6, type("XX"))));
+        assertFalse(middle.overlaps(new Field(storage, 0, type("XX"))));
+        assertFalse(middle.overlaps(new Field(storage, 3, new AlphanumericType(0))));
+        assertFalse(middle.overlaps(new Field(new byte[8], 2, type("XXXX"))));
+    }
+
+    @Test
+    void aFieldIsTheSameItemOnlyWithTheSameFirstByteAndType() {
+        byte[] storage = new byte[8];
+        Field number = new Field(storage, 2, type("S99"));
+        assertTrue(number.isSameAs(new Field(storage, 2, type("S99"))));
+        assertFalse(number.isSameAs(new Field(storage, 2, type("99"))));
+        assertFalse(number.isSameAs(new Field(storage, 2, type("XX"))));
+        assertFalse(number.isSameAs(new Field(storage, 3, type("S99"))));
+        assertFalse(number.isSameAs(new Field(new byte[8], 2, type("S99"))));
     }
 
     @Test

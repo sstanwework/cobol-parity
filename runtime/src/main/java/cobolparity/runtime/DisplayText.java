@@ -13,9 +13,9 @@ public final class DisplayText {
     private DisplayText() {}
 
     /**
-     * The text of one field. An alphanumeric field is shown as it is stored. A numeric field is shown with
-     * every digit of its picture, a decimal point if it has digits after one, and a sign in front if it is
-     * signed.
+     * The text of one field. An alphanumeric field and a group are shown as they are stored. A numeric field is shown
+     * with every digit of its picture, a decimal point if it has digits after one, and a sign in front if it is
+     * signed. A binary zero in front of the point is left out, and one behind it is shown as {@code 0}.
      *
      * <p>Showing a signed field reads its sign, and that can change the field: a last byte that cannot be
      * a digit, with or without a sign, becomes zero in storage.
@@ -24,7 +24,7 @@ public final class DisplayText {
         return switch (field.type()) {
             case AlphanumericType type -> field.bytes();
             case NumericType type -> number(SignedDigits.read(field, type), type);
-            case GroupType type -> throw new IllegalArgumentException("not yet a group: " + type);
+            case GroupType type -> field.bytes();
         };
     }
 
@@ -41,6 +41,9 @@ public final class DisplayText {
                 text.write('.');
             }
             byte b = digits[i];
+            if (i < point && b == 0) {
+                continue;
+            }
             if (i >= point && !SignedDigits.isDigit(b) && KEPT_IN_FRACTION.indexOf(b) < 0) {
                 b = '0';
             }

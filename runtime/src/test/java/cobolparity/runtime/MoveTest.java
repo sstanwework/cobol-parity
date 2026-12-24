@@ -4,8 +4,13 @@ import static cobolparity.runtime.Fields.holding;
 import static cobolparity.runtime.Fields.literal;
 import static cobolparity.runtime.Fields.receiver;
 import static cobolparity.runtime.Fields.stored;
+import static cobolparity.runtime.Fields.type;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import cobolparity.ir.AlphanumericType;
+import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -257,5 +262,94 @@ class MoveTest {
         Field sender = holding("999", "12A");
         Move.move(sender, receiver("S99999"));
         assertEquals("12A", stored(sender));
+    }
+
+    // Groups
+
+    @ParameterizedTest
+    @CsvSource({
+        "GGGGG, 12345, 99999, 12345",
+        "GGGGG, 12345, S99999, 12345",
+        "GGGGG, 12345, 999V99, 12345",
+        "GGGGG, 12345, XXXXXXX, '12345  '",
+        "GG, 12, 99999, '12   '",
+        "GGG, 04u, GGGGG, '04u  '",
+        "S99999, 0000w, GGGGG, 0000w",
+        "999V99, 01250, GGGGG, 01250",
+        "S999, 04u, GGGGG, '04u  '",
+        "S999, 12A, GGG, 12A",
+        "XX, AB, GGGGG, 'AB   '",
+    })
+    void aGroupOnEitherSideMovesTheBytesWithoutConvertingThem(String from, String bytes, String to, String expected) {
+        assertEquals(expected, moved(from, bytes, to));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "42, '42   '", "-4, '4    '", "+4, '4    '", "007, '007  '", "-0, '0    '", "1234567, 12345", "'\"AB\"', 'AB   '",
+    })
+    void aLiteralGoesIntoAGroupAsItsDigitsWithoutTheSign(String source, String expected) {
+        assertEquals(expected, movedLiteral(source, "GGGGG"));
+    }
+
+    @Test
+    void aGroupSenderNeverChanges() {
+        Field sender = holding("GGG", "12A");
+        Move.move(sender, receiver("S999"));
+        assertEquals("12A", stored(sender));
+    }
+
+    // Parts of length 0
+
+    @ParameterizedTest
+    @CsvSource({"99999, 00000", "S99999, 00000", "GGGGG, '     '", "XXXXX, '     '"})
+    void anEmptySenderMovesLikeSpaces(String to, String expected) {
+        Field empty = new Field("ABCDE".getBytes(StandardCharsets.ISO_8859_1), 1, new AlphanumericType(0));
+        Field receiver = receiver(to);
+        Move.move(empty, receiver);
+        assertEquals(expected, stored(receiver));
+    }
+
+    @Test
+    void nothingIsStoredIntoAnEmptyReceiver() {
+        byte[] storage = "ABCDE".getBytes(StandardCharsets.ISO_8859_1);
+        Move.move(holding("XXX", "xyz"), new Field(storage, 2, new AlphanumericType(0)));
+        Move.moveLiteral(literal("7"), new Field(storage, 5, new AlphanumericType(0)));
+        Move.moveSpaces(new Field(storage, 0, new AlphanumericType(0)));
+        assertEquals("ABCDE", Fields.text(storage));
+    }
+
+    // Overlapping moves
+
+    @Test
+    void textThatOverlapsMovesAsIfItWereCopiedFirst() {
+        byte[] storage = "ABCDEFGH".getBytes(StandardCharsets.ISO_8859_1);
+        Move.move(new Field(storage, 0, type("XXXXX")), new Field(storage, 2, type("GGGGGG")));
+        assertEquals("ABABCDE ", Fields.text(storage));
+        Move.move(new Field(storage, 3, type("GGGGG")), new Field(storage, 0, type("XXXX")));
+        assertEquals("BCDECDE ", Fields.text(storage));
+    }
+
+    @Test
+    void anOverlapWithANumberIsNotCertainUnlessItIsTheSameItem() {
+        byte[] storage = "12345678".getBytes(StandardCharsets.ISO_8859_1);
+        Field m5 = new Field(storage, 0, type("99999"));
+        Field n4 = new Field(storage, 1, type("9999"));
+        Field x5 = new Field(storage, 0, type("XXXXX"));
+        assertFalse(Move.overlapsWithANumber(m5, m5));
+        assertFalse(Move.overlapsWithANumber(m5, new Field(storage, 0, type("99999"))));
+        assertTrue(Move.overlapsWithANumber(m5, new Field(storage, 0, type("S99999"))));
+        assertTrue(Move.overlapsWithANumber(m5, new Field(storage, 0, type("999V99"))));
+        assertTrue(Move.overlapsWithANumber(m5, new Field(storage, 0, type("999"))));
+        assertTrue(Move.overlapsWithANumber(n4, m5));
+        assertTrue(Move.overlapsWithANumber(n4, x5));
+        assertTrue(Move.overlapsWithANumber(x5, n4));
+        assertTrue(Move.overlapsWithANumber(new Field(storage, 0, type("GGGGGGGG")), m5));
+        assertTrue(Move.overlapsWithANumber(new Field(storage, 2, type("XX")), n4));
+        assertFalse(Move.overlapsWithANumber(x5, new Field(storage, 2, type("XXXXX"))));
+        assertFalse(Move.overlapsWithANumber(m5, new Field(storage, 5, type("XXX"))));
+        assertFalse(Move.overlapsWithANumber(m5, new Field(storage, 5, type("999"))));
+        assertFalse(Move.overlapsWithANumber(n4, new Field(storage, 3, new AlphanumericType(0))));
+        assertFalse(Move.overlapsWithANumber(m5, holding("99999", "12345")));
     }
 }
