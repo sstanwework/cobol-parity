@@ -301,6 +301,25 @@ class MoveTest {
         assertEquals(expected, movedLiteral(source, "GGGGG"));
     }
 
+    /** The group's length, and what it holds afterwards up to the spaces at its end. */
+    @ParameterizedTest
+    @CsvSource({
+        "-4, 16, 4",
+        "-4, 17, -4",
+        "+4, 17, +4",
+        "4, 17, 4",
+        "-0, 17, -0",
+        "-12, 17, 12",
+        "-12, 18, -12",
+        "-0004, 19, 0004",
+        "-0004, 20, -0004",
+        "-123456789012345678, 33, 123456789012345678",
+        "-123456789012345678, 34, -123456789012345678",
+    })
+    void aSignedLiteralKeepsItsSignInAGroupSixteenLongerThanItsDigits(String source, int length, String expected) {
+        assertEquals(expected + " ".repeat(length - expected.length()), movedLiteral(source, "G".repeat(length)));
+    }
+
     @Test
     void aGroupSenderNeverChanges() {
         Field sender = holding("GGG", "12A");

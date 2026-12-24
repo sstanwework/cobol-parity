@@ -89,7 +89,7 @@ never writes a program that gets there. `corpus/m6/stopped` shows each stop.
 
 | Kind | What it is | `MOVE` from or to it |
 |------|------------|----------------------|
-| Group | An item with items below it, at every level | Copies the bytes, pads with spaces or cuts on the right. A number goes in as it is stored, a numeric literal as its digits without the sign. A group sent to a numeric item does not convert either: `12` gives `12` and three spaces in a `PIC 9(5)` |
+| Group | An item with items below it, at every level | Copies the bytes, pads with spaces or cuts on the right. A number goes in as it is stored, a numeric literal as its digits, with its sign only in a group at least 16 bytes longer than the digits. A group sent to a numeric item does not convert either: `12` gives `12` and three spaces in a `PIC 9(5)` |
 | Text | `PIC X`, and every reference modification, also of a group or a number | The rules of the elementary `MOVE` |
 | Number | `PIC 9` with `S` and `V` | The rules of the elementary `MOVE` |
 

@@ -547,7 +547,10 @@ class RecordEdgeCasesTest {
 
     // Groups, redefinitions, INITIALIZE and VALUE
 
-    /** Every sender to groups shorter, as long as and longer than it, and groups to every receiver. */
+    /**
+     * Every sender to groups shorter, as long as and longer than it, and groups to every receiver. Numeric literals
+     * also go to groups around the length from which they keep their sign.
+     */
     private static Group groupMoves() {
         String senders = """
                 01 G3#.
@@ -585,6 +588,20 @@ class RecordEdgeCasesTest {
         checks.add(senders + groups.getFirst(), "MOVE G5# TO R# X4# N3#.\nDISPLAY R# X4# N3# NO ADVANCING.\n");
         checks.add(senders + groups.getFirst(), "MOVE G5B# TO G3#.\nMOVE G3# TO G5B#.\n"
                 + "DISPLAY G3# G5B# G5# NO ADVANCING.\n");
+        // A literal keeps its sign in a group at least 16 bytes longer than its digits.
+        for (String literal : List.of("-4", "+4", "4", "-0", "-0012", "+123456789012345678")) {
+            int digits = literal.replaceAll("[-+]", "").length();
+            for (int length = digits + 15; length <= digits + 17; length++) {
+                String filler = "    05 FILLER PIC X(" + (length - 1) + ").\n";
+                checks.add("01 L#.\n" + filler + "    05 LB# PIC 9.\n",
+                        "MOVE " + literal + " TO L#.\nDISPLAY \"[\" L# \"]\" NO ADVANCING.\n");
+                checks.add("01 T#.\n    05 TE# OCCURS 2.\n        10 FILLER PIC X(" + (length - 1) + ").\n"
+                                + "        10 TB# PIC 9.\n",
+                        "MOVE " + literal + " TO TE#(2).\nDISPLAY \"[\" T# \"]\" NO ADVANCING.\n");
+                checks.add("01 C#.\n    88 C-ON# VALUE " + literal + ".\n" + filler + "    05 CB# PIC 9.\n",
+                        "SET C-ON# TO TRUE.\nDISPLAY \"[\" C# \"]\" NO ADVANCING.\n");
+            }
+        }
         return checks.named("group moves of every size");
     }
 

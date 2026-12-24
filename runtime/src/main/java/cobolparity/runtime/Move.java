@@ -62,11 +62,11 @@ public final class Move {
      * {@code MOVE literal TO receiver}. GnuCOBOL's compiler works out most moves of a literal itself, and
      * in four cases the result differs from moving an item with the same content: a literal of spaces
      * only, text moved to a whole number, a negative literal that ends up as zero, and a number moved to a
-     * group, which gets the digits without the sign.
+     * group, which gets its digits, and its sign only in a long group: see {@link #writtenForAGroup}.
      */
     public static void moveLiteral(Field literal, Field receiver) {
         if (literal.type() instanceof NumericType from && receiver.type() instanceof GroupType) {
-            placeLeft(SignedDigits.read(literal, from).bytes(), receiver);
+            placeLeft(writtenForAGroup(literal, from, receiver.type().length()), receiver);
             return;
         }
         switch (literal.type()) {
@@ -90,6 +90,24 @@ public final class Move {
             }
             case GroupType from -> throw new IllegalArgumentException("a literal is never a group");
         }
+    }
+
+    /**
+     * What a numeric literal puts into a group. GnuCOBOL's compiler stores the digits itself, without the sign, unless
+     * the group is at least 16 bytes longer than the digits. Then the literal is moved when the program runs, as it is
+     * written, with its sign in front if it has one: {@code -4} gives {@code 4} in a group of 16 bytes and {@code -4}
+     * in one of 17.
+     */
+    private static byte[] writtenForAGroup(Field literal, NumericType from, int length) {
+        SignedDigits number = SignedDigits.read(literal, from);
+        byte[] digits = number.bytes();
+        if (!from.signed() || length < digits.length + 16) {
+            return digits;
+        }
+        byte[] result = new byte[digits.length + 1];
+        result[0] = (byte) (number.negative() ? '-' : '+');
+        System.arraycopy(digits, 0, result, 1, digits.length);
+        return result;
     }
 
     /** {@code MOVE SPACE TO receiver}. Also the start value of an alphanumeric item without VALUE. */

@@ -66,7 +66,7 @@ code must be byte-identical to GnuCOBOL's. Everything else is rejected at compil
 | `DISPLAY` of one or more data items and literals, alphanumeric or numeric | Supported |
 | `[WITH] NO ADVANCING` | Supported |
 | `MOVE` of a data item, a literal, `SPACE` or `ZERO` to one or more data items, for every pairing of categories that GnuCOBOL compiles | Supported |
-| `MOVE` to or from a group item, which copies the bytes as they are stored and fills up with spaces. A literal goes in as its digits, without a sign | Supported |
+| `MOVE` to or from a group item, which copies the bytes as they are stored and fills up with spaces. A literal goes in as its digits, with its sign in front only if the group is at least 16 bytes longer than the digits | Supported |
 | `MOVE` between items that share bytes, with text or groups on both sides, as if the sender were copied first | Supported |
 | `MOVE` between items that share bytes, with a number on one side, where both places are known when the program is compiled | Rejected |
 | `MOVE` of `SPACE` to a numeric item, of a number with decimal places to an alphanumeric item, or of a literal with decimal places to a group | Rejected, as GnuCOBOL does |

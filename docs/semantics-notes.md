@@ -450,8 +450,15 @@ and spaces. A sign condition compares with zeros as text, so a group holding `04
 `group-conditions`)
 
 A `MOVE` to a group stores the sender's bytes as they are and fills up with spaces. Nothing is converted: -7 from an
-`S9(5)` gives `0000w`, a literal goes in as its digits without a sign, and `MOVE -4` gives `4` and spaces. A `MOVE`
-from a group treats it as an alphanumeric item, also when the receiver is numeric. (`group-move`)
+`S9(5)` gives `0000w`, and a literal goes in as its digits. A `MOVE` from a group treats it as an alphanumeric item,
+also when the receiver is numeric. (`group-move`)
+
+The sign of a numeric literal depends on the length of the group. GnuCOBOL's compiler stores the digits itself,
+without the sign, unless the group is at least 16 bytes longer than the digits, leading zeros counted. Then the
+literal is moved when the program runs, as written: `MOVE -4` gives `4` and spaces in a group of 16 bytes, and `-4`
+in one of 17. `+4` gives `+4` there, and `4` stays `4`. An element of a table counts by its own length, a part of a
+group never gets the sign, and `SET ... TO TRUE` with a condition name on a group moves its literal the same way.
+(`move-literal-to-long-group`)
 
 A `VALUE` for a group is stored like a `MOVE` of the text, and `SPACE` and `ZERO` fill the group. A `VALUE` inside a
 table goes into every element: `05 U OCCURS 2 VALUE "AB"` with two items of one character gives `ABAB`. FILLER and
