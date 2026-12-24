@@ -70,8 +70,11 @@ The reference runs without the checks because:
 - A stopped program has no further output to compare. Without the checks, the handling of bad data is
   itself compared, byte for byte.
 
-Look at this again when the subset gets table subscripts and reference modification. Without checks
-those can read outside an item, and the result then depends on what lies next to it in memory.
+Without checks, subscripts and reference modification can also reach outside an item. The flags stay
+as they are, and [ADR-0008](0008-records-and-tables.md) settles this. While every byte lies in the same
+record at level 01 or 77, GnuCOBOL's plain address arithmetic is matched. A reference with a byte
+outside its record stops the run on our side, and so does a negative length. Such a run is a failure
+and is never compared, because the result depends on what lies next to the record in memory.
 
 ### How files and environment are handled
 
