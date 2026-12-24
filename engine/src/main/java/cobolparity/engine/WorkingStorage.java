@@ -30,13 +30,15 @@ import java.util.stream.Collectors;
  * record has a byte array of its own, as large as the largest of its items. A reference is found anew each time it is
  * used, with GnuCOBOL's arithmetic, and the run stops if it leaves its record. docs/adr/0008-records-and-tables.md
  * gives the reasons.
+ *
+ * <p>Outside the engine a copy serves to try what a run would do with other bytes, and finds references as the run does.
  */
-final class WorkingStorage {
+public final class WorkingStorage {
     /** The records in source order. */
-    private final List<Record> records = new ArrayList<>();
+    private final List<Record> records;
 
-    /** Where each item lies that a reference can name, by the name that references give it. */
-    private final Map<String, Place> places = new HashMap<>();
+    /** Where each item lies that a reference can name, by the name that references give it. Copies share it. */
+    private final Map<String, Place> places;
 
     /** The line of the statement whose references are being found. A stop names it. */
     private int line;
@@ -50,11 +52,11 @@ final class WorkingStorage {
     /**
      * An item that a reference can name. Its first occurrence starts at its offset, with every subscript 1.
      *
-     * @param record the bytes of its record
+     * @param record the number of its record, counted from 0
      * @param tables the size of one occurrence of each table the item lies in, from the outermost one. The item is the
      *     last of them if it has OCCURS itself
      */
-    private record Place(DataItem item, byte[] record, List<Integer> tables) {}
+    private record Place(DataItem item, int record, List<Integer> tables) {}
 
     /** Where a reference points now. Its type has length 0 only for a reference modification. */
     private record Location(byte[] record, int offset, DataType type) {
@@ -67,20 +69,36 @@ final class WorkingStorage {
      * Lays out the records and gives each item the value it has when the program starts. A record holds binary zeros
      * first. Its original item then gets its start value, and the items that redefine it get none, as in GnuCOBOL.
      */
-    WorkingStorage(List<DataItem> items) {
+    public WorkingStorage(List<DataItem> items) {
+        records = new ArrayList<>();
+        Map<String, Place> named = new HashMap<>();
         for (List<DataItem> record : records(items)) {
             byte[] bytes = new byte[record.stream().mapToInt(WorkingStorage::size).max().orElseThrow()];
             records.add(new Record(record.getFirst(), record.size(), bytes));
             for (DataItem item : record) {
-                addPlaces(item, "", bytes, List.of());
+                addPlaces(named, item, "", records.size() - 1, List.of());
             }
             start(record.getFirst(), bytes, 0);
         }
+        places = Map.copyOf(named);
     }
 
     /** Gives each record bytes that it had before. @param bytes as {@link #bytes()} returns them */
-    WorkingStorage(List<DataItem> items, byte[] bytes) {
+    public WorkingStorage(List<DataItem> items, byte[] bytes) {
         this(items);
+        fill(bytes);
+    }
+
+    private WorkingStorage(WorkingStorage layout, byte[] bytes) {
+        records = new ArrayList<>();
+        for (Record record : layout.records) {
+            records.add(new Record(record.item(), record.items(), new byte[record.bytes().length]));
+        }
+        places = layout.places;
+        fill(bytes);
+    }
+
+    private void fill(byte[] bytes) {
         int size = records.stream().mapToInt(record -> record.bytes().length).sum();
         if (bytes.length != size) {
             throw new IllegalArgumentException(bytes.length + " bytes for " + size);
@@ -90,6 +108,16 @@ final class WorkingStorage {
             System.arraycopy(bytes, offset, record.bytes(), 0, record.bytes().length);
             offset += record.bytes().length;
         }
+    }
+
+    /** Storage of its own with the same items, holding {@code bytes}. @param bytes as {@link #bytes()} returns them */
+    public WorkingStorage holding(byte[] bytes) {
+        return new WorkingStorage(this, bytes);
+    }
+
+    /** Storage of its own with the same items and bytes. */
+    public WorkingStorage copy() {
+        return holding(bytes());
     }
 
     /** The items at level 01 and 77, each with the ones that redefine it. */
@@ -110,7 +138,8 @@ final class WorkingStorage {
     }
 
     /** @param qualifiers what follows the name of the item in a reference, such as {@code " OF G OF R"} */
-    private void addPlaces(DataItem item, String qualifiers, byte[] record, List<Integer> tables) {
+    private static void addPlaces(
+            Map<String, Place> places, DataItem item, String qualifiers, int record, List<Integer> tables) {
         List<Integer> inside = tables;
         if (item.occurs().isPresent()) {
             List<Integer> more = new ArrayList<>(tables);
@@ -124,12 +153,12 @@ final class WorkingStorage {
             below = " OF " + name;
         }
         for (DataItem inner : item.items()) {
-            addPlaces(inner, below, record, inside);
+            addPlaces(places, inner, below, record, inside);
         }
     }
 
     /** A copy of every record's bytes, one record after the other in source order. */
-    byte[] bytes() {
+    public byte[] bytes() {
         ByteArrayOutputStream all = new ByteArrayOutputStream();
         records.forEach(record -> all.writeBytes(record.bytes()));
         return all.toByteArray();
@@ -152,7 +181,7 @@ final class WorkingStorage {
     }
 
     /** The type of an item, whatever its subscripts. */
-    DataType typeOf(DataReference reference) {
+    public DataType typeOf(DataReference reference) {
         return place(reference).item().type();
     }
 
@@ -161,7 +190,7 @@ final class WorkingStorage {
      *
      * @throws RunStoppedException if one of them lies outside its record, or if the length is negative
      */
-    Field field(DataReference reference) {
+    public Field field(DataReference reference) {
         return locate(reference).field();
     }
 
@@ -169,7 +198,7 @@ final class WorkingStorage {
      * The field of a sender, found now. Reading its bytes later reads what it holds then. A figurative constant has
      * none.
      */
-    Optional<Field> find(Sender sender) {
+    public Optional<Field> find(Sender sender) {
         return switch (sender) {
             case DataReference item -> Optional.of(field(item));
             case AlphanumericLiteral literal -> Optional.of(Field.of(literal));
@@ -184,7 +213,7 @@ final class WorkingStorage {
      * @param from as {@link #find} gave it for the sender
      * @throws RunStoppedException if the two share bytes and one of them is a number
      */
-    void move(Sender sender, Optional<Field> from, DataReference receiver) {
+    public void move(Sender sender, Optional<Field> from, DataReference receiver) {
         Field to = field(receiver);
         switch (sender) {
             case DataReference item -> {
@@ -231,6 +260,7 @@ final class WorkingStorage {
      */
     private Location locate(DataReference reference) {
         Place place = place(reference);
+        byte[] record = records.get(place.record()).bytes();
         DataItem item = place.item();
         long offset = item.offset();
         boolean fits = true;
@@ -251,19 +281,19 @@ final class WorkingStorage {
             }
             if (length == 0) {
                 // No byte is touched, wherever it starts.
-                return new Location(place.record(), 0, new AlphanumericType(0));
+                return new Location(record, 0, new AlphanumericType(0));
             }
             fits &= isInt(length);
         }
         if (!fits) {
             throw RunStoppedException.tooFarForThirtyTwoBits(describe(reference), line);
         }
-        int size = place.record().length;
+        int size = record.length;
         if (offset < 0 || offset + length > size) {
             throw RunStoppedException.outsideItsRecord(describe(reference), offset + 1, offset + length, size, line);
         }
         DataType type = reference.part().isPresent() ? new AlphanumericType((int) length) : item.type();
-        return new Location(place.record(), (int) offset, type);
+        return new Location(record, (int) offset, type);
     }
 
     private static boolean isInt(long number) {
