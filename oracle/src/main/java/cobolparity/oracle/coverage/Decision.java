@@ -1,6 +1,7 @@
 package cobolparity.oracle.coverage;
 
 import cobolparity.ir.AllOf;
+import cobolparity.ir.AlphanumericType;
 import cobolparity.ir.AlphanumericLiteral;
 import cobolparity.ir.AnyOf;
 import cobolparity.ir.Branch;
@@ -125,7 +126,21 @@ class Decision {
         if (right instanceof NumericLiteral literal) {
             return fields(field(left), literal);
         }
+        if (left instanceof FigurativeConstant constant) {
+            Field other = field(right);
+            return fields(filled(constant, other), other);
+        }
+        if (right instanceof FigurativeConstant constant) {
+            Field other = field(left);
+            return fields(other, filled(constant, other));
+        }
         return fields(field(left), field(right));
+    }
+
+    /** A text as long as the other side, with nothing but the constant's character, as the engine makes it. */
+    private static Field filled(FigurativeConstant constant, Field other) {
+        byte[] text = Otherwise.filled(other.type(), constant == FigurativeConstant.ZERO ? '0' : ' ');
+        return new Field(text, 0, new AlphanumericType(text.length));
     }
 
     static boolean isCalculated(Comparand side) {

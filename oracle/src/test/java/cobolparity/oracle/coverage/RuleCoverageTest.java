@@ -344,6 +344,45 @@ class RuleCoverageTest {
         assertShowsAndHides(Rule.COMPARE_DIVISION_BY_ZERO, "IF A / 0 > 9 DISPLAY 1", "IF A / 0 > -9 DISPLAY 1");
     }
 
+    // Records
+
+    private static Set<Rule> rulesInRecords(String data, String statement) {
+        return RuleCoverage.rulesIn(("       IDENTIFICATION DIVISION.\n       PROGRAM-ID. RULES.\n"
+                        + "       DATA DIVISION.\n       WORKING-STORAGE SECTION.\n" + data.indent(7)
+                        + "       PROCEDURE DIVISION.\n           " + statement + ".\n")
+                .getBytes(StandardCharsets.US_ASCII));
+    }
+
+    /** A part whose length is only known when the program runs is compared with ZERO as long as it is. */
+    @Test
+    void aPartOfUnknownLengthIsComparedWithAFigurativeConstant() {
+        String data = "01 A PIC X(3) VALUE \"00A\".\n01 L PIC 9 VALUE 2.\n";
+        assertTrue(rulesInRecords(data, "IF A(1:L) = ZERO DISPLAY 1").contains(Rule.OUTPUT_LINE));
+        assertFalse(rulesInRecords(data, "IF A(1:L) NOT = ZERO DISPLAY 1").contains(Rule.OUTPUT_LINE));
+    }
+
+    /** A condition name on a group tests text, and one on an item inside a group counts like any other. */
+    @Test
+    void conditionNamesOnGroupsAndInsideThemCount() {
+        String data = """
+                01 G.
+                   88 G-ON VALUES "XY" "AB5".
+                   05 X PIC X(2) VALUE "AB".
+                   05 N PIC 9 VALUE 5.
+                      88 N-ON VALUES 7 5.
+                """;
+        assertTrue(rulesInRecords(data, "IF G-ON DISPLAY 1").contains(Rule.CONDITION_NAME));
+        assertTrue(rulesInRecords(data, "IF N-ON DISPLAY 1").contains(Rule.CONDITION_NAME));
+    }
+
+    /** A part of length 0 shows nothing, so it cannot end in a space. */
+    @Test
+    void aPartOfLength0IsDisplayed() {
+        String data = "01 A PIC X(3) VALUE \"AB \".\n01 L PIC 9 VALUE 0.\n";
+        assertFalse(rulesInRecords(data, "DISPLAY A(1:L)").contains(Rule.DISPLAY_TEXT));
+        assertTrue(rulesInRecords(data, "DISPLAY A(3:1)").contains(Rule.DISPLAY_TEXT));
+    }
+
     @Test
     void howBytesThatAreNoDigitsAreComparedHasToShow() {
         String blank = "9(3) VALUE \"  5\".\n       01 B PIC ";

@@ -18,10 +18,7 @@ import cobolparity.oracle.generator.SourceStatement.Perform;
 import cobolparity.oracle.generator.SourceStatement.When;
 import cobolparity.oracle.generator.Term;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.UnaryOperator;
@@ -48,7 +45,7 @@ record Rewriting(Rule rule, UnaryOperator<SourceProgram> change) {
             new Rewriting(
                     Rule.CONDITION_ABBREVIATED_PARENTHESES,
                     wholeConditions(whole -> new OtherConditions.InOrder().read(whole))),
-            new Rewriting(Rule.CONDITION_NAME, names((item, name) -> OtherConditions.firstValue(name, item.picture()))),
+            new Rewriting(Rule.CONDITION_NAME, names((picture, name) -> OtherConditions.firstValue(name, picture))),
             new Rewriting(Rule.SET_TRUE, statements(statement -> OtherBranches.withoutSettings(statement, true))),
             new Rewriting(Rule.SET_FALSE, statements(statement -> OtherBranches.withoutSettings(statement, false))),
             new Rewriting(Rule.IF_ELSE, statements(OtherBranches::swapped)),
@@ -155,11 +152,16 @@ record Rewriting(Rule rule, UnaryOperator<SourceProgram> change) {
     }
 
     private static UnaryOperator<SourceProgram> names(
-            BiFunction<SourceItem, SourceConditionName, SourceConditionName> change) {
-        return program -> program.withItems(program.items().stream()
-                .map(item -> item.withConditionNames(
-                        item.conditionNames().stream().map(name -> change.apply(item, name)).toList()))
-                .toList());
+            BiFunction<Picture, SourceConditionName, SourceConditionName> change) {
+        return program -> program.withItems(program.items().stream().map(item -> withNames(item, change)).toList());
+    }
+
+    /** The item, and every item below it, with each condition name changed. {@code change} gets what it tests first. */
+    private static SourceItem withNames(
+            SourceItem item, BiFunction<Picture, SourceConditionName, SourceConditionName> change) {
+        Picture tested = item.referencedAs();
+        return item.withConditionNames(item.conditionNames().stream().map(name -> change.apply(tested, name)).toList())
+                .withItems(item.items().stream().map(below -> withNames(below, change)).toList());
     }
 
     /**
@@ -168,16 +170,14 @@ record Rewriting(Rule rule, UnaryOperator<SourceProgram> change) {
      */
     private static UnaryOperator<SourceProgram> besideItems(BiFunction<Picture, Term, Term> change) {
         return program -> {
-            Map<String, Picture> pictures = new HashMap<>();
-            program.items().forEach(item -> pictures.put(upper(item.name()), item.picture()));
             BiFunction<Formula, Formula, Formula> beside = (one, other) ->
                     one instanceof Formula.Value(Term.Item(String name)) && other instanceof Formula.Value(Term term)
-                            ? new Formula.Value(change.apply(pictures.get(upper(name)), term))
+                            ? new Formula.Value(change.apply(program.pictureOf(name).orElseThrow(), term))
                             : other;
-            return names((item, name) -> name.withValues(name.values().stream()
+            return names((picture, name) -> name.withValues(name.values().stream()
                             .map(range -> new SourceConditionName.Range(
-                                    change.apply(item.picture(), range.low()),
-                                    range.high().map(high -> change.apply(item.picture(), high))))
+                                    change.apply(picture, range.low()),
+                                    range.high().map(high -> change.apply(picture, high))))
                             .toList()))
                     .andThen(conditions(condition ->
                             condition instanceof Relation(Optional<Formula> left, String operator, Formula right)
@@ -196,9 +196,5 @@ record Rewriting(Rule rule, UnaryOperator<SourceProgram> change) {
                                     : object))
                     .apply(program);
         };
-    }
-
-    private static String upper(String name) {
-        return name.toUpperCase(Locale.ROOT);
     }
 }

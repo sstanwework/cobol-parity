@@ -1,5 +1,6 @@
 package cobolparity.oracle.generator;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
@@ -122,6 +123,55 @@ public record SourceProgram(
         return item.withLooks(List.of())
                 .withConditionNames(item.conditionNames().stream().map(name -> name.withLooks(List.of())).toList())
                 .withItems(item.items().stream().map(SourceProgram::plain).toList());
+    }
+
+    /**
+     * The picture of what a reference stands for, as {@link Term.Item} writes it: that of its item, or text as long as
+     * a group, or as a part with a literal length. A part of another length is text as long as its item. Nothing if no
+     * single item fits the reference.
+     */
+    public Optional<Picture> pictureOf(String reference) {
+        int parenthesis = reference.indexOf('(');
+        String name = parenthesis < 0 ? reference : reference.substring(0, parenthesis);
+        String[] words = name.trim().split(" (?:OF|IN) ");
+        List<String> qualifiers = List.of(words).subList(1, words.length);
+        List<SourceItem> found = new ArrayList<>();
+        items.forEach(item -> find(item, words[0], qualifiers, new ArrayList<>(), found));
+        if (found.size() != 1) {
+            return Optional.empty();
+        }
+        SourceItem item = found.getFirst();
+        int length = item.size();
+        int colon = reference.lastIndexOf(':');
+        if (colon >= 0) {
+            String rest = reference.substring(colon + 1, reference.length() - 1);
+            int partLength = rest.matches("[0-9]+") ? Integer.parseInt(rest) : length;
+            return Optional.of(Picture.plainText(Math.max(1, partLength)));
+        }
+        return Optional.of(item.referencedAs());
+    }
+
+    /** @param around the names of the groups around the item, the nearest first */
+    private static void find(
+            SourceItem item, String name, List<String> qualifiers, List<String> around, List<SourceItem> found) {
+        if (item.isNamed() && item.name().equalsIgnoreCase(name) && isSubsequence(qualifiers, around)) {
+            found.add(item);
+        }
+        List<String> inside = new ArrayList<>(around);
+        if (item.isNamed()) {
+            inside.addFirst(item.name());
+        }
+        item.items().forEach(below -> find(below, name, qualifiers, inside, found));
+    }
+
+    private static boolean isSubsequence(List<String> part, List<String> whole) {
+        int found = 0;
+        for (String name : whole) {
+            if (found < part.size() && part.get(found).equalsIgnoreCase(name)) {
+                found++;
+            }
+        }
+        return found == part.size();
     }
 
     /** Reads a program that compiles. Nothing if it has something in it that {@link #source} never writes. */

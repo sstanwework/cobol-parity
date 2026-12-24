@@ -73,6 +73,11 @@ public record SourceItem(
         return pictureClause.isEmpty();
     }
 
+    /** What a reference to the whole item stands for: its picture, or text as long as a group. */
+    public Picture referencedAs() {
+        return pictureClause.orElseGet(() -> Picture.plainText(size()));
+    }
+
     /** Whether references can name it. */
     public boolean isNamed() {
         return !name.isEmpty() && !name.equalsIgnoreCase("FILLER");

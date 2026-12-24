@@ -87,12 +87,17 @@ final class RunRules extends RuleFinder {
             case NumericLiteral number -> literalDisplayed(number, Bytes.ascii(shown));
             case DataReference item -> {
                 switch (field.type()) {
-                    case AlphanumericType type -> findings.addIf(Bytes.last(before) == ' ', Rule.DISPLAY_TEXT);
-                    case GroupType type -> findings.addIf(Bytes.last(before) == ' ', Rule.DISPLAY_TEXT);
+                    // A part of length 0 shows nothing.
+                    case AlphanumericType type -> findings.addIf(endsInASpace(before), Rule.DISPLAY_TEXT);
+                    case GroupType type -> findings.addIf(endsInASpace(before), Rule.DISPLAY_TEXT);
                     case NumericType type -> numberDisplayed(type, shown);
                 }
             }
         }
+    }
+
+    private static boolean endsInASpace(byte[] bytes) {
+        return bytes.length > 0 && Bytes.last(bytes) == ' ';
     }
 
     private void literalDisplayed(NumericLiteral number, String shown) {
