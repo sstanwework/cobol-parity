@@ -27,6 +27,7 @@ import scala.jdk.CollectionConverters.*
  *           | CONTINUE
  *           | STOP RUN
  * operand   = literal | data-name
+ * data-name = name, as [[Items]] reads it
  * }}}
  *
  * [[DataDivision]] reads the DATA DIVISION, [[Procedures]] the headers of paragraphs and sections, [[Moves]] MOVE and

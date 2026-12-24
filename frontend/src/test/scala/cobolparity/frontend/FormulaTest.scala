@@ -198,7 +198,7 @@ class FormulaTest extends Checks:
     assertNot("(B C)", "C where ) is expected")
     assertNot("B)", "parenthesis where an operator is expected")
     assertNot("(B)(C)", "parenthesis where an operator is expected")
-    assertNot("B(1)", "parenthesis where an operator is expected")
+    assertNot("B (1)", "parenthesis where an operator is expected")
     assertNot("B = C", "'=' where an operator is expected")
     assertNot("= B", "'=' as operand of COMPUTE")
     assertNot("B C", "unknown word C")

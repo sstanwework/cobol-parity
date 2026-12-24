@@ -30,8 +30,13 @@ private[frontend] object Token:
   /** A separator period. */
   final case class Period(line: Int) extends Token
 
-  /** An operator or a parenthesis. There are none outside of formulas and conditions. */
-  final case class Symbol(text: String, line: Int) extends Token
+  /**
+   * An operator, a parenthesis or a colon. Outside of formulas and conditions there are only those of subscripts and
+   * reference modifications.
+   *
+   * @param spaceBehind whether a space or the end of the line follows
+   */
+  final case class Symbol(text: String, line: Int, spaceBehind: Boolean = true) extends Token
 
   /** End of source. */
   final case class End(line: Int) extends Token

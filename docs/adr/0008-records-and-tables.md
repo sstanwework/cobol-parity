@@ -141,6 +141,8 @@ The front end rejects, with the construct and its line:
 | A `VALUE` on an item inside a group with `VALUE` | The group's value wins, which a reader would not expect |
 | A numeric literal as `VALUE` of a group, or one longer than the group | GnuCOBOL warns, and the second is cut |
 | A subscript, start or length of another form, or an item with decimal places as start or length | Outside the subset. GnuCOBOL takes any arithmetic and cuts the decimal places |
+| A space in front of the parenthesis of subscripts or a reference modification, as in `T (2)` | GnuCOBOL takes it. Without the space the lexer can tell a subscript from a parenthesis of an expression |
+| A numeric literal compared with a reference modification whose length is an item | GnuCOBOL compares it otherwise than with a part of a fixed length: `X(I:L) = -12` is false where `X(I:2) = -12` is true |
 | A `MOVE` with a number on one side, whose sender and receiver overlap at fixed places | See above |
 | `OCCURS DEPENDING ON`, `INDEXED BY`, `KEY`, `SEARCH`, `SET` of an index, `MOVE CORRESPONDING`, `INITIALIZE` with any phrase, levels 66 and 78, every `USAGE` but `DISPLAY`, `JUSTIFIED`, `SYNCHRONIZED`, `BLANK WHEN ZERO`, `EXTERNAL`, `GLOBAL` | Outside the subset |
 

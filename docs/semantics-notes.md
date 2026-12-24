@@ -473,6 +473,76 @@ last byte. They come before a space, so the item is less than `12` followed by s
 A `MOVE` between items that share bytes, with text or groups on both sides, gives what a copy of the sender would
 give. An item moved to itself keeps its bytes, also a numeric one. (`move-overlap-text`)
 
+### Tables and subscripts
+
+An item in a table takes one subscript for each table around it, the outermost first. A subscript is not checked
+against the `OCCURS` count: GnuCOBOL adds the element's length for each step past the first. In a table of three
+groups that each hold two `C` and one `D`, `C(1 3)` is the `D` of the first group, and `D(0)` lies one group in front
+of `D(1)`, in the item in front of the table. While every byte stays in the record, the engine does the same. A record
+is as large as its largest redefinition. (`subscripts`)
+
+A subscript is a whole literal, an item, an item with `+` or `-` and a whole literal behind it, or an element of a
+table. A subscript read from an item counts each byte as its distance from `0`, as `GO TO ... DEPENDING ON` does, so
+`1;` is 21. Behind `+ 0`, and as the length of a reference modification, an unsigned item of up to nine digits counts
+such a byte as 0 instead, so `1;` is 10 and ` 3` is 3. Of a number that does not fit in 32 bits only the lower 32 bits
+count, so 4294967298 is 2. (`subscript-bytes`)
+
+A statement with several receivers finds each one after the one in front of it has been stored, so `MOVE 5 TO I T(I)`
+stores into `T(5)`. With one operand and without `GIVING`, an arithmetic statement reads the operand again for each
+receiver. (`receivers-in-order`)
+
+A condition name of an item in a table takes the subscripts of its item, behind its own name or behind its
+qualifiers: `ONE(2)`, `ONE OF U(I)`, and `SET ONE(I) TO TRUE`. (`condition-names-in-tables`)
+
+The count of `PERFORM ... TIMES` can be qualified and can have subscripts. `TIMES` stands behind the whole name, so
+`PERFORM N OF G TIMES` does not name a paragraph `N` of a section `G`. (`perform-count-in-a-group`)
+
+- **background** GnuCOBOL checks neither subscripts nor reference modifications while the program runs. An element or
+  a part with a byte outside its record reads or writes memory that GnuCOBOL does not own, and so does a negative
+  length: one probe read about 2 KB past the item and ended with a segmentation fault. The engine stops such a run with
+  exit code 2 and names the item and the line. It does the same when the place lies further from its record than
+  GnuCOBOL can count in 32 bits. (`corpus/m6/stopped/subscript-past-record.cbl`, `subscript-before-record`,
+  `part-past-record`, `negative-length`, `subscript-past-32-bits`)
+- **rejected** GnuCOBOL refuses a literal subscript outside 1 to the `OCCURS` count of its table, a literal start or
+  length outside the item, a literal length of 0, and a literal length that does not fit behind any start. It refuses
+  an alphanumeric item, a group or a part as a subscript, and a part of a table without subscripts. `T(I+1)` is two
+  subscripts to it, and `T(I-1)` names an item `I-1`. The front end refuses the same.
+- **rejected** GnuCOBOL takes a space in front of the parenthesis, as in `T (2)`, any arithmetic in a subscript, start
+  or length, as in `T(I + I)`, and an item with decimal places as a start or a length. The front end rejects them, and
+  a literal behind `+` or `-` above 2147483647, which GnuCOBOL rejects too.
+  (`corpus/m6/rejected/subscript-after-space.cbl`, `subscript-arithmetic`)
+
+### Reference modification
+
+A part of an item, `X(start:length)` or `X(start:)`, is text, also for a numeric item or a group: it can be moved to,
+compared and tested like an alphanumeric item of its length. For an `S9V9` holding -1.5, `V(1:2)` is `1u`, the stored
+bytes, and `MOVE "7" TO V(1:1)` makes it -7.5. A start and a length take the same forms as a subscript, and an element
+of a table can have both. (`reference-modification-forms`, `reference-modification`)
+
+A numeric literal compared with a part of a fixed length is compared as with an alphanumeric item of that length, see
+`compare-text-with-number`: `X(3:2) = -12` is true when the part holds `-1`. `ZERO` beside a part whose length is an
+item is a text of zeros in the length the part has when the program runs. (`compare-part-of-item`,
+`reference-modification-forms`)
+
+A part of length 0 takes no byte. `DISPLAY` shows nothing, a `MOVE` to it changes nothing, and as a sender it counts as
+text of no characters, so a numeric receiver gets zeros. In a comparison it is padded with spaces: it equals `SPACE`
+and `"  "`, and it is less than `"A"`. It equals `ZERO` too, it is neither `POSITIVE` nor `NEGATIVE`, and it is
+`NUMERIC` and `ALPHABETIC` at once. (`length-zero`)
+
+A `MOVE` between parts of text that share bytes gives what a copy of the sender would give, in both directions. A
+number moved to itself through the same subscript keeps its bytes. (`move-overlap-parts`)
+
+- **rejected** A numeric literal compared with a part whose length is an item is compared otherwise:
+  `X(I:2) = -12` is true and `X(I:L) = -12` is false for the same part, and `X(I:L) = -5` is false for a part holding
+  `5`. The front end rejects the comparison. (`corpus/m6/rejected/compare-part-of-unknown-length.cbl`)
+- **rejected** GnuCOBOL refuses a number with decimal places, or a literal with them, moved to a part, a part as the
+  count of `TIMES`, and a part of a condition name. The front end refuses them too, and also a part as an operand of a
+  calculation, as GnuCOBOL does.
+- **background** A `MOVE` of a number to a part of the same record, or from one, that shares bytes with it has a result
+  that depends on the order in which GnuCOBOL moves the digits. The front end rejects it when both places are fixed,
+  and the engine stops the run otherwise. (`corpus/m6/rejected/move-overlap-number.cbl`,
+  `corpus/m6/stopped/move-overlap-number.cbl`)
+
 ### Names
 
 A name is qualified with `OF` or `IN` and the groups around it, from the nearest outward. Groups can be left out, but

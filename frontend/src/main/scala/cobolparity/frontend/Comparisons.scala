@@ -49,6 +49,8 @@ private[frontend] final class Comparisons(items: Items):
 
   /** The number that a value stands for in an expression. `place` says where, in case it is none. */
   def number(value: Value, place: String): Expression = value.what match
+    case item: DataReference if item.part.isPresent =>
+      unsupported(s"reference modification of ${item.name} $place", value.line)
     case item: DataReference =>
       items(item).`type` match
         case _: NumericType      => item
@@ -77,7 +79,8 @@ private[frontend] final class Comparisons(items: Items):
   ): Condition =
     def compared(literal: Comparand) =
       if behind then Relation(item, operator, literal) else Relation(literal, operator, item)
-    (items(item).`type`, literal.what) match
+    val unknownLength = items.fixedLength(item).isEmpty
+    (items.typeOf(item), literal.what) match
       case (t: NumericType, n: NumericLiteral) =>
         val result = if settling.numbers then settled(t, n, operator, behind) else None
         result.map(Constant(_)).getOrElse:
@@ -89,6 +92,10 @@ private[frontend] final class Comparisons(items: Items):
         val number = NumericLiteral(NumericLiteral.Sign.NONE, text.value, 0)
         settled(t, number, operator, behind).map(Constant(_)).getOrElse(compared(text))
       case (_: NumericType, FigurativeConstant.ZERO) => compared(Zero)
+      // GnuCOBOL's compiler reads such a literal in another way if it does not know the length of the item.
+      case (_, _: NumericLiteral) if unknownLength =>
+        unsupported(s"numeric literal compared with a part of ${item.name} whose length is an item", literal.line)
+      case (_, FigurativeConstant.ZERO) if unknownLength => compared(FigurativeConstant.ZERO)
       case (t: (AlphanumericType | GroupType), n: NumericLiteral) =>
         compared(AlphanumericLiteral(asText(n, t.length, behind)))
       case (t: (AlphanumericType | GroupType), FigurativeConstant.ZERO) => compared(AlphanumericLiteral("0" * t.length))

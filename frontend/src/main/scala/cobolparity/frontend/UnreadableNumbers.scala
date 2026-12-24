@@ -61,11 +61,15 @@ private[frontend] final class UnreadableNumbers(items: Items, statements: List[S
 
   /** Whether GnuCOBOL compares two items without reading a number: one is a text, or both look the same. */
   private def comparesBytes(left: DataReference, right: DataReference): Boolean =
-    (numbers.get(left.name), numbers.get(right.name)) match
+    (numberOf(left), numberOf(right)) match
       case (Some(a), Some(b)) => !a.signed && a == b
       case _                  => true
 
-  private def isNumber(reference: DataReference): Boolean = numbers.contains(reference.name)
+  private def isNumber(reference: DataReference): Boolean = numberOf(reference).nonEmpty
+
+  /** The type of a numeric item without a reference modification. A part of an item is text. */
+  private def numberOf(reference: DataReference): Option[NumericType] =
+    if reference.part.isPresent then None else numbers.get(reference.name)
 
   /** The records that can get a byte GnuCOBOL refuses, from a literal or from each other. */
   private def recordsWithRefusedBytes(): Set[Int] =
@@ -82,7 +86,7 @@ private[frontend] final class UnreadableNumbers(items: Items, statements: List[S
       move.sender match
         // Only a whole number gets the characters of a literal. With decimal places they are read as a number.
         case text: AlphanumericLiteral =>
-          val refused = numbers.get(receiver.name) match
+          val refused = numberOf(receiver) match
             case Some(number) => number.scale == 0 && hasRefusedByte(text.value.takeRight(number.digits))
             case None         => hasRefusedByte(text.value)
           if refused then found += items.recordOf(receiver)
@@ -94,7 +98,7 @@ private[frontend] final class UnreadableNumbers(items: Items, statements: List[S
         move.sender match
           // Text that is moved to a number is converted. A group is not.
           case sender: DataReference if found(items.recordOf(sender)) && (isNumber(sender) || !isNumber(receiver)
-                || items(sender).`type`.isInstanceOf[GroupType]) =>
+                || items.typeOf(sender).isInstanceOf[GroupType]) =>
             found += items.recordOf(receiver)
           case _ => ()
     found.toSet

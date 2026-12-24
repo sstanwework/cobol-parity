@@ -318,7 +318,7 @@ class DataDivisionRejectionTest extends Checks:
         "N-5" -> "undefined data name N-5",
         "A OF N" -> "undefined data name A OF N",
         "A IN N" -> "undefined data name A IN N",
-        "A(1:2)" -> "parenthesis",
+        "A (1:2)" -> "parenthesis",
         "A, N" -> "separator comma",
         "A SPACE" -> "figurative constant SPACE in DISPLAY",
         "A UPON CONSOLE" -> "DISPLAY UPON",

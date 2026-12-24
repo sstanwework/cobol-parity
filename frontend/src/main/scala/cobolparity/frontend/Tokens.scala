@@ -12,6 +12,9 @@ private[frontend] final class Tokens(lexer: Lexer):
   /** The token being looked at. */
   def token: Token = current
 
+  /** The most recently consumed token. */
+  def previous: Token = consumed
+
   /** Line of the most recently consumed token. */
   def previousLine: Int = consumed.line
 

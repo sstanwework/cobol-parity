@@ -29,7 +29,6 @@ class RejectedCorpusTest:
     "m1/rejected/move-quote.cbl" -> UnsupportedFeature("figurative constant QUOTE in MOVE", 8),
     "m1/rejected/move-to-return-code.cbl" -> UnsupportedFeature("RETURN-CODE as receiver of MOVE", 8),
     "m1/rejected/occurs.cbl" -> UnsupportedFeature("OCCURS at level 01", 7),
-    "m1/rejected/reference-modification.cbl" -> UnsupportedFeature("parenthesis", 8),
     "m1/rejected/scaled-picture.cbl" -> UnsupportedFeature("scaled picture 9(3)PP (symbol P)", 6),
     "m1/rejected/separator-comma.cbl" -> UnsupportedFeature("separator comma", 6),
     "m1/rejected/sign-clause.cbl" -> UnsupportedFeature("SIGN clause", 6),
@@ -66,8 +65,6 @@ class RejectedCorpusTest:
     "m4/rejected/compare-high-value.cbl" ->
       UnsupportedFeature("figurative constant HIGH-VALUES in a condition", 8),
     "m4/rejected/compare-literals.cbl" -> UnsupportedFeature("comparison of two literals", 8),
-    "m4/rejected/compare-part-of-item.cbl" ->
-      UnsupportedFeature("parenthesis behind an operand (subscript or reference modification)", 8),
     "m4/rejected/compare-smallest-long.cbl" -> UnsupportedFeature("item compared with -9223372036854775808", 11),
     "m4/rejected/condition-name-or.cbl" -> UnsupportedFeature("OR behind the values of condition name N", 8),
     "m4/rejected/condition-name-twice.cbl" -> UnsupportedFeature("second condition name named N", 8),
@@ -120,6 +117,8 @@ class RejectedCorpusTest:
     "m5/rejected/program-name-process.cbl" -> UnsupportedFeature("reserved word PROCESS as program name", 3),
     "m5/rejected/segment-number.cbl" -> UnsupportedFeature("segment number of a section", 5),
     "m6/rejected/blank-when-zero.cbl" -> UnsupportedFeature("BLANK clause", 6),
+    "m6/rejected/compare-part-of-unknown-length.cbl" ->
+      UnsupportedFeature("numeric literal compared with a part of X whose length is an item", 12),
     "m6/rejected/duplicate-name-through-filler.cbl" -> UnsupportedFeature("second item named A", 11),
     "m6/rejected/external.cbl" -> UnsupportedFeature("EXTERNAL clause", 6),
     "m6/rejected/filler-condition-name.cbl" -> UnsupportedFeature("condition name F for a FILLER item", 8),
@@ -139,6 +138,8 @@ class RejectedCorpusTest:
     "m6/rejected/redefines-after-clause.cbl" ->
       UnsupportedFeature("REDEFINES clause that does not follow the name", 8),
     "m6/rejected/redefines-of-table.cbl" -> UnsupportedFeature("REDEFINES of T, which has OCCURS", 8),
+    "m6/rejected/subscript-after-space.cbl" -> UnsupportedFeature("parenthesis", 11),
+    "m6/rejected/subscript-arithmetic.cbl" -> UnsupportedFeature("I behind + in subscript of T", 11),
     "m6/rejected/synchronized.cbl" -> UnsupportedFeature("SYNCHRONIZED clause", 7),
     "m6/rejected/value-inside-group-value.cbl" ->
       UnsupportedFeature("VALUE inside group item G, which has a VALUE", 7),

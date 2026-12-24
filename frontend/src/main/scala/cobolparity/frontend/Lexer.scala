@@ -39,9 +39,19 @@ private[frontend] final class Lexer(source: Array[Byte]):
 
   /**
    * Whether operators and parentheses are tokens, as they are in COMPUTE and in conditions. A literal can then
-   * stand directly beside them. Everywhere else they are rejected.
+   * stand directly beside them. Everywhere else they are rejected, except those of subscripts and reference
+   * modifications.
    */
   var readsFormula = false
+
+  /**
+   * How many parentheses of subscripts or reference modifications are open. One opens directly behind a name, or
+   * directly behind the parenthesis that closes the subscripts in front of a reference modification. Inside, the
+   * source is read as in a formula, and a colon is a token too.
+   */
+  private var referenceDepth = 0
+
+  private def readsOperators: Boolean = readsFormula || referenceDepth > 0
 
   def next(): Token =
     skipSpaces()
@@ -111,7 +121,7 @@ private[frontend] final class Lexer(source: Array[Byte]):
           pos += 1
           closed = true
     // A comma or semicolon here is a separator; the next token names it.
-    if !(if readsFormula then " .,;=<>)" else " .,;").contains(charAt(pos)) then
+    if !(if readsOperators then " .,;=<>):" else " .,;").contains(charAt(pos)) then
       unsupported("alphanumeric literal not followed by a space or period", lineIndex + 1)
     if value.length > MaxLiteralLength then
       unsupported(s"alphanumeric literal longer than $MaxLiteralLength characters", startLine)
@@ -148,8 +158,8 @@ private[frontend] final class Lexer(source: Array[Byte]):
     val afterSpace = before == ' '
     def numberFollows = digitAt(pos + 1) || (charAt(pos + 1) == '.' && digitAt(pos + 2))
     text.charAt(pos) match
-      case '+' | '-' => (afterSpace || readsFormula) && numberFollows
-      case '.'       => (afterSpace || (readsFormula && "(*/=<>".contains(before))) && digitAt(pos + 1)
+      case '+' | '-' => (afterSpace || readsOperators) && numberFollows
+      case '.'       => (afterSpace || (readsOperators && "(*/=<>:".contains(before))) && digitAt(pos + 1)
       case _         => digitAt(pos) && !isWordPart(charAt(endOfDigits(pos)))
 
   private def number(line: Int): Token =
@@ -163,7 +173,7 @@ private[frontend] final class Lexer(source: Array[Byte]):
     // A point with no digit after it is the period that ends the sentence.
     val fraction = if charAt(pos) == '.' then text.substring(pos + 1, endOfDigits(pos + 1)) else ""
     if fraction.nonEmpty then pos += 1 + fraction.length
-    if !(if readsFormula then " .,;+*/=<>)" else " .,;").contains(charAt(pos)) then
+    if !(if readsOperators then " .,;+*/=<>):" else " .,;").contains(charAt(pos)) then
       unsupported("numeric literal not followed by a space or period", line)
     val digits = integerPart + fraction
     if digits.length > MaxDigits then unsupported(s"numeric literal longer than $MaxDigits digits", line)
@@ -213,19 +223,22 @@ private[frontend] final class Lexer(source: Array[Byte]):
   private def symbol(c: Char, line: Int): Token =
     val following = charAt(pos + 1)
     val operator = OperatorPairs.find(text.startsWith(_, pos)).getOrElse(c.toString)
-    if readsFormula && Operators(operator) then
-      pos += operator.length
-      return Token.Symbol(operator, line)
-    val construct = c match
-      case '*' if following == '>'              => "inline comment (*>)"
-      case '*' if following == '*'              => "exponentiation (**)"
-      case '>' if following == '>'              => "compiler directive (>>)"
-      case '+' | '-' if isAsciiDigit(following) => "sign not preceded by a space"
-      case ','                                  => "separator comma"
-      case ';'                                  => "separator semicolon"
-      case '(' | ')'                            => "parenthesis"
-      case _                                    => s"character '$c'"
-    unsupported(construct, line)
+    val before = if pos == 0 then ' ' else text.charAt(pos - 1)
+    if c == '(' && (referenceDepth > 0 || isWordPart(before) || before == ')') then referenceDepth += 1
+    else if c == ')' && referenceDepth > 0 then referenceDepth -= 1
+    else if !(readsOperators && (Operators(operator) || operator == ":")) then
+      val construct = c match
+        case '*' if following == '>'              => "inline comment (*>)"
+        case '*' if following == '*'              => "exponentiation (**)"
+        case '>' if following == '>'              => "compiler directive (>>)"
+        case '+' | '-' if isAsciiDigit(following) => "sign not preceded by a space"
+        case ','                                  => "separator comma"
+        case ';'                                  => "separator semicolon"
+        case '(' | ')'                            => "parenthesis"
+        case _                                    => s"character '$c'"
+      unsupported(construct, line)
+    pos += operator.length
+    Token.Symbol(operator, line, spaceBehind = charAt(pos) == ' ')
 
 private[frontend] object Lexer:
   private enum Kind:

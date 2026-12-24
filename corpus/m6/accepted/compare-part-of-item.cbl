@@ -1,4 +1,4 @@
-      * A part of an item, or reference modification.
+      * A part of an item compared with a literal.
        IDENTIFICATION DIVISION.
        PROGRAM-ID. M4-COMPARE-PART-OF-ITEM.
        DATA DIVISION.

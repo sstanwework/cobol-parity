@@ -23,6 +23,12 @@ class UnreadableNumbersTest extends Checks:
       line,
     )
 
+  /** A part of an item is text, whatever the item is. A literal lands in it from the left, not by its last digits. */
+  @Test def textIntoAPartOfANumber(): Unit =
+    assertRejects("A", 11, "", "MOVE \":00000000000000000000\" TO A(1:1).", "ADD 1 TO A.")
+    assertRejects("A", 11, "", "MOVE X TO A(1:20).", "ADD 1 TO A.", "MOVE \":\" TO X.")
+    assertFine("", "MOVE \":00000000000000000000\" TO A.", "ADD 1 TO A.")
+
   @Test def textAsValue(): Unit =
     val value = s" VALUE \"$hyphen\""
     assertRejects("A", 10, value, "ADD A TO C.")

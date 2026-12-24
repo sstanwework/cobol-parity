@@ -1,4 +1,4 @@
-      * Reference modification is outside the subset.
+      * A part of an item, by reference modification.
        IDENTIFICATION DIVISION.
        PROGRAM-ID. M1-REFERENCE-MODIFICATION.
        DATA DIVISION.

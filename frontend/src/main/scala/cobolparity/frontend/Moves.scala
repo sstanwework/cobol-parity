@@ -104,11 +104,11 @@ private[frontend] final class Moves(tokens: Tokens, items: Items):
     val scale = sender match
       case n: NumericLiteral => n.scale
       case r: DataReference =>
-        items(r).`type` match
+        items.typeOf(r) match
           case n: NumericType                    => n.scale
           case _: (AlphanumericType | GroupType) => 0
       case _: (AlphanumericLiteral | FigurativeConstant) => 0
-    items(receiver).`type` match
+    items.typeOf(receiver) match
       case _: NumericType if sender == FigurativeConstant.SPACE =>
         Some(s"MOVE of SPACE to numeric item ${receiver.name}")
       case _: AlphanumericType if scale > 0 =>
