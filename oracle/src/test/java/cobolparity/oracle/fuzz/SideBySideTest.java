@@ -152,17 +152,30 @@ class SideBySideTest {
                 output);
     }
 
-    /** GnuCOBOL would run it for as long as it can. */
+    /**
+     * GnuCOBOL would run it for as long as it can. A stop at either limit is a finding, which makes its seed fail in
+     * fuzz, replay and shrink.
+     */
     @Tag("oracle")
     @Test
     void aProgramThatWeStopIsNotGivenToGnuCobol() {
         SourceProgram endless = SourceProgram.read(endless("GO TO P-1")).orElseThrow();
+        SourceProgram deep = SourceProgram.read(endless("CONTINUE")).orElseThrow();
         SourceProgram other = SourceProgram.read(endless("STOP RUN")).orElseThrow();
-        List<Trial> trials = new SideBySide(Oracle.open()).run(List.of(endless, other));
-        assertEquals(Kind.STOPPED_ON_OUR_SIDE, trials.get(0).finding().orElseThrow().kind());
-        assertEquals(new BatchResult("not given to GnuCOBOL\n", Optional.empty()), trials.get(0).reference());
-        assertEquals(Optional.empty(), trials.get(1).finding());
-        assertTrue(trials.get(1).reference().run().isPresent());
+        List<Trial> trials = new SideBySide(Oracle.open()).run(List.of(endless, deep, other));
+        assertEquals(
+                "stopped at line # after # steps, because the program may never end",
+                trials.get(0).finding().orElseThrow().signature());
+        assertEquals(
+                "stopped at line #, because # PERFORMs are open, the most that GnuCOBOL can hold",
+                trials.get(1).finding().orElseThrow().signature());
+        for (Trial stopped : trials.subList(0, 2)) {
+            assertEquals(Kind.STOPPED_ON_OUR_SIDE, stopped.finding().orElseThrow().kind());
+            assertEquals(Optional.empty(), stopped.ours());
+            assertEquals(new BatchResult("not given to GnuCOBOL\n", Optional.empty()), stopped.reference());
+        }
+        assertEquals(Optional.empty(), trials.get(2).finding());
+        assertTrue(trials.get(2).reference().run().isPresent());
     }
 
     /** The program that showed why such warnings matter. */

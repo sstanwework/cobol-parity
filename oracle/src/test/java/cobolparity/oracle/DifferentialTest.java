@@ -1,17 +1,21 @@
 package cobolparity.oracle;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
 import cobolparity.engine.Interpreter;
 import cobolparity.oracle.fuzz.ReplayCommands;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 
 /**
@@ -47,16 +51,49 @@ class DifferentialTest {
     }
 
     private static void requireIdentical(Oracle oracle, Path file) throws IOException {
-        String name = name(file);
+        requireIdentical(oracle, name(file), Files.readAllBytes(file), Interpreter.DEFAULT_MAX_STEPS);
+    }
+
+    /** Fails unless both sides finish the program with the same output and exit code. */
+    private static void requireIdentical(Oracle oracle, String name, byte[] source, long maxSteps) {
         try {
-            byte[] source = Files.readAllBytes(file);
-            Comparison comparison = Comparison.of(oracle, source, Interpreter.DEFAULT_MAX_STEPS);
+            Comparison comparison = Comparison.of(oracle, source, maxSteps);
             if (!comparison.identical()) {
                 fail(name + ": " + comparison.report() + replay(name));
             }
         } catch (RejectedByOracleException | RuntimeException e) {
             fail(name + ": " + e.getMessage() + "\n" + replay(name), e);
         }
+    }
+
+    /** A run that our side stops is a failure, never a pass, whatever GnuCOBOL would do with it. */
+    @Test
+    void aRunStoppedAtThePerformLimitFails() throws IOException {
+        String name = "m5/stopped/perform-255-open.cbl";
+        byte[] source = Files.readAllBytes(CORPUS.resolve(name));
+        AssertionError failure = assertThrows(
+                AssertionError.class,
+                () -> requireIdentical(Oracle.open(), name, source, Interpreter.DEFAULT_MAX_STEPS));
+        assertTrue(
+                failure.getMessage().startsWith(name + ": stopped at line 18, because 254 PERFORMs are open"),
+                failure.getMessage());
+    }
+
+    @Test
+    void aRunStoppedAtTheStepLimitFails() {
+        byte[] source = """
+                       IDENTIFICATION DIVISION.
+                       PROGRAM-ID. ENDLESS.
+                       PROCEDURE DIVISION.
+                       P-1.
+                           GO TO P-1.
+                """.getBytes(StandardCharsets.US_ASCII);
+        AssertionError failure = assertThrows(
+                AssertionError.class, () -> requireIdentical(Oracle.open(), "endless.cbl", source, 1000));
+        assertTrue(
+                failure.getMessage().startsWith(
+                        "endless.cbl: stopped at line 5 after 1000 steps, because the program may never end"),
+                failure.getMessage());
     }
 
     /** The command that repeats this comparison. */

@@ -94,6 +94,28 @@ class MainTest {
         assertEquals("", output());
     }
 
+    private static final String PERFORM_255 = corpus("m5/stopped/perform-255-open.cbl");
+
+    private static String stoppedAtThePerformLimit() {
+        return PERFORM_255 + ": stopped at line 18, because 254 PERFORMs are open, the most that GnuCOBOL can hold"
+                + System.lineSeparator();
+    }
+
+    @Test
+    void aRunWithTooManyOpenPerformsIsStopped() {
+        assertEquals(2, execute("run", PERFORM_255));
+        assertEquals(stoppedAtThePerformLimit(), errors());
+        assertEquals("", output());
+    }
+
+    @Test
+    @Tag("oracle")
+    void aRunStoppedAtThePerformLimitIsNotCompared() {
+        assertEquals(2, execute("diff", PERFORM_255));
+        assertEquals(stoppedAtThePerformLimit(), errors());
+        assertEquals("", output());
+    }
+
     @Test
     void aRunCanTakeAsManyStepsAsTheLimitSays() {
         assertEquals(0, execute("run", corpus("m0/accepted/hello.cbl"), "--max-steps", "2"), errors());
