@@ -11,6 +11,7 @@ import cobolparity.ir.Condition;
 import cobolparity.ir.Constant;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.Expression;
+import cobolparity.ir.FigurativeConstant;
 import cobolparity.ir.Negation;
 import cobolparity.ir.Not;
 import cobolparity.ir.NumericLiteral;
@@ -138,6 +139,7 @@ class Decision {
             case DataReference item -> state.field(item);
             case Operation operation -> throw new IllegalArgumentException("not a single operand: " + operation);
             case Negation negation -> throw new IllegalArgumentException("not a single operand: " + negation);
+            case FigurativeConstant constant -> throw new IllegalArgumentException("not beside an item: " + constant);
         };
     }
 

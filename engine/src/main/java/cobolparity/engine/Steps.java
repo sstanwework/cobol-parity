@@ -126,7 +126,7 @@ final class Steps {
         switch (statement) {
             case Display display -> steps.add(new Step.Show(display));
             case Move move -> steps.add(new Step.Copy(move));
-            case Initialize initialize -> throw new IllegalArgumentException("not yet: INITIALIZE");
+            case Initialize initialize -> steps.add(new Step.Clear(initialize));
             case Continue nothing -> steps.add(new Step.Begin(nothing));
             case StopRun stop -> steps.add(new Step.Stop(stop));
             case ArithmeticStatement arithmetic -> addCalculation(arithmetic);
@@ -162,7 +162,7 @@ final class Steps {
             if (!branch.goesOn()) {
                 ends.add(leaveRoom());
             }
-            steps.set(test, new Step.Unless(branch.condition(), end()));
+            steps.set(test, new Step.Unless(branch.condition(), choice.line(), end()));
         }
         addAll(choice.otherwise());
         jumpHereFrom(ends);
@@ -180,7 +180,7 @@ final class Steps {
                         jump, new Step.Choose(goTo, goTo.targets().stream().map(this::start).toList())));
             }
             case Exit exit -> exits(exit.part()).add(leaveRoom());
-            case Perform perform -> addLoop(perform.loop(), () -> {
+            case Perform perform -> addLoop(perform.loop(), perform.line(), () -> {
                 int open = leaveRoom();
                 whenAllHaveTheirPlace.add(() -> steps.set(
                         open, new Step.Open(perform, start(perform.first()), end(perform.last()))));
@@ -188,7 +188,7 @@ final class Steps {
             case InlinePerform perform -> {
                 LoopExits exits = new LoopExits(new ArrayList<>(), new ArrayList<>());
                 loops.push(exits);
-                addLoop(perform.loop(), () -> {
+                addLoop(perform.loop(), perform.line(), () -> {
                     addAll(perform.statements());
                     jumpHereFrom(exits.cycle());
                 });
@@ -224,8 +224,11 @@ final class Steps {
         };
     }
 
-    /** @param pass adds the steps of one pass */
-    private void addLoop(Loop loop, Runnable pass) {
+    /**
+     * @param line the line of the PERFORM
+     * @param pass adds the steps of one pass
+     */
+    private void addLoop(Loop loop, int line, Runnable pass) {
         switch (loop) {
             case Once once -> pass.run();
             case Times times -> {
@@ -239,17 +242,17 @@ final class Steps {
             case Until until when until.testAfter() -> {
                 int top = end();
                 pass.run();
-                steps.add(new Step.Unless(until.condition(), top));
+                steps.add(new Step.Unless(until.condition(), line, top));
             }
             case Until until -> {
                 int test = leaveRoom();
                 pass.run();
                 steps.add(new Step.Jump(test));
-                steps.set(test, new Step.When(until.condition(), end()));
+                steps.set(test, new Step.When(until.condition(), line, end()));
             }
             case Varying varying -> {
                 add(varying.levels().getFirst().start());
-                addLevel(varying, 0, pass);
+                addLevel(varying, 0, line, pass);
             }
         }
     }
@@ -258,7 +261,7 @@ final class Steps {
      * Adds the loop of one level of VARYING, with those inside of it. Its item has its start value already. Each pass
      * gives the next item its start value before it tests the condition of this one.
      */
-    private void addLevel(Varying varying, int number, Runnable pass) {
+    private void addLevel(Varying varying, int number, int line, Runnable pass) {
         Level level = varying.levels().get(number);
         boolean isInnermost = number == varying.levels().size() - 1;
         int top = end();
@@ -269,14 +272,14 @@ final class Steps {
         if (isInnermost) {
             pass.run();
         } else {
-            addLevel(varying, number + 1, pass);
+            addLevel(varying, number + 1, line, pass);
         }
         if (varying.testAfter()) {
             test = leaveRoom();
         }
         add(level.step());
         steps.add(new Step.Jump(top));
-        steps.set(test, new Step.When(level.until(), end()));
+        steps.set(test, new Step.When(level.until(), line, end()));
     }
 
     /** Adds a step that has to know where a later one stands. Returns its position, to be filled afterwards. */

@@ -26,6 +26,7 @@ object Meaning:
   private def side(comparand: Comparand): String = comparand match
     case text: AlphanumericLiteral => s"'${text.value}'"
     case e: Expression             => expression(e)
+    case f: FigurativeConstant     => f.toString
 
   def expression(e: Expression): String = e match
     case n: NumericLiteral   => number(n)

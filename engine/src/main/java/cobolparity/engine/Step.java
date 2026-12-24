@@ -4,6 +4,7 @@ import cobolparity.ir.ArithmeticStatement;
 import cobolparity.ir.Condition;
 import cobolparity.ir.Display;
 import cobolparity.ir.GoToDepending;
+import cobolparity.ir.Initialize;
 import cobolparity.ir.Move;
 import cobolparity.ir.Perform;
 import cobolparity.ir.Statement;
@@ -20,17 +21,19 @@ sealed interface Step {
 
     record Copy(Move statement) implements Step {}
 
+    record Clear(Initialize statement) implements Step {}
+
     /** A statement begins that has other steps behind this one, or that does nothing. */
     record Begin(Statement statement) implements Step {}
 
     /** Calculates and stores, and goes on with one of the two SIZE ERROR phrases, or behind them. */
     record Calculate(ArithmeticStatement statement, int onSizeError, int notOnSizeError) implements Step {}
 
-    /** Goes on with {@code to} if the condition is true. */
-    record When(Condition condition, int to) implements Step {}
+    /** Goes on with {@code to} if the condition is true. @param line the line of the statement it belongs to */
+    record When(Condition condition, int line, int to) implements Step {}
 
-    /** Goes on with {@code to} if the condition is false. */
-    record Unless(Condition condition, int to) implements Step {}
+    /** Goes on with {@code to} if the condition is false. @param line the line of the statement it belongs to */
+    record Unless(Condition condition, int line, int to) implements Step {}
 
     record Jump(int to) implements Step {}
 

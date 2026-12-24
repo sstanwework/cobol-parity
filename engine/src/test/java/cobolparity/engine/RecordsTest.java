@@ -1,0 +1,444 @@
+package cobolparity.engine;
+
+import static cobolparity.engine.Items.ZERO;
+import static cobolparity.engine.Items.at;
+import static cobolparity.engine.Items.filler;
+import static cobolparity.engine.Items.group;
+import static cobolparity.engine.Items.number;
+import static cobolparity.engine.Items.part;
+import static cobolparity.engine.Items.partToTheEnd;
+import static cobolparity.engine.Items.ref;
+import static cobolparity.engine.Items.text;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import cobolparity.ir.AlphanumericLiteral;
+import cobolparity.ir.Compute;
+import cobolparity.ir.Condition;
+import cobolparity.ir.DataItem;
+import cobolparity.ir.DataReference;
+import cobolparity.ir.Display;
+import cobolparity.ir.DivideWithRemainder;
+import cobolparity.ir.Expression;
+import cobolparity.ir.FigurativeConstant;
+import cobolparity.ir.Initialize;
+import cobolparity.ir.InlinePerform;
+import cobolparity.ir.Move;
+import cobolparity.ir.NumericLiteral;
+import cobolparity.ir.Operand;
+import cobolparity.ir.Operation;
+import cobolparity.ir.Operator;
+import cobolparity.ir.Program;
+import cobolparity.ir.Receiver;
+import cobolparity.ir.Relation;
+import cobolparity.ir.RelationalOperator;
+import cobolparity.ir.Sender;
+import cobolparity.ir.SizeErrorPhrases;
+import cobolparity.ir.Statement;
+import cobolparity.ir.Until;
+import cobolparity.ir.Update;
+import cobolparity.runtime.Field;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Groups, tables, redefinitions, references and INITIALIZE. Where a run ends, every expected value is GnuCOBOL's, from
+ * a probe program that does the same. Where it stops, the stop is ours: ADR-0008 says when.
+ */
+class RecordsTest {
+
+    private static String run(List<DataItem> items, Statement... statements) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        Interpreter.run(new Program("TEST", items, List.of(statements)), out);
+        return out.toString(StandardCharsets.ISO_8859_1);
+    }
+
+    private static RunStoppedException stop(List<DataItem> items, Statement... statements) {
+        return assertThrows(RunStoppedException.class, () -> run(items, statements));
+    }
+
+    /** DISPLAY of items and texts, each item between brackets. */
+    private static Display show(Operand... operands) {
+        List<Operand> all = new ArrayList<>();
+        for (Operand operand : operands) {
+            if (operand instanceof DataReference) {
+                all.add(new AlphanumericLiteral("["));
+                all.add(operand);
+                all.add(new AlphanumericLiteral("]"));
+            } else {
+                all.add(operand);
+            }
+        }
+        return new Display(all, true, 1);
+    }
+
+    private static Move move(Sender sender, DataReference... receivers) {
+        return new Move(sender, List.of(receivers), 1);
+    }
+
+    private static AlphanumericLiteral quoted(String value) {
+        return new AlphanumericLiteral(value);
+    }
+
+    private static NumericLiteral whole(int value) {
+        return new NumericLiteral(NumericLiteral.Sign.NONE, Integer.toString(value), 0);
+    }
+
+    private static List<Receiver> receivers(DataReference... items) {
+        return Stream.of(items).map(item -> new Receiver(item, false)).toList();
+    }
+
+    // Start values
+
+    @Test
+    void eachRecordStartsLikeGnuCobols() throws IOException {
+        List<DataItem> items = Items.records(
+                group(1, "G1", text(5, "A", 2), number(5, "N", 3), filler(5, 2), number(5, DataItem.FILLER, 2),
+                        number(5, "S", 3, 1, true)),
+                group(1, "G3", text(5, "A", 2), number(5, "N", 3)).value("AB"),
+                group(1, "G4", text(5, "A", 2), number(5, "N", 3)).value(ZERO),
+                group(1, "G5", text(5, "A", 2), number(5, "N", 3)).value(FigurativeConstant.SPACE),
+                group(1, "G6",
+                        group(5, "T", Items.text(10, "TA", 1).value("Q"), number(10, "TN", 1).value(whole(7)))
+                                .occurs(3),
+                        filler(5, 3).value("END")),
+                group(1, "G7", group(5, "H", Items.text(10, "HA", 1)), number(5, "HN", 2).value(whole(42))),
+                group(1, "G8", Items.text(5, "T8", 1).occurs(3)).value("XYZ"),
+                Items.text(1, "R1", 2).value("12"),
+                Items.text(1, "R2", 5).redefining(),
+                number(1, "R3", 2),
+                Items.text(1, "R4", 4).redefining(),
+                group(1, "R5", Items.text(5, "R5A", 2).value("AB")),
+                group(1, "R6", Items.text(5, "R6A", 3), Items.text(5, "R6B", 2)).redefining());
+        assertEquals(
+                "[  000  00000][AB   ][00000][     ][Q7Q7Q7END][ 42][XYZ][12\0\0\0][00\0\0][AB\0\0\0]\n",
+                run(items, show(ref("G1"), ref("G3"), ref("G4"), ref("G5"), ref("G6"), ref("G7"), ref("G8"),
+                        ref("R2"), ref("R4"), ref("R6"))));
+    }
+
+    @Test
+    void whatARunLeavesBehindIsTheRecordsOneAfterTheOther() throws IOException {
+        Program program = new Program("TEST", Items.records(
+                Items.text(1, "A", 2).value("AB"),
+                Items.text(1, "B", 3).redefining(),
+                group(1, "G", number(5, "N", 2).value(whole(7)), Items.text(5, "X", 1))), List.of());
+        FinishedRun run = Interpreter.observe(program, new ByteArrayOutputStream(), RunObserver.NONE);
+        assertEquals("AB\0" + "07 ", new String(run.workingStorage(), StandardCharsets.ISO_8859_1));
+    }
+
+    @Test
+    void anObserverSeesEachRecordOnce() throws IOException {
+        Program program = new Program("TEST", Items.records(
+                Items.text(1, "A", 2).value("AB"),
+                Items.text(1, "B", 3).redefining(),
+                number(1, "N", 2),
+                group(1, "G", Items.text(5, "X", 1))), List.of());
+        List<String> seen = new ArrayList<>();
+        Interpreter.observe(program, new ByteArrayOutputStream(), new RunObserver() {
+            @Override
+            public void started(DataItem item, Field field) {
+                seen.add(item.name() + " " + field.type() + " "
+                        + new String(field.bytes(), StandardCharsets.ISO_8859_1));
+            }
+        });
+        assertEquals(
+                List.of("A GroupType[length=3] AB\0", "N NumericType[digits=2, scale=0, signed=false] 00",
+                        "G GroupType[length=1]  "),
+                seen);
+    }
+
+    // References
+
+    /** 01 TB VALUE "3A2B1C". 05 TE OCCURS 3. 10 TK PIC 9. 10 TX PIC X. 01 I PIC 9 VALUE 2. */
+    private static final List<DataItem> TABLE = Items.records(
+            group(1, "TB", group(5, "TE", number(10, "TK", 1), Items.text(10, "TX", 1)).occurs(3)).value("3A2B1C"),
+            number(1, "I", 1).value(whole(2)));
+
+    private static DataReference tk(cobolparity.ir.Index index) {
+        return ref("TK OF TE OF TB", index);
+    }
+
+    private static DataReference tx(cobolparity.ir.Index index) {
+        return ref("TX OF TE OF TB", index);
+    }
+
+    private static DataReference te(cobolparity.ir.Index index) {
+        return ref("TE OF TB", index);
+    }
+
+    private static final DataReference I = ref("I");
+
+    @Test
+    void everyFormOfSubscriptFindsItsElement() throws IOException {
+        assertEquals(
+                "[2][B][1C][3][A][A2B][B]\n",
+                run(TABLE, show(
+                        tk(at(2)), tx(at(I)), te(at(I, 1)), tk(at(I, -1)), tx(at(tk(at(3)))),
+                        part(ref("TB"), at(2), at(3)), part(te(at(I)), at(2), at(1)))));
+    }
+
+    @Test
+    void insideTheRecordGnuCobolsArithmeticHolds() throws IOException {
+        List<DataItem> items = Items.records(
+                group(1, "R", group(5, "A", Items.text(10, "C", 1).occurs(3)).occurs(2)).value("ABCDEF"),
+                group(1, "S", Items.text(5, "H", 1).value("H"), Items.text(5, "T", 1).occurs(3).value("T")),
+                group(1, "U", Items.text(5, "X", 6).value("ABCDEF"), Items.text(5, "Y", 2).value("GH")));
+        assertEquals(
+                "[D][H][EFG][DEF]\n",
+                run(items, show(
+                        ref("C OF A OF R", at(1), at(4)), ref("T OF S", at(0)), part(ref("X OF U"), at(5), at(3)),
+                        partToTheEnd(ref("R"), at(4)))));
+    }
+
+    @Test
+    void aReferenceOfLengthZeroTouchesNothingWhereverItStarts() throws IOException {
+        List<DataItem> items = Items.records(
+                Items.text(1, "X", 5).value("ABCDE"),
+                number(1, "N", 5).value(whole(12345)),
+                number(1, "L", 1),
+                number(1, "K", 4).value(whole(9999)));
+        DataReference empty = part(ref("X"), at(ref("K")), at(ref("L")));
+        assertEquals(
+                "[]\n[ABCDE]\n[     ][00000]\n[]\n",
+                run(items,
+                        show(empty), move(quoted("Z"), empty), show(ref("X")),
+                        move(part(ref("X"), at(2), at(ref("L"))), ref("X")),
+                        move(part(ref("X"), at(1), at(ref("L"))), ref("N")),
+                        show(ref("X"), ref("N")), show(partToTheEnd(ref("X"), at(6)))));
+    }
+
+    @Test
+    void aReferenceOutsideItsRecordStopsTheRun() {
+        List<DataItem> items = Items.records(
+                group(1, "R", number(5, "T", 1).occurs(4)), number(1, "K", 1), number(1, "J", 9));
+        Display beyond = new Display(List.of(ref("T OF R", at(ref("K")))), true, 7);
+        assertEquals(
+                "stopped at line 7, because T OF R(K) takes bytes 0 to 0 of a record of 4, and GnuCOBOL's result"
+                        + " depends on memory it does not own",
+                stop(items, beyond).getMessage());
+        assertEquals(
+                "stopped at line 7, because T OF R(K) takes bytes 5 to 5 of a record of 4, and GnuCOBOL's result"
+                        + " depends on memory it does not own",
+                stop(items, move(whole(5), ref("K")), beyond).getMessage());
+        assertEquals(
+                "stopped at line 7, because R(2:K + 1) takes bytes 2 to 5 of a record of 4, and GnuCOBOL's result"
+                        + " depends on memory it does not own",
+                stop(items, move(whole(3), ref("K")),
+                        new Display(List.of(part(ref("R"), at(2), at(ref("K"), 1))), true, 7)).getMessage());
+    }
+
+    @Test
+    void aPartOfThePlaceThatDoesNotFitIn32BitsStopsTheRun() {
+        // 8 times (268435457 - 1) is 2 to the 31st, and -2147483647 - 1 takes it back to the first byte. GnuCOBOL's
+        // products of 32 bits overflow on the way.
+        List<DataItem> wide = Items.records(
+                group(1, "W", group(5, "E", Items.text(10, "C", 1).occurs(8)).occurs(2)),
+                number(1, "J", 9).value(whole(268435457)),
+                number(1, "K", 10, 0, true).value(new NumericLiteral(NumericLiteral.Sign.MINUS, "2147483647", 0)));
+        assertEquals(
+                "stopped at line 7, because C OF E OF W(J K) lies further from its record than GnuCOBOL can count in"
+                        + " 32 bits",
+                stop(wide, new Display(List.of(ref("C OF E OF W", at(ref("J")), at(ref("K")))), true, 7))
+                        .getMessage());
+    }
+
+    @Test
+    void aNegativeLengthStopsTheRun() {
+        List<DataItem> items = Items.records(Items.text(1, "X", 5), number(1, "L", 1).value(whole(1)));
+        assertEquals(
+                "stopped at line 4, because X(1:L - 2) has the length -1, and GnuCOBOL reads memory it does not own"
+                        + " with that",
+                stop(items, new Display(List.of(part(ref("X"), at(1), at(ref("L"), -2))), true, 4)).getMessage());
+        assertEquals(
+                "stopped at line 4, because X(L:) has the length -2, and GnuCOBOL reads memory it does not own with"
+                        + " that",
+                stop(items, move(whole(8), ref("L")),
+                        new Display(List.of(partToTheEnd(ref("X"), at(ref("L")))), true, 4)).getMessage());
+    }
+
+    @Test
+    void aConditionStopsWithTheLineOfItsStatement() {
+        List<DataItem> items = Items.records(group(1, "R", Items.text(5, "T", 1).occurs(3)), number(1, "K", 1));
+        Condition found = new Relation(ref("T OF R", at(ref("K"))), RelationalOperator.EQUAL, quoted("X"));
+        Statement next = new Update(Operator.ADD, whole(1), receivers(ref("K")), SizeErrorPhrases.NONE, 6);
+        Statement loop = new InlinePerform(List.of(next), new Until(false, found), 5);
+        assertEquals(
+                "stopped at line 5, because T OF R(K) takes bytes 0 to 0 of a record of 3, and GnuCOBOL's result"
+                        + " depends on memory it does not own",
+                stop(items, loop).getMessage());
+        assertEquals(
+                "stopped at line 5, because T OF R(K) takes bytes 4 to 4 of a record of 3, and GnuCOBOL's result"
+                        + " depends on memory it does not own",
+                stop(items, move(whole(1), ref("K")), loop).getMessage());
+    }
+
+    @Test
+    void zeroBesideAPartOfVariableLengthTakesItsLength() throws IOException {
+        List<DataItem> items = Items.records(Items.text(1, "X", 5).value("000AB"), number(1, "L", 1));
+        DataReference first = part(ref("X"), at(1), at(ref("L")));
+        Relation isZero = new Relation(first, RelationalOperator.EQUAL, FigurativeConstant.ZERO);
+        Relation zeroIs = new Relation(FigurativeConstant.ZERO, RelationalOperator.EQUAL, first);
+        List<Statement> statements = new ArrayList<>();
+        for (int length : new int[] {0, 3, 4}) {
+            statements.add(move(whole(length), ref("L")));
+            statements.add(new cobolparity.ir.Choice(
+                    List.of(new cobolparity.ir.Branch(isZero, List.of(show(quoted("Y"))), false)),
+                    List.of(show(quoted("N"))), 1));
+            statements.add(new cobolparity.ir.Choice(
+                    List.of(new cobolparity.ir.Branch(zeroIs, List.of(show(quoted("Y"))), false)),
+                    List.of(show(quoted("N"))), 1));
+        }
+        assertEquals("Y\nY\nY\nY\nN\nN\n", run(items, statements.toArray(Statement[]::new)));
+    }
+
+    // When places are found
+
+    /** 01 R. 05 T PIC 9 OCCURS 5. 01 I PIC 9. */
+    private static final List<DataItem> DIGITS =
+            Items.records(group(1, "R", number(5, "T", 1).occurs(5)), number(1, "I", 1));
+
+    private static DataReference t(cobolparity.ir.Index index) {
+        return ref("T OF R", index);
+    }
+
+    /** Runs the statement with R holding {@code digits} and I holding 1, and shows both. */
+    private static String afterwards(String digits, Statement statement) throws IOException {
+        return run(DIGITS, move(quoted(digits), ref("R")), move(whole(1), I), statement,
+                new Display(List.of(ref("R"), quoted(" "), I), true, 1));
+    }
+
+    private static Expression sum(Expression left, Expression right) {
+        return new Operation(Operator.ADD, left, right);
+    }
+
+    @Test
+    void aMoveFindsItsSenderOnceAndEachReceiverAfterTheOnesInFront() throws IOException {
+        assertEquals("31320 3\n", afterwards("31020", move(t(at(I)), I, t(at(I)))));
+        assertEquals(
+                "3A2B13 3\n",
+                run(TABLE, move(whole(1), I), move(tk(at(I)), I, tx(at(I))), new Display(
+                        List.of(ref("TB"), quoted(" "), I), true, 1)));
+        List<DataItem> five = Items.records(Items.text(1, "R", 5).value("12345"), number(1, "I", 1).value(whole(2)));
+        assertEquals(
+                "[12323]\n",
+                run(five, move(part(ref("R"), at(I), at(2)), part(ref("R"), at(4), at(2)), part(ref("R"), at(I), at(1))),
+                        show(ref("R"))));
+    }
+
+    @Test
+    void aSingleOperandIsFoundAgainForEachReceiver() throws IOException {
+        assertEquals("31040 4\n", afterwards("31020",
+                new Update(Operator.ADD, t(at(I)), receivers(I, t(at(I))), SizeErrorPhrases.NONE, 1)));
+        assertEquals("30020 2\n", afterwards("31020",
+                new Update(Operator.SUBTRACT, t(at(I)), receivers(I, t(at(I))), SizeErrorPhrases.NONE, 1)));
+        assertEquals("32440 3\n", afterwards("32240",
+                new Update(Operator.MULTIPLY, t(at(I)), receivers(I, t(at(I))), SizeErrorPhrases.NONE, 1)));
+    }
+
+    @Test
+    void aResultOfSeveralOperandsIsWorkedOutOnce() throws IOException {
+        assertEquals("31024 5\n", afterwards("31020", new Update(
+                Operator.ADD, sum(t(at(I)), t(at(2))), receivers(I, t(at(I))), SizeErrorPhrases.NONE, 1)));
+        assertEquals("31040 4\n", afterwards("31020",
+                new Compute(sum(t(at(I)), whole(1)), receivers(I, t(at(I))), SizeErrorPhrases.NONE, 1)));
+        assertEquals("31040 4\n", afterwards("31020",
+                new Compute(sum(I, t(at(I))), receivers(I, t(at(I))), SizeErrorPhrases.NONE, 1)));
+    }
+
+    @Test
+    void theRemainderIsFoundAfterTheQuotientIsStored() throws IOException {
+        assertEquals("31020 2\n", afterwards("35020", new DivideWithRemainder(
+                whole(7), t(at(I)), new Receiver(I, false), t(at(I)), SizeErrorPhrases.NONE, 1)));
+    }
+
+    // Moves that overlap
+
+    /** 01 G VALUE "12345678". 05 G0 PIC X. 05 N4 PIC 9(4). 05 G5 PIC X(3). 01 G2 REDEFINES G. 05 M5 PIC 9(5). */
+    private static final List<DataItem> OVERLAPPING = Items.records(
+            group(1, "G", Items.text(5, "G0", 1), number(5, "N4", 4), Items.text(5, "G5", 3)).value("12345678"),
+            group(1, "G2", number(5, "M5", 5), filler(5, 3)).redefining(),
+            group(1, "T", number(5, "TN", 3, 0, true).occurs(3)).value("-01-02-03"),
+            number(1, "I", 1).value(whole(2)),
+            number(1, "J", 1).value(whole(2)));
+
+    @Test
+    void aMoveThatOverlapsWithANumberStopsTheRun() {
+        assertEquals(
+                "stopped at line 3, because N4 OF G and M5 OF G2 share bytes, and GnuCOBOL's result depends on the"
+                        + " order in which it moves a number",
+                stop(OVERLAPPING, new Move(ref("N4 OF G"), List.of(ref("M5 OF G2")), 3)).getMessage());
+        // T(2:4) takes bytes 2 to 5, and TN(2) bytes 4 to 6.
+        assertEquals(
+                "stopped at line 3, because T(I:4) and TN OF T(J) share bytes, and GnuCOBOL's result depends on the"
+                        + " order in which it moves a number",
+                stop(OVERLAPPING, new Move(
+                        part(ref("T"), at(ref("I")), at(4)), List.of(ref("TN OF T", at(ref("J")))), 3))
+                        .getMessage());
+    }
+
+    @Test
+    void anItemMovedToItselfKeepsItsBytesAndTextThatOverlapsIsCopiedFirst() throws IOException {
+        assertEquals(
+                "[12345678][-01-02-03]\n[11234578]\n",
+                run(OVERLAPPING,
+                        move(ref("M5 OF G2"), ref("M5 OF G2")),
+                        move(ref("TN OF T", at(ref("I"))), ref("TN OF T", at(ref("J")))),
+                        show(ref("G"), ref("T")),
+                        move(part(ref("G"), at(1), at(5)), part(ref("G"), at(2), at(5))),
+                        show(ref("G"))));
+    }
+
+    // INITIALIZE
+
+    /** The record of the probe: 01 G with A, N, FILLER, F7, R REDEFINES F7, T OCCURS 2, H with HB REDEFINES HA. */
+    private static final List<DataItem> TO_CLEAR = Items.records(
+            group(1, "G",
+                    Items.text(5, "A", 2).value("AB"),
+                    number(5, "N", 3, 1, true).value(new NumericLiteral(NumericLiteral.Sign.MINUS, "15", 1)),
+                    filler(5, 2).value("FF"),
+                    number(5, "F7", 1).value(whole(7)),
+                    Items.text(5, "R", 1).redefining(),
+                    group(5, "T", Items.text(10, "TA", 1).value("Q"), number(10, "TN", 1).value(whole(5))).occurs(2),
+                    group(5, "H", Items.text(10, "HA", 1).value("H"), number(10, "HB", 1).redefining())),
+            group(1, "GR", number(5, "GRA", 3)).redefining(),
+            Items.text(1, "X", 3).value("XYZ"),
+            number(1, "Y", 3).value(whole(123)),
+            number(1, "I", 1).value(whole(2)),
+            Items.text(1, "L", 2).value("LL"),
+            Items.text(1, "LR", 4).redefining());
+
+    private static Initialize initialize(DataReference... items) {
+        return new Initialize(List.of(items), 1);
+    }
+
+    private static final Move STARS = move(quoted("*************"), ref("G"));
+
+    @Test
+    void initializeClearsWhatGnuCobolClears() throws IOException {
+        assertEquals(
+                "[AB01uFF7Q5Q5H]\n[  000FF0 0 0 ]\n[********** 0*][   ][000]\n[000**********]\n[************ ]\n"
+                        + "[************0]\n[  *******0***]\n[    ]\n[******** 0***][0]\n",
+                run(TO_CLEAR,
+                        show(ref("G")), initialize(ref("G")), show(ref("G")),
+                        STARS, initialize(ref("T OF G", at(ref("I"))), ref("X"), ref("Y")),
+                        show(ref("G"), ref("X"), ref("Y")),
+                        STARS, initialize(ref("GR")), show(ref("G")),
+                        STARS, initialize(ref("H OF G")), show(ref("G")),
+                        STARS, initialize(ref("HB OF H OF G")), show(ref("G")),
+                        STARS, initialize(ref("TN OF T OF G", at(1)), ref("A OF G")), show(ref("G")),
+                        initialize(ref("LR")), show(ref("LR")),
+                        move(whole(0), ref("I")), STARS, initialize(ref("I"), ref("T OF G", at(ref("I"), 1))),
+                        show(ref("G"), ref("I"))));
+    }
+
+    @Test
+    void initializeFillsAPartWithSpacesEvenInANumber() throws IOException {
+        List<DataItem> items = Items.records(number(1, "N", 3).value(whole(123)));
+        assertEquals("[1 3]\n", run(items, initialize(part(ref("N"), at(2), at(1))), show(ref("N"))));
+    }
+}

@@ -4,30 +4,64 @@ import cobolparity.ir.AlphanumericLiteral;
 import cobolparity.ir.AlphanumericType;
 import cobolparity.ir.DataItem;
 import cobolparity.ir.DataReference;
+import cobolparity.ir.DataType;
 import cobolparity.ir.FigurativeConstant;
 import cobolparity.ir.GroupType;
+import cobolparity.ir.Index;
 import cobolparity.ir.InitialValue;
 import cobolparity.ir.NumericLiteral;
 import cobolparity.ir.NumericType;
+import cobolparity.ir.ReferenceModification;
 import cobolparity.ir.Sender;
 import cobolparity.runtime.Field;
 import cobolparity.runtime.Move;
+import cobolparity.runtime.Numbers;
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.function.BiConsumer;
+import java.util.stream.Collectors;
 
 /**
  * The data items of one run. A record is an item at level 01 or 77 together with the items that redefine it. Each
- * record has a byte array of its own, as large as the largest of its items. docs/adr/0008-records-and-tables.md gives
- * the reasons.
+ * record has a byte array of its own, as large as the largest of its items. A reference is found anew each time it is
+ * used, with GnuCOBOL's arithmetic, and the run stops if it leaves its record. docs/adr/0008-records-and-tables.md
+ * gives the reasons.
  */
 final class WorkingStorage {
     /** The records in source order. */
-    private final List<byte[]> records = new ArrayList<>();
+    private final List<Record> records = new ArrayList<>();
 
-    private final Map<String, Field> fields = new HashMap<>();
+    /** Where each item lies that a reference can name, by the name that references give it. */
+    private final Map<String, Place> places = new HashMap<>();
+
+    /** The line of the statement whose references are being found. A stop names it. */
+    private int line;
+
+    /**
+     * @param item the original item at level 01 or 77
+     * @param items how many items at that level share the record
+     */
+    private record Record(DataItem item, int items, byte[] bytes) {}
+
+    /**
+     * An item that a reference can name. Its first occurrence starts at its offset, with every subscript 1.
+     *
+     * @param record the bytes of its record
+     * @param tables the size of one occurrence of each table the item lies in, from the outermost one. The item is the
+     *     last of them if it has OCCURS itself
+     */
+    private record Place(DataItem item, byte[] record, List<Integer> tables) {}
+
+    /** Where a reference points now. Its type has length 0 only for a reference modification. */
+    private record Location(byte[] record, int offset, DataType type) {
+        Field field() {
+            return new Field(record, offset, type);
+        }
+    }
 
     /**
      * Lays out the records and gives each item the value it has when the program starts. A record holds binary zeros
@@ -35,29 +69,26 @@ final class WorkingStorage {
      */
     WorkingStorage(List<DataItem> items) {
         for (List<DataItem> record : records(items)) {
-            byte[] bytes = new byte[record.stream().mapToInt(item -> item.type().length()).max().orElseThrow()];
-            records.add(bytes);
+            byte[] bytes = new byte[record.stream().mapToInt(WorkingStorage::size).max().orElseThrow()];
+            records.add(new Record(record.getFirst(), record.size(), bytes));
             for (DataItem item : record) {
-                Field field = new Field(bytes, 0, item.type());
-                if (!item.redefines()) {
-                    item.value().ifPresentOrElse(value -> start(field, value), () -> startWithoutValue(field));
-                }
-                fields.put(item.name(), field);
+                addPlaces(item, "", bytes, List.of());
             }
+            start(record.getFirst(), bytes, 0);
         }
     }
 
     /** Gives each record bytes that it had before. @param bytes as {@link #bytes()} returns them */
     WorkingStorage(List<DataItem> items, byte[] bytes) {
         this(items);
-        int size = records.stream().mapToInt(record -> record.length).sum();
+        int size = records.stream().mapToInt(record -> record.bytes().length).sum();
         if (bytes.length != size) {
             throw new IllegalArgumentException(bytes.length + " bytes for " + size);
         }
         int offset = 0;
-        for (byte[] record : records) {
-            System.arraycopy(bytes, offset, record, 0, record.length);
-            offset += record.length;
+        for (Record record : records) {
+            System.arraycopy(bytes, offset, record.bytes(), 0, record.bytes().length);
+            offset += record.bytes().length;
         }
     }
 
@@ -73,29 +104,257 @@ final class WorkingStorage {
         return records;
     }
 
+    /** How many bytes an item at level 01 or 77 takes in its record, with all its occurrences. */
+    private static int size(DataItem item) {
+        return Math.multiplyExact(item.type().length(), item.occurs().orElse(1));
+    }
+
+    /** @param qualifiers what follows the name of the item in a reference, such as {@code " OF G OF R"} */
+    private void addPlaces(DataItem item, String qualifiers, byte[] record, List<Integer> tables) {
+        List<Integer> inside = tables;
+        if (item.occurs().isPresent()) {
+            List<Integer> more = new ArrayList<>(tables);
+            more.add(item.type().length());
+            inside = List.copyOf(more);
+        }
+        String below = qualifiers;
+        if (!item.name().equals(DataItem.FILLER)) {
+            String name = item.name() + qualifiers;
+            places.put(name, new Place(item, record, inside));
+            below = " OF " + name;
+        }
+        for (DataItem inner : item.items()) {
+            addPlaces(inner, below, record, inside);
+        }
+    }
+
     /** A copy of every record's bytes, one record after the other in source order. */
     byte[] bytes() {
         ByteArrayOutputStream all = new ByteArrayOutputStream();
-        records.forEach(all::writeBytes);
+        records.forEach(record -> all.writeBytes(record.bytes()));
         return all.toByteArray();
     }
 
-    Field field(DataReference reference) {
-        Field field = fields.get(reference.name());
-        if (field == null) {
-            throw new IllegalArgumentException("no data item " + reference.name());
+    /**
+     * Calls {@code action} for each record, in source order, with its original item and a field over all its bytes. The
+     * field has the type of that item if it is alone in the record, otherwise it is a group.
+     */
+    void forEachRecord(BiConsumer<DataItem, Field> action) {
+        for (Record record : records) {
+            DataType type = record.items() == 1 ? record.item().type() : new GroupType(record.bytes().length);
+            action.accept(record.item(), new Field(record.bytes(), 0, type));
         }
-        return field;
     }
 
-    /** {@code MOVE sender TO receiver}. */
-    void move(Sender sender, DataReference receiver) {
+    /** From now on, references are found for the statement on this line. */
+    void at(int line) {
+        this.line = line;
+    }
+
+    /** The type of an item, whatever its subscripts. */
+    DataType typeOf(DataReference reference) {
+        return place(reference).item().type();
+    }
+
+    /**
+     * The bytes a reference stands for now.
+     *
+     * @throws RunStoppedException if one of them lies outside its record, or if the length is negative
+     */
+    Field field(DataReference reference) {
+        return locate(reference).field();
+    }
+
+    /**
+     * The field of a sender, found now. Reading its bytes later reads what it holds then. A figurative constant has
+     * none.
+     */
+    Optional<Field> find(Sender sender) {
+        return switch (sender) {
+            case DataReference item -> Optional.of(field(item));
+            case AlphanumericLiteral literal -> Optional.of(Field.of(literal));
+            case NumericLiteral literal -> Optional.of(Field.of(literal));
+            case FigurativeConstant constant -> Optional.empty();
+        };
+    }
+
+    /**
+     * {@code MOVE sender TO receiver}, with the field that the sender was found at.
+     *
+     * @param from as {@link #find} gave it for the sender
+     * @throws RunStoppedException if the two share bytes and one of them is a number
+     */
+    void move(Sender sender, Optional<Field> from, DataReference receiver) {
         Field to = field(receiver);
         switch (sender) {
-            case DataReference item -> Move.move(field(item), to);
-            case AlphanumericLiteral literal -> Move.moveLiteral(Field.of(literal), to);
-            case NumericLiteral literal -> Move.moveLiteral(Field.of(literal), to);
+            case DataReference item -> {
+                if (Move.overlapsWithANumber(from.orElseThrow(), to)) {
+                    throw RunStoppedException.overlappingMove(describe(item), describe(receiver), line);
+                }
+                Move.move(from.orElseThrow(), to);
+            }
+            case AlphanumericLiteral literal -> Move.moveLiteral(from.orElseThrow(), to);
+            case NumericLiteral literal -> Move.moveLiteral(from.orElseThrow(), to);
             case FigurativeConstant constant -> fill(to, constant);
+        }
+    }
+
+    /**
+     * {@code INITIALIZE reference}: text becomes spaces and numbers zeros, in every item below and every occurrence.
+     * Elementary FILLER items keep their bytes, and so does every redefinition below the item. A reference modification
+     * becomes spaces.
+     */
+    void initialize(DataReference reference) {
+        Location location = locate(reference);
+        if (reference.part().isPresent()) {
+            Move.moveSpaces(location.field());
+        } else {
+            clear(place(reference).item(), location.record(), location.offset());
+        }
+    }
+
+    private Place place(DataReference reference) {
+        Place place = places.get(reference.name());
+        if (place == null) {
+            throw new IllegalArgumentException("no data item " + reference.name());
+        }
+        if (reference.subscripts().size() != place.tables().size()) {
+            throw new IllegalArgumentException(reference.subscripts().size() + " subscripts for " + reference.name());
+        }
+        return place;
+    }
+
+    /**
+     * Works out a place as GnuCOBOL does: the first byte of the item, plus each subscript less one times the size of an
+     * occurrence, plus the start of the reference modification less one. GnuCOBOL does each of these products with
+     * 32-bit integers, so one that does not fit there stops the run too.
+     */
+    private Location locate(DataReference reference) {
+        Place place = place(reference);
+        DataItem item = place.item();
+        long offset = item.offset();
+        boolean fits = true;
+        for (int i = reference.subscripts().size() - 1; i >= 0; i--) {
+            long term = ((long) subscript(reference.subscripts().get(i)) - 1) * place.tables().get(i);
+            fits &= isInt(term);
+            offset += term;
+        }
+        long length = item.type().length();
+        if (reference.part().isPresent()) {
+            ReferenceModification part = reference.part().get();
+            long before = (long) subscript(part.start()) - 1;
+            fits &= isInt(before);
+            offset += before;
+            length = part.length().isPresent() ? length(part.length().get()) : length - before;
+            if (length < 0) {
+                throw RunStoppedException.negativeLength(describe(reference), length, line);
+            }
+            if (length == 0) {
+                // No byte is touched, wherever it starts.
+                return new Location(place.record(), 0, new AlphanumericType(0));
+            }
+            fits &= isInt(length);
+        }
+        if (!fits) {
+            throw RunStoppedException.tooFarForThirtyTwoBits(describe(reference), line);
+        }
+        int size = place.record().length;
+        if (offset < 0 || offset + length > size) {
+            throw RunStoppedException.outsideItsRecord(describe(reference), offset + 1, offset + length, size, line);
+        }
+        DataType type = reference.part().isPresent() ? new AlphanumericType((int) length) : item.type();
+        return new Location(place.record(), (int) offset, type);
+    }
+
+    private static boolean isInt(long number) {
+        return number >= Integer.MIN_VALUE && number <= Integer.MAX_VALUE;
+    }
+
+    /** A subscript or a start. A plain item is read in another way than an item with a literal. */
+    private int subscript(Index index) {
+        return switch (index) {
+            case Index.Literal literal -> literal.value();
+            case Index.Item item -> Numbers.readSubscript(field(item.item()));
+            case Index.Sum sum -> Numbers.readChoice(field(sum.item())) + sum.addend();
+        };
+    }
+
+    /** The length of a reference modification. A plain item is read like the item of a sum. */
+    private int length(Index index) {
+        return switch (index) {
+            case Index.Literal literal -> literal.value();
+            case Index.Item item -> Numbers.readChoice(field(item.item()));
+            case Index.Sum sum -> Numbers.readChoice(field(sum.item())) + sum.addend();
+        };
+    }
+
+    /** A reference about as it is written, such as {@code T OF R(I + 1)(2:L)}. */
+    static String describe(DataReference reference) {
+        StringBuilder text = new StringBuilder(reference.name());
+        if (!reference.subscripts().isEmpty()) {
+            text.append(reference.subscripts().stream()
+                    .map(WorkingStorage::describe)
+                    .collect(Collectors.joining(" ", "(", ")")));
+        }
+        reference.part().ifPresent(part -> text.append('(')
+                .append(describe(part.start()))
+                .append(':')
+                .append(part.length().map(WorkingStorage::describe).orElse(""))
+                .append(')'));
+        return text.toString();
+    }
+
+    private static String describe(Index index) {
+        return switch (index) {
+            case Index.Literal literal -> Integer.toString(literal.value());
+            case Index.Item item -> describe(item.item());
+            case Index.Sum sum -> describe(sum.item())
+                    + (sum.addend() < 0 ? " - " + -(long) sum.addend() : " + " + sum.addend());
+        };
+    }
+
+    // Start values and INITIALIZE
+
+    /** Gives one occurrence of an item, at {@code offset}, its start value, with everything below it. */
+    private static void start(DataItem item, byte[] record, int offset) {
+        Field field = new Field(record, offset, item.type());
+        if (item.value().isPresent()) {
+            start(field, item.value().get());
+        } else if (item.items().isEmpty()) {
+            startWithoutValue(field);
+        } else {
+            forEachBelow(item, offset, (below, at) -> start(below, record, at));
+        }
+    }
+
+    /** Gives one occurrence of an item, at {@code offset}, the value that INITIALIZE gives, with everything below it. */
+    private static void clear(DataItem item, byte[] record, int offset) {
+        if (item.items().isEmpty()) {
+            startWithoutValue(new Field(record, offset, item.type()));
+            return;
+        }
+        forEachBelow(item, offset, (below, at) -> {
+            if (!below.items().isEmpty() || !below.name().equals(DataItem.FILLER)) {
+                clear(below, record, at);
+            }
+        });
+    }
+
+    /**
+     * Calls {@code action} with each item below one occurrence of a group, once for each of its occurrences, and with
+     * the offset where that occurrence starts. Items that redefine others are left out, with everything below them.
+     *
+     * @param offset where the occurrence of the group starts
+     */
+    private static void forEachBelow(DataItem group, int offset, BiConsumer<DataItem, Integer> action) {
+        int shift = offset - group.offset();
+        for (DataItem below : group.items()) {
+            if (below.redefines()) {
+                continue;
+            }
+            for (int i = 0; i < below.occurs().orElse(1); i++) {
+                action.accept(below, below.offset() + shift + i * below.type().length());
+            }
         }
     }
 
@@ -114,11 +373,12 @@ final class WorkingStorage {
         }
     }
 
+    /** The start value of an elementary item without VALUE, which INITIALIZE gives too. */
     private static void startWithoutValue(Field field) {
         switch (field.type()) {
             case AlphanumericType type -> Move.moveSpaces(field);
             case NumericType type -> Move.moveZeros(field);
-            case GroupType type -> throw new IllegalArgumentException("not yet a group: " + type);
+            case GroupType type -> throw new IllegalArgumentException("a group has items: " + type);
         }
     }
 }

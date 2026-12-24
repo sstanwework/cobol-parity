@@ -49,35 +49,37 @@ final class Calculator {
         };
     }
 
+    /** The result is worked out once. Each receiver is found when the ones in front of it have been stored. */
     private boolean compute(Compute statement, boolean protect) {
         Optional<BigDecimal> result = evaluate(statement.expression()).result();
         boolean sizeError = false;
         for (Receiver receiver : statement.receivers()) {
-            sizeError |= store(result, receiver, protect);
+            sizeError |= store(result, receiver, storage.field(receiver.item()), protect);
         }
         return sizeError;
     }
 
     private boolean update(Update statement, boolean protect) {
         Expression operand = statement.operand();
-        // A sum is worked out once. A single operand is read again for each receiver, and one of them can be the
-        // operand itself.
+        // A sum is worked out once. A single operand is found and read again for each receiver, and one of them can be
+        // the operand itself.
         Optional<Value> sum = operand instanceof Operation ? Optional.of(evaluate(operand)) : Optional.empty();
         boolean shortcut = !protect && takesShortcut(statement);
         boolean sizeError = false;
         for (Receiver receiver : statement.receivers()) {
             Field field = storage.field(receiver.item());
             if (shortcut && !receiver.rounded()) {
-                observer.beforeShortcut(statement.operator(), receiver, field, field(operand));
+                Field number = field(operand);
+                observer.beforeShortcut(statement.operator(), receiver, field, number);
                 if (statement.operator() == Operator.ADD) {
-                    Arithmetic.addWhole(field, field(operand));
+                    Arithmetic.addWhole(field, number);
                 } else {
-                    Arithmetic.subtractWhole(field, field(operand));
+                    Arithmetic.subtractWhole(field, number);
                 }
             } else {
                 Value old = Value.of(read(field));
                 Value result = apply(statement.operator(), old, sum.orElseGet(() -> evaluate(operand)));
-                sizeError |= store(result.result(), receiver, protect);
+                sizeError |= store(result.result(), receiver, field, protect);
             }
         }
         return sizeError;
@@ -88,15 +90,17 @@ final class Calculator {
         BigDecimal dividend = read(field(statement.dividend()));
         BigDecimal divisor = read(field(statement.divisor()));
         Optional<BigDecimal> quotient = divide(dividend, divisor);
-        NumericType type = (NumericType) storage.field(statement.quotient().item()).type();
+        NumericType type = (NumericType) storage.typeOf(statement.quotient().item());
         Optional<BigDecimal> remainder = Arithmetic.remainder(dividend, divisor, quotient, type.scale());
-        boolean quotientError = store(quotient, statement.quotient(), protect);
-        boolean remainderError = store(remainder, new Receiver(statement.remainder(), false), protect);
+        boolean quotientError =
+                store(quotient, statement.quotient(), storage.field(statement.quotient().item()), protect);
+        Receiver remainderReceiver = new Receiver(statement.remainder(), false);
+        boolean remainderError = store(remainder, remainderReceiver, storage.field(statement.remainder()), protect);
         return quotientError || remainderError;
     }
 
-    private boolean store(Optional<BigDecimal> result, Receiver receiver, boolean protect) {
-        Field field = storage.field(receiver.item());
+    /** @param field where the receiver is now */
+    private boolean store(Optional<BigDecimal> result, Receiver receiver, Field field, boolean protect) {
         observer.beforeStore(receiver, field, result);
         boolean sizeError = Arithmetic.store(result, field, receiver.rounded(), protect);
         observer.afterStore(receiver, field, sizeError);
@@ -121,7 +125,7 @@ final class Calculator {
         }
         return switch (statement.operand()) {
             case NumericLiteral literal -> Arithmetic.hasShortcut(Numbers.read(Field.of(literal)));
-            case DataReference item -> Arithmetic.hasShortcut((NumericType) storage.field(item).type());
+            case DataReference item -> Arithmetic.hasShortcut((NumericType) storage.typeOf(item));
             case Negation negation -> false;
             case Operation sum -> false;
         };

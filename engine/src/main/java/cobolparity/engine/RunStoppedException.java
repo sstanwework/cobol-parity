@@ -2,7 +2,8 @@ package cobolparity.engine;
 
 /**
  * The engine has stopped a run before its end, because there is no result that could match GnuCOBOL's. The output up to
- * that point is written. docs/adr/0007-control-flow.md gives the reasons for each limit.
+ * that point is written. docs/adr/0007-control-flow.md gives the reasons for the limits of a run, and
+ * docs/adr/0008-records-and-tables.md those for references.
  */
 public final class RunStoppedException extends RuntimeException {
     private static final long serialVersionUID = 1;
@@ -21,5 +22,35 @@ public final class RunStoppedException extends RuntimeException {
     static RunStoppedException tooManyPerforms(int max, int line) {
         return new RunStoppedException(
                 "stopped at line " + line + ", because " + max + " PERFORMs are open, the most that GnuCOBOL can hold");
+    }
+
+    /**
+     * @param reference the reference as it is written, more or less
+     * @param first the first byte it takes, counted from 1 in its record
+     * @param last the last byte it takes
+     * @param size the size of its record
+     * @param line the line of the statement that uses it
+     */
+    static RunStoppedException outsideItsRecord(String reference, long first, long last, int size, int line) {
+        return new RunStoppedException("stopped at line " + line + ", because " + reference + " takes bytes " + first
+                + " to " + last + " of a record of " + size + ", and GnuCOBOL's result depends on memory it does not own");
+    }
+
+    /** @param line the line of the statement that uses the reference */
+    static RunStoppedException tooFarForThirtyTwoBits(String reference, int line) {
+        return new RunStoppedException("stopped at line " + line + ", because " + reference
+                + " lies further from its record than GnuCOBOL can count in 32 bits");
+    }
+
+    /** @param line the line of the statement that uses the reference */
+    static RunStoppedException negativeLength(String reference, long length, int line) {
+        return new RunStoppedException("stopped at line " + line + ", because " + reference + " has the length "
+                + length + ", and GnuCOBOL reads memory it does not own with that");
+    }
+
+    /** @param line the line of the MOVE */
+    static RunStoppedException overlappingMove(String sender, String receiver, int line) {
+        return new RunStoppedException("stopped at line " + line + ", because " + sender + " and " + receiver
+                + " share bytes, and GnuCOBOL's result depends on the order in which it moves a number");
     }
 }

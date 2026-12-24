@@ -3,9 +3,9 @@ package cobolparity.engine;
 import cobolparity.ir.AlphanumericLiteral;
 import cobolparity.ir.Condition;
 import cobolparity.ir.Count;
-import cobolparity.ir.DataItem;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.Display;
+import cobolparity.ir.Initialize;
 import cobolparity.ir.Move;
 import cobolparity.ir.NumericLiteral;
 import cobolparity.ir.Operand;
@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 
 /** Runs a program by going through its steps. */
 public final class Interpreter {
@@ -127,9 +128,7 @@ public final class Interpreter {
      * @throws IOException if the output cannot be written
      */
     public FinishedRun finish() throws IOException {
-        for (DataItem item : program.workingStorage()) {
-            observer.started(item, storage.field(new DataReference(item.name())));
-        }
+        storage.forEachRecord(observer::started);
         return goToTheEnd();
     }
 
@@ -222,6 +221,10 @@ public final class Interpreter {
                     begin(statement);
                     move(statement);
                 }
+                case Step.Clear(Initialize statement) -> {
+                    begin(statement);
+                    statement.items().forEach(storage::initialize);
+                }
                 case Step.Begin(Statement statement) -> begin(statement);
                 case Step.Calculate calculation -> {
                     begin(calculation.statement());
@@ -231,12 +234,12 @@ public final class Interpreter {
                     observer.calculated(calculation.statement(), sizeError);
                 }
                 case Step.When test -> {
-                    if (holds(test.condition())) {
+                    if (holds(test.condition(), test.line())) {
                         position = test.to();
                     }
                 }
                 case Step.Unless test -> {
-                    if (!holds(test.condition())) {
+                    if (!holds(test.condition(), test.line())) {
                         position = test.to();
                     }
                 }
@@ -281,10 +284,13 @@ public final class Interpreter {
 
     private void begin(Statement statement) {
         line = statement.line();
+        storage.at(line);
         observer.beforeStatement(statement);
     }
 
-    private boolean holds(Condition condition) {
+    /** @param line the line of the statement that the condition belongs to */
+    private boolean holds(Condition condition, int line) {
+        storage.at(line);
         observer.beforeTest(condition);
         return conditions.holds(condition);
     }
@@ -303,11 +309,15 @@ public final class Interpreter {
         }
     }
 
-    /** Stores into the receivers from left to right. One of them can be the sender. */
+    /**
+     * Stores into the receivers from left to right. The sender is found once, and its bytes are read again for each
+     * receiver, which can be the sender too. A receiver is found when the ones in front of it have been stored.
+     */
     private void move(Move move) {
+        Optional<Field> from = storage.find(move.sender());
         for (DataReference receiver : move.receivers()) {
             observer.beforeMove(move.sender(), receiver);
-            storage.move(move.sender(), receiver);
+            storage.move(move.sender(), from, receiver);
             observer.afterMove(move.sender(), receiver);
         }
     }

@@ -24,9 +24,11 @@ public interface RunObserver {
     RunObserver NONE = new RunObserver() {};
 
     /**
-     * An item has its start value. Called for every item, in source order, before the first statement.
+     * A record has its start values. Called for every record, in source order, before the first statement.
      *
-     * @param field the item in storage. It stays valid, and always shows what the item holds by then
+     * @param item the item at level 01 or 77 that the record starts with
+     * @param field all the bytes of the record in storage: with the type of the item if no other item redefines it, and
+     *     as a group otherwise. It stays valid, and always shows what the record holds by then
      */
     default void started(DataItem item, Field field) {}
 
