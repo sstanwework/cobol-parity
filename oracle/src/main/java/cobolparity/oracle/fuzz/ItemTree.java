@@ -147,10 +147,12 @@ final class ItemTree {
         for (List<Integer> path : paths(items)) {
             List<SourceItem> chain = chain(items, path);
             SourceItem item = chain.getLast();
-            boolean named = item.isNamed() && item.name().equalsIgnoreCase(reference.name())
-                    || item.conditionNames().stream().map(SourceConditionName::name)
-                            .anyMatch(name -> name.equalsIgnoreCase(reference.name()));
-            if (named && qualifies(chain.subList(0, chain.size() - 1), reference.qualifierNames())) {
+            boolean namesTheItem = item.isNamed() && item.name().equalsIgnoreCase(reference.name());
+            boolean namesACondition = item.conditionNames().stream().map(SourceConditionName::name)
+                    .anyMatch(name -> name.equalsIgnoreCase(reference.name()));
+            // A condition name can also be qualified by the item it belongs to.
+            if (namesTheItem && qualifies(chain.subList(0, chain.size() - 1), reference.qualifierNames())
+                    || namesACondition && qualifies(chain, reference.qualifierNames())) {
                 found.add(path);
             }
         }

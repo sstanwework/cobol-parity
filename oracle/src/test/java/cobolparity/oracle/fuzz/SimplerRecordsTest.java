@@ -144,6 +144,41 @@ class SimplerRecordsTest {
     }
 
     @Test
+    void aConditionNameQualifiedByItsItemIsFoundToo() {
+        String source = """
+                       IDENTIFICATION DIVISION.
+                       PROGRAM-ID. TEST.
+                       DATA DIVISION.
+                       WORKING-STORAGE SECTION.
+                       01 REC.
+                           05 ALPHA OCCURS 3 PIC 9.
+                               88 ONE VALUE 1.
+                       01 OTHER-REC.
+                           05 BETA PIC X.
+                               88 BLANK-B VALUE " ".
+                       PROCEDURE DIVISION.
+                           IF ONE OF ALPHA OF REC(2) OR BLANK-B OF BETA
+                               DISPLAY REC OTHER-REC.
+                           STOP RUN.
+                """;
+        SourceProgram program = SourceProgram.read(source.getBytes(StandardCharsets.US_ASCII)).orElseThrow()
+                .withPlainLayout();
+        String table = "01 REC. 05 ALPHA OCCURS 3 PIC 9. 88 ONE VALUE 1.";
+        String other = " 01 OTHER-REC. 05 BETA PIC X. 88 BLANK-B VALUE \" \". | ";
+        String statements = " DISPLAY REC OTHER-REC. STOP RUN.";
+        // The table without OCCURS, and the condition name without its subscript
+        String plain = "01 REC. 05 ALPHA PIC 9. 88 ONE VALUE 1." + other
+                + "IF ONE OF ALPHA OF REC OR BLANK-B OF BETA" + statements;
+        List<String> fewer = SimplerRecords.fewerOccurrences(program).stream().map(SimplerRecordsTest::text).toList();
+        assertTrue(fewer.contains(plain), plain + "\nis not among\n" + String.join("\n", fewer));
+        // BETA in the place of OTHER-REC, and the condition name without BETA as its qualifier
+        String single = table + " 01 OTHER-REC PIC X. 88 BLANK-B VALUE \" \". | "
+                + "IF ONE OF ALPHA OF REC(2) OR BLANK-B" + statements;
+        List<String> levels = SimplerRecords.fewerLevels(program).stream().map(SimplerRecordsTest::text).toList();
+        assertTrue(levels.contains(single), single + "\nis not among\n" + String.join("\n", levels));
+    }
+
+    @Test
     void aTableGetsFewerOccurrencesOrNone() {
         String before = "01 GROUP-1. 05 ALPHA PIC X(2). 05 HOLDER. 10 BETA ";
         String after = " PIC 9. 10 GAMMA PIC X. 05 RHO REDEFINES HOLDER PIC X(5). 01 KAPPA PIC X(3)."
