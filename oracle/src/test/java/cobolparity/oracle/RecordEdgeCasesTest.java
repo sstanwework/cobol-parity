@@ -644,6 +644,41 @@ class RecordEdgeCasesTest {
                 checks.add(original + redefinitions, statement + "\nDISPLAY W# Y# NO ADVANCING.\n");
             }
         }
+        // Numbers that start in the binary zeros, read in every way.
+        String behind = """
+                01 G# REDEFINES A#.
+                    05 FILLER PIC X(2).
+                    05 Z# PIC S9(4).
+                    05 U# PIC 9(3)V9.
+                    05 L# PIC S9(20).
+                01 K# PIC S9(9)V9 VALUE 7.
+                """;
+        List<String> calculations = List.of(
+                "COMPUTE K# = Z#.",
+                "COMPUTE K# = U# + 1.",
+                "COMPUTE K# = L# / 1000000000000.",
+                "ADD Z# TO K#.",
+                "ADD U# TO K#.",
+                "ADD Z# TO K# ROUNDED.",
+                "ADD Z# 1 GIVING K#.",
+                "SUBTRACT Z# FROM K#.",
+                "MULTIPLY Z# BY K#.",
+                "DIVIDE 2 INTO Z# GIVING K#.",
+                "ADD 1 TO Z#.",
+                "ADD 1 TO U#.",
+                "SUBTRACT 1 FROM Z#.",
+                "MOVE Z# TO K#.",
+                "IF Z# < 0 DISPLAY \"<\" NO ADVANCING END-IF.",
+                "IF Z# = -10000 DISPLAY \"=\" NO ADVANCING END-IF.",
+                "IF Z# + 0 = -10000 DISPLAY \"e\" NO ADVANCING END-IF.",
+                "MOVE -1000 TO K#.\nIF U# = K# DISPLAY \"u\" NO ADVANCING END-IF.",
+                "IF L# < 0 DISPLAY \"l\" NO ADVANCING END-IF.",
+                "DISPLAY Z# U# NO ADVANCING.");
+        for (String original : originals) {
+            for (String statement : calculations) {
+                checks.add(original + behind, statement + "\nDISPLAY K# \"[\" G# \"]\" NO ADVANCING.\n");
+            }
+        }
         return checks.named("redefinitions larger than their item");
     }
 

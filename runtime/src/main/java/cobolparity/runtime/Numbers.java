@@ -21,10 +21,18 @@ public final class Numbers {
     /**
      * The number in a field, with the scale of its picture.
      *
-     * <p>Reading a signed field can change its last byte, as {@link SignedDigits#read} says.
+     * <p>A field whose first byte is a binary zero is minus ten to the power of its length, and one whose first byte
+     * is {@code 0xFF} is plus that, whatever the other bytes are: GnuCOBOL takes them for the lowest and the highest
+     * value. Its sign is not read then. Otherwise reading a signed field can change its last byte, as
+     * {@link SignedDigits#read} says.
      */
     public static BigDecimal read(Field field) {
         NumericType type = numeric(field);
+        byte first = field.bytes()[0];
+        if (first == 0 || first == (byte) 0xFF) {
+            BigInteger power = BigInteger.TEN.pow(type.length());
+            return new BigDecimal(first == 0 ? power.negate() : power, type.scale());
+        }
         SignedDigits number = SignedDigits.read(field, type);
         byte[] digits = number.bytes();
         int start = 0;

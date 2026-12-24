@@ -187,6 +187,33 @@ class NumbersTest {
         assertEquals("00 ", stored(blank));
     }
 
+    /** A binary zero in front stands for the lowest value, and 0xFF for the highest. No sign is read then. */
+    @ParameterizedTest
+    @CsvSource({
+        "9999, '\0\0\0\0', -10000",
+        "S9999, '\0\0\0\0', -10000",
+        "9999, '\0\0\09', -10000",
+        "S9999, '\0\0\0p', -10000",
+        "S99V99, '\0\0\0\0', -100.00",
+        "S9V9999, '\0\0\0\0\0', -10.0000",
+        "9999, '\u00ff123', 10000",
+        "S99V99, '\u00ff\0\0\0', 100.00",
+    })
+    void aFirstByteOfBinaryZeroIsTheLowestValue(String picture, String bytes, BigDecimal expected) {
+        Field field = holding(picture, bytes);
+        assertEquals(expected, Numbers.read(field));
+        assertEquals(bytes, stored(field));
+        assertEquals(BigDecimal.TEN.pow(20).negate(), Numbers.read(digits(20, "\0".repeat(20))));
+    }
+
+    /** The shortcut reads the same bytes one by one, and repairs the last one. */
+    @Test
+    void theShortcutReadsABinaryZeroInFrontLikeAnyOtherByte() {
+        Field field = holding("S9999", "\0\0\0\0");
+        assertEquals(-53280, Numbers.readWhole(field));
+        assertEquals("\0\0\0" + "0", stored(field));
+    }
+
     @Test
     void readingRepairsALastByteThatCannotBeASign() {
         Field read = holding("S999", "12A");

@@ -479,6 +479,16 @@ last byte. They come before a space, so the item is less than `12` followed by s
 each becomes `0`, like a space (`move-binary-zeros`). `ADD` of a `9(4)` holding `12` and two zeros adds 1200.
 (`redefines-larger`)
 
+Arithmetic reads a number whose first byte is a binary zero as minus ten to the power of its length, at its own scale,
+whatever the other bytes are: `S9(4)` is -10000 and `S9V9(4)` is -10.0000. It does not read the sign then, so nothing
+is repaired. GnuCOBOL takes such a number for the lowest value it can hold, and a first byte of `0xFF` for the highest,
+which no program can store here because the front end rejects bytes outside ASCII. This holds for `COMPUTE`,
+`MULTIPLY`, `DIVIDE`, `ADD` and `SUBTRACT` with `ROUNDED`, `GIVING` or several operands, the receiver of every
+calculation, a calculated side of a condition, and a comparison that reads its items as arithmetic does, because of
+decimal places or 19 or more digits. The shortcut of `ADD` and `SUBTRACT` reads its operand byte by byte instead, each
+byte as its distance from `0`, and repairs the sign. A comparison of whole items reads byte by byte too, as
+`compare-bad-bytes` says. (`binary-zeros-in-calculations`)
+
 A `MOVE` between items that share bytes, with text or groups on both sides, gives what a copy of the sender would
 give. An item moved to itself keeps its bytes, also a numeric one. (`move-overlap-text`)
 

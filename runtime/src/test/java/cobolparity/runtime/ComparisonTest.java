@@ -52,6 +52,19 @@ class ComparisonTest {
         checkUnchanged(left, leftBytes, right, rightBytes, expected);
     }
 
+    /**
+     * Decimal places, or more than 18 digits, make GnuCOBOL read both sides as arithmetic does, and there a binary zero
+     * in front stands for minus ten to the power of the length. The sign is not read, so nothing is repaired.
+     */
+    @Test
+    void aBinaryZeroInFrontIsTheLowestValueBesideDecimalPlaces() {
+        checkUnchanged("S99V99", "\0\0\0\0", "S999999999V99", "0000001000p", "=");
+        checkUnchanged("S9V9", "\0\0", "S9V9", "9y", "<");
+        Field longest = holding("S" + "9".repeat(20), "\0".repeat(20));
+        assertEquals("<", operator(Comparison.compare(longest, number("0"))));
+        assertEquals("\0".repeat(20), stored(longest));
+    }
+
     /** With other lengths on the two sides, {@code A05} is 1705. */
     @ParameterizedTest
     @CsvSource({

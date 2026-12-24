@@ -38,7 +38,8 @@ At the start of a run, a record holds binary zeros. Then the item that is not a 
 
 So a redefinition at level 01 that is larger than its original has binary zeros behind it. Programs can read them, move
 them elsewhere, and compare them, and the rules for bytes that are not digits apply to them. `DISPLAY` of a numeric
-item leaves them out in front of the decimal point, and shows them as `0` behind it.
+item leaves them out in front of the decimal point, and shows them as `0` behind it. One rule is their own: arithmetic
+reads a number whose first byte is a binary zero as minus ten to the power of its length, without reading its sign.
 
 ### A reference is found when it is used
 
