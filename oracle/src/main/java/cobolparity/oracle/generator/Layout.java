@@ -111,6 +111,7 @@ final class Layout {
         return looks(switch (statement) {
             case SourceStatement.Display display -> display.operands().size() + 5;
             case SourceStatement.Move move -> move.receivers().size() + 5;
+            case SourceStatement.Initialize initialize -> initialize.operands().size() + 3;
             case Arithmetic arithmetic -> tokens(arithmetic);
             case SourceStatement.If choice -> tokens(choice.condition()) + 4;
             case Evaluate evaluate -> tokens(evaluate);

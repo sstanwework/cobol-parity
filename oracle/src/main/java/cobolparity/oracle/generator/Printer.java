@@ -241,6 +241,10 @@ final class Printer {
                 tokens.word("MOVE", column).term(move.sender()).word("TO");
                 move.receivers().forEach(tokens::words);
             }
+            case SourceStatement.Initialize initialize -> {
+                tokens.word("INITIALIZE", column);
+                initialize.operands().forEach(tokens::words);
+            }
             case Arithmetic arithmetic -> {
                 calculation(arithmetic, tokens, column);
                 phrases(arithmetic, tokens, column, next);

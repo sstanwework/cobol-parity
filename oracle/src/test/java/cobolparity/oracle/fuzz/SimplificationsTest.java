@@ -69,6 +69,11 @@ class SimplificationsTest {
     }
 
     @Test
+    void initialize() {
+        triesAll("INITIALIZE II JJ KK", "", "INITIALIZE JJ KK", "INITIALIZE II KK", "INITIALIZE II JJ");
+    }
+
+    @Test
     void ranges() {
         triesAll(
                 "PERFORM P-2 OF S-1 THRU P-3 IN S-1",

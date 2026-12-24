@@ -62,6 +62,22 @@ public sealed interface SourceStatement {
         }
     }
 
+    /** {@code INITIALIZE} without a phrase. @param operands names of items, at least one */
+    record Initialize(List<String> operands, boolean period, List<Look> looks) implements SourceStatement {
+        public Initialize {
+            if (operands.isEmpty()) {
+                throw new IllegalArgumentException("INITIALIZE needs an operand");
+            }
+            operands = List.copyOf(operands);
+            looks = List.copyOf(looks);
+        }
+
+        @Override
+        public Initialize with(boolean period, List<Look> looks) {
+            return new Initialize(operands, period, looks);
+        }
+    }
+
     /**
      * An arithmetic statement. The printer adds its END- word if something behind it would otherwise belong to it.
      *

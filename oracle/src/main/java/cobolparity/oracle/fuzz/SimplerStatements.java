@@ -17,6 +17,7 @@ import cobolparity.oracle.generator.SourceStatement.Evaluate;
 import cobolparity.oracle.generator.SourceStatement.Exit;
 import cobolparity.oracle.generator.SourceStatement.GoTo;
 import cobolparity.oracle.generator.SourceStatement.If;
+import cobolparity.oracle.generator.SourceStatement.Initialize;
 import cobolparity.oracle.generator.SourceStatement.InlinePerform;
 import cobolparity.oracle.generator.SourceStatement.Move;
 import cobolparity.oracle.generator.SourceStatement.Perform;
@@ -130,6 +131,16 @@ final class SimplerStatements {
                 }
                 yield rest;
             }
+            case Initialize initialize -> {
+                Optional<SourceStatement> rest = Optional.of(initialize);
+                for (int i = initialize.operands().size() - 1; i >= 0; i--) {
+                    if (names.contains(initialize.operands().get(i))) {
+                        Part operand = new Part(i, i + 1);
+                        rest = rest.flatMap(left -> withoutOperands((Initialize) left, operand));
+                    }
+                }
+                yield rest;
+            }
             case Arithmetic arithmetic -> {
                 List<Receiver> receivers = arithmetic.receivers().stream()
                         .filter(receiver -> !names.contains(receiver.item()))
@@ -218,6 +229,16 @@ final class SimplerStatements {
                         part.movedBy(1).removedFrom(display.looks())));
     }
 
+    /** Removes operands of INITIALIZE together with their layout. */
+    private static Optional<SourceStatement> withoutOperands(Initialize initialize, Part part) {
+        List<String> operands = part.removedFrom(initialize.operands());
+        // INITIALIZE is in front of the first operand.
+        return operands.isEmpty()
+                ? Optional.empty()
+                : Optional.of(new Initialize(operands, initialize.period(),
+                        part.movedBy(1).removedFrom(initialize.looks())));
+    }
+
     /** Removes receivers together with their layout. */
     private static Optional<SourceStatement> withoutReceivers(Move move, Part part) {
         List<String> receivers = part.removedFrom(move.receivers());
@@ -243,6 +264,11 @@ final class SimplerStatements {
             case Move move -> {
                 for (Part part : Part.allOf(move.receivers().size())) {
                     withoutReceivers(move, part).ifPresent(others::add);
+                }
+            }
+            case Initialize initialize -> {
+                for (Part part : Part.allOf(initialize.operands().size())) {
+                    withoutOperands(initialize, part).ifPresent(others::add);
                 }
             }
             case Arithmetic arithmetic -> {
@@ -458,6 +484,7 @@ final class SimplerStatements {
                     .toList();
             case GoTo jump -> List.of();
             case Exit exit -> List.of();
+            case Initialize initialize -> List.of();
             case Set set -> List.of();
             case Continue nothing -> List.of();
             case Stop stop -> List.of();
@@ -513,6 +540,8 @@ final class SimplerStatements {
                     move.receivers().stream().map(names).toList(),
                     move.period(),
                     move.looks());
+            case Initialize initialize -> new Initialize(
+                    initialize.operands().stream().map(names).toList(), initialize.period(), initialize.looks());
             case Arithmetic arithmetic -> {
                 UnaryOperator<Receiver> receivers =
                         receiver -> new Receiver(names.apply(receiver.item()), receiver.rounded());
@@ -600,6 +629,7 @@ final class SimplerStatements {
             }
             case Display display -> display.with(true, display.looks());
             case Move move -> move.with(true, move.looks());
+            case Initialize initialize -> initialize.with(true, initialize.looks());
             case Set set -> set.with(true, set.looks());
             case Perform perform -> new Perform(
                     perform.first().inPlainWords(),

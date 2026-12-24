@@ -32,7 +32,7 @@ final class SourceReader {
     private static final Set<String> FIGURATIVE = Set.of("SPACE", "SPACES", "ZERO", "ZEROS", "ZEROES");
     private static final Set<String> VERBS = Set.of(
             "DISPLAY", "MOVE", "ADD", "SUBTRACT", "MULTIPLY", "DIVIDE", "COMPUTE", "IF", "EVALUATE", "SET", "CONTINUE",
-            "STOP", "PERFORM", "GO", "EXIT");
+            "STOP", "PERFORM", "GO", "EXIT", "INITIALIZE");
     private static final Set<String> LINKS = Set.of("TO", "FROM", "BY", "INTO");
     private static final Pattern SYMBOLS = Pattern.compile("([SVX9])(?:\\((\\d+)\\))?");
     private static final Pattern DIGITS = Pattern.compile("\\d+");
@@ -413,6 +413,8 @@ final class SourceReader {
                 yield new SourceStatement.Move(
                         sender, terms().stream().map(Term::written).toList(), false, List.of());
             }
+            case "INITIALIZE" ->
+                    new SourceStatement.Initialize(terms().stream().map(Term::written).toList(), false, List.of());
             case "SET" -> {
                 List<Setting> settings = new ArrayList<>();
                 while (atTerm()) {

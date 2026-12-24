@@ -20,11 +20,11 @@ final class SourceTokens {
             "ADD", "ADVANCING", "AFTER", "ALSO", "AND", "ANY", "ARE", "BY", "COMPUTE", "CONTINUE", "DEPENDING",
             "DISPLAY", "DIVIDE", "ELSE", "END-ADD", "END-COMPUTE", "END-DIVIDE", "END-EVALUATE", "END-IF",
             "END-MULTIPLY", "END-PERFORM", "END-SUBTRACT", "EQUAL", "EQUALS", "ERROR", "EVALUATE", "EXIT", "FALSE",
-            "FROM", "GIVING", "GO", "GREATER", "IF", "IN", "INTO", "IS", "LESS", "MOVE", "MULTIPLY", "NO", "NOT", "OF",
-            "ON", "OR", "OTHER", "PERFORM", "REMAINDER", "ROUNDED", "RUN", "SECTION", "SET", "SIZE", "STOP",
-            "SUBTRACT", "TEST", "THAN", "THEN", "THROUGH", "THRU", "TIMES", "TO", "TRUE", "UNTIL", "VARYING", "WHEN",
-            "WITH", "NUMERIC", "ALPHABETIC", "ALPHABETIC-LOWER", "ALPHABETIC-UPPER", "POSITIVE", "NEGATIVE", "SPACE",
-            "SPACES", "ZERO", "ZEROS", "ZEROES");
+            "FROM", "GIVING", "GO", "GREATER", "IF", "IN", "INITIALIZE", "INTO", "IS", "LESS", "MOVE", "MULTIPLY",
+            "NO", "NOT", "OF", "ON", "OR", "OTHER", "PERFORM", "REMAINDER", "ROUNDED", "RUN", "SECTION", "SET", "SIZE",
+            "STOP", "SUBTRACT", "TEST", "THAN", "THEN", "THROUGH", "THRU", "TIMES", "TO", "TRUE", "UNTIL", "VARYING",
+            "WHEN", "WITH", "NUMERIC", "ALPHABETIC", "ALPHABETIC-LOWER", "ALPHABETIC-UPPER", "POSITIVE", "NEGATIVE",
+            "SPACE", "SPACES", "ZERO", "ZEROS", "ZEROES");
 
     enum Kind {
         WORD,

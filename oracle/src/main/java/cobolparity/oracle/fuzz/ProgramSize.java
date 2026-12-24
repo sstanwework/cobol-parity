@@ -21,6 +21,7 @@ import cobolparity.oracle.generator.SourceStatement.Evaluate;
 import cobolparity.oracle.generator.SourceStatement.Exit;
 import cobolparity.oracle.generator.SourceStatement.GoTo;
 import cobolparity.oracle.generator.SourceStatement.If;
+import cobolparity.oracle.generator.SourceStatement.Initialize;
 import cobolparity.oracle.generator.SourceStatement.InlinePerform;
 import cobolparity.oracle.generator.SourceStatement.Move;
 import cobolparity.oracle.generator.SourceStatement.Perform;
@@ -213,6 +214,7 @@ record ProgramSize(int statements, int headers, int items, int terms, int symbol
                     add(move.sender());
                     terms += move.receivers().size();
                 }
+                case Initialize initialize -> terms += initialize.operands().size();
                 case Arithmetic arithmetic -> {
                     switch (arithmetic.calculation()) {
                         case Computed computed -> add(computed.formula());

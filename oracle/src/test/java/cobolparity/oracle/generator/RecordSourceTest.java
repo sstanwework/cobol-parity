@@ -106,6 +106,17 @@ class RecordSourceTest {
     }
 
     @Test
+    void initialize() {
+        staysAsItIs("""
+                           INITIALIZE G N(I) A OF V(1:1)
+                           IF ONE(1)
+                               INITIALIZE R
+                           END-IF
+                           INITIALIZE I.
+                """);
+    }
+
+    @Test
     void aConditionNameIsAnItemWhereItIsCompared() {
         String items = START + """
                        01 A PIC 9.

@@ -71,6 +71,8 @@ final class Limits {
         List<Boolean> answers = new ArrayList<>();
         Statements.visit(statements, statement -> answers.add(switch (statement) {
             case SourceStatement.Move move -> allowMove(move.sender(), move.receivers());
+            // Spaces and zeros: the lower half of each byte is a digit, so no number gets a byte it cannot read.
+            case SourceStatement.Initialize initialize -> true;
             case SourceStatement.Arithmetic arithmetic ->
                 allows(arithmetic.calculation()) && allowCalculation(CalculationGenerator.itemsRead(arithmetic));
             case SourceStatement.If choice -> allowCondition(choice.condition());

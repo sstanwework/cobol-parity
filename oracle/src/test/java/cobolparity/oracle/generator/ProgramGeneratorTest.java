@@ -393,6 +393,7 @@ class ProgramGeneratorTest {
                 switch (nested) {
                     case SourceStatement.Display display -> found.add("DISPLAY in a phrase");
                     case SourceStatement.Move move -> found.add("MOVE in a phrase");
+                    case SourceStatement.Initialize initialize -> found.add("INITIALIZE in a phrase");
                     case SourceStatement.Stop stop -> found.add("STOP RUN in a phrase");
                     case SourceStatement.Continue nothing -> found.add("CONTINUE in a phrase");
                     case SourceStatement.Set set -> found.add("SET in a phrase");
@@ -417,6 +418,8 @@ class ProgramGeneratorTest {
             text.append(switch (statement) {
                 case SourceStatement.Display display -> "D";
                 case SourceStatement.Move move -> "M";
+                // Like a MOVE of spaces or zeros.
+                case SourceStatement.Initialize initialize -> "M";
                 case SourceStatement.Stop stop -> "S";
                 case SourceStatement.Continue nothing -> "C";
                 // Every condition name is set by a move of its own.
@@ -718,6 +721,7 @@ class ProgramGeneratorTest {
         return switch (statement) {
             case SourceStatement.Display display -> "DISPLAY";
             case SourceStatement.Move move -> "MOVE";
+            case SourceStatement.Initialize initialize -> "INITIALIZE";
             case SourceStatement.Stop stop -> "STOP RUN";
             case SourceStatement.Continue nothing -> "CONTINUE";
             case SourceStatement.Set set -> "SET";
