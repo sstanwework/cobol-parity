@@ -126,6 +126,7 @@ class RejectedCorpusTest:
     "m6/rejected/group-value-numeric.cbl" -> UnsupportedFeature("numeric VALUE for group item G", 6),
     "m6/rejected/group-value-too-long.cbl" -> UnsupportedFeature("VALUE longer than group item G", 6),
     "m6/rejected/indexed-by.cbl" -> UnsupportedFeature("INDEXED BY", 7),
+    "m6/rejected/initialize-replacing.cbl" -> UnsupportedFeature("INITIALIZE ... REPLACING", 10),
     "m6/rejected/level-66-renames.cbl" -> UnsupportedFeature("level 66 (RENAMES)", 9),
     "m6/rejected/level-78-constant.cbl" -> UnsupportedFeature("level 78 (named constant)", 6),
     "m6/rejected/move-corresponding.cbl" -> UnsupportedFeature("MOVE CORRESPONDING", 11),

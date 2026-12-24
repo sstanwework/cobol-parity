@@ -46,4 +46,6 @@
            IF X(I:2) = ZERO DISPLAY "ZEROS".
            IF X(I:2) NUMERIC AND X(1:1) ALPHABETIC DISPLAY "CLASS".
            IF G(3:2) POSITIVE AND X(I:Z) ZERO DISPLAY "SIGNS".
+           INITIALIZE X(2:2).
+           DISPLAY "[" X "]".
            STOP RUN.

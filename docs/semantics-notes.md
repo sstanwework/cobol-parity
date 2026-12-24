@@ -543,6 +543,16 @@ number moved to itself through the same subscript keeps its bytes. (`move-overla
   and the engine stops the run otherwise. (`corpus/m6/rejected/move-overlap-number.cbl`,
   `corpus/m6/stopped/move-overlap-number.cbl`)
 
+### INITIALIZE
+
+`INITIALIZE` without a phrase sets text to spaces and numbers to zeros, every element of a table included. A part of
+an item gets spaces. In a group it leaves out elementary `FILLER` items and every redefinition below the item it names,
+but not an item it names itself. The operands are set one after another, and a subscript is read when its operand's
+turn comes. (`initialize`)
+
+- **rejected** `INITIALIZE` with `WITH FILLER`, `ALL TO VALUE`, `THEN TO DEFAULT` or `REPLACING`. GnuCOBOL refuses a
+  table without subscripts and a literal as operands. (`corpus/m6/rejected/initialize-replacing.cbl`)
+
 ### Names
 
 A name is qualified with `OF` or `IN` and the groups around it, from the nearest outward. Groups can be left out, but

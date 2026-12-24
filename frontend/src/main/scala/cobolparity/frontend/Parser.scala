@@ -1,7 +1,7 @@
 package cobolparity.frontend
 
 import cobolparity.ir.*
-import cobolparity.frontend.Parser.MaxDepth
+import cobolparity.frontend.Parser.{InitializePhrases, MaxDepth}
 import cobolparity.frontend.Token.describe
 
 import scala.collection.mutable.ArrayBuffer
@@ -20,7 +20,7 @@ import scala.jdk.CollectionConverters.*
  *
  * sentence  = statement... .
  * statement = DISPLAY operand... [[WITH] NO ADVANCING]
- *           | MOVE ... | SET ...
+ *           | MOVE ... | SET ... | INITIALIZE data-name...
  *           | ADD ... | SUBTRACT ... | MULTIPLY ... | DIVIDE ... | COMPUTE ...
  *           | IF ... | EVALUATE ...
  *           | PERFORM ... | GO TO ... | EXIT ...
@@ -154,22 +154,23 @@ private[frontend] final class Parser(lexer: Lexer, foldsLiterals: Boolean):
 
   /** Reads the statement that starts here, or nothing if this is not the verb of a supported one. */
   private def statement(): Option[List[Statement]] = verb match
-    case "DISPLAY"  => Some(List(display()))
-    case "MOVE"     => Some(List(moves.move()))
-    case "SET"      => Some(moves.set())
-    case "ADD"      => Some(List(arithmetic.add()))
-    case "SUBTRACT" => Some(List(arithmetic.subtract()))
-    case "MULTIPLY" => Some(List(arithmetic.multiply()))
-    case "DIVIDE"   => Some(List(arithmetic.divide()))
-    case "COMPUTE"  => Some(List(arithmetic.compute()))
-    case "IF"       => Some(List(decisions.ifStatement()))
-    case "EVALUATE" => Some(List(decisions.evaluate()))
-    case "PERFORM"  => Some(List(performs.perform()))
-    case "GO"       => Some(List(jumps.goTo()))
-    case "EXIT"     => Some(List(jumps.exit()))
-    case "CONTINUE" => Some(List(continueStatement()))
-    case "STOP"     => Some(List(stopRun()))
-    case _          => None
+    case "DISPLAY"    => Some(List(display()))
+    case "MOVE"       => Some(List(moves.move()))
+    case "INITIALIZE" => Some(List(initialize()))
+    case "SET"        => Some(moves.set())
+    case "ADD"        => Some(List(arithmetic.add()))
+    case "SUBTRACT"   => Some(List(arithmetic.subtract()))
+    case "MULTIPLY"   => Some(List(arithmetic.multiply()))
+    case "DIVIDE"     => Some(List(arithmetic.divide()))
+    case "COMPUTE"    => Some(List(arithmetic.compute()))
+    case "IF"         => Some(List(decisions.ifStatement()))
+    case "EVALUATE"   => Some(List(decisions.evaluate()))
+    case "PERFORM"    => Some(List(performs.perform()))
+    case "GO"         => Some(List(jumps.goTo()))
+    case "EXIT"       => Some(List(jumps.exit()))
+    case "CONTINUE"   => Some(List(continueStatement()))
+    case "STOP"       => Some(List(stopRun()))
+    case _            => None
 
   /** The current word in capitals, or nothing if the token is not a word. */
   private def verb: String = token match
@@ -263,6 +264,22 @@ private[frontend] final class Parser(lexer: Lexer, foldsLiterals: Boolean):
       unsupported(s"${w.upper} in DISPLAY", w.line)
     case _ => ()
 
+  /** INITIALIZE without a phrase. A word of [[Parser.InitializePhrases]] behind the operands starts a phrase. */
+  private def initialize(): Initialize =
+    val line = token.line
+    advance()
+    val operands = ArrayBuffer[DataReference]()
+    var more = true
+    while more do
+      token match
+        case w: Token.Word if !DataNames.isReserved(w.upper) => operands += items.reference(w)
+        case _                                               => more = false
+    if operands.isEmpty then unsupported(s"${describe(token)} as operand of INITIALIZE", token.line)
+    token match
+      case w: Token.Word if InitializePhrases(w.upper) => unsupported(s"INITIALIZE ... ${w.upper}", w.line)
+      case _                                           => ()
+    Initialize(operands.asJava, line)
+
   private def continueStatement(): Continue =
     val line = token.line
     advance()
@@ -287,3 +304,9 @@ private[frontend] object Parser:
    * GnuCOBOL goes further than that.
    */
   private val MaxDepth = 100
+
+  /** The words that start the phrases of INITIALIZE, which are outside the subset. */
+  private val InitializePhrases = Set(
+    "WITH", "FILLER", "ALL", "ALPHABETIC", "ALPHANUMERIC", "ALPHANUMERIC-EDITED", "NUMERIC", "NUMERIC-EDITED",
+    "NATIONAL", "NATIONAL-EDITED", "THEN", "TO", "VALUE", "REPLACING", "DEFAULT",
+  )

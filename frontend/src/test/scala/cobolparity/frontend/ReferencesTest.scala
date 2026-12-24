@@ -120,6 +120,17 @@ class ReferencesTest extends Checks:
         assertEquals(Move(one, List(ref("D OF U OF G", lit(2))).asJava, line + 1), set)
       case other => throw AssertionError(s"not an IF and a SET: $other")
 
+  @Test def initialize(): Unit =
+    assertEquals(
+      List(
+        Initialize(
+          List(ref("G"), ref("T OF G", item("I")), part("X", Nil, lit(2), Some(lit(2))), ref("I")).asJava,
+          line,
+        )
+      ),
+      statements("INITIALIZE G T(I) X(2:2) I."),
+    )
+
   /** GnuCOBOL's compiler knows the length of such a part, and turns a literal into text for it as for an item. */
   @Test def aPartWithAFixedLengthIsComparedAsAnItemOfThatLength(): Unit =
     def condition(text: String) = statements(s"IF $text CONTINUE.") match
@@ -200,7 +211,23 @@ class ReferencesTest extends Checks:
         "MOVE T(2) TO G(3:3)." -> "MOVE between T OF G and G, which share bytes, one of them a number",
       )
     do assertNot(statement, construct)
-    assertEquals(4, statements("MOVE T(2) TO T(2).", "MOVE R TO X(5:2).", "MOVE R TO X(I:4).", "MOVE X(I:2) TO R.").size)
+    val accepted = statements("MOVE T(2) TO T(2).", "MOVE R TO X(5:2).", "MOVE R TO X(I:4).", "MOVE X(I:2) TO R.")
+    assertEquals(4, accepted.size)
+
+  @Test def initializeWithAPhrase(): Unit =
+    for (statement, construct) <- Seq(
+        "INITIALIZE X REPLACING ALPHANUMERIC BY 'A'." -> "INITIALIZE ... REPLACING",
+        "INITIALIZE X WITH FILLER." -> "INITIALIZE ... WITH",
+        "INITIALIZE X ALL TO VALUE." -> "INITIALIZE ... ALL",
+        "INITIALIZE X NUMERIC TO VALUE." -> "INITIALIZE ... NUMERIC",
+        "INITIALIZE X THEN TO DEFAULT." -> "INITIALIZE ... THEN",
+        "INITIALIZE X DEFAULT." -> "INITIALIZE ... DEFAULT",
+        "INITIALIZE." -> "period as operand of INITIALIZE",
+        "INITIALIZE X 'A'." -> "alphanumeric literal where a statement is expected",
+        "INITIALIZE ONE(1)." -> "condition name ONE as a data name",
+        "INITIALIZE T." -> "table element T without subscripts",
+      )
+    do assertNot(statement, construct)
 
   @Test def aCountOfPerformWithSubscripts(): Unit =
     assertEquals(
