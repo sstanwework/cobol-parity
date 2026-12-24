@@ -102,6 +102,48 @@ class SimplerRecordsTest {
     }
 
     @Test
+    void anItemTakesThePlaceAndTheNameOfItsGroup() {
+        // So that a statement that names the record itself can stay: references to what was in it name the record,
+        // what tests a condition name of another item in it goes, and the item of the other record stays as it is.
+        String source = """
+                       IDENTIFICATION DIVISION.
+                       PROGRAM-ID. TEST.
+                       DATA DIVISION.
+                       WORKING-STORAGE SECTION.
+                       01 REC.
+                           05 ALPHA PIC 9.
+                               88 ONE VALUE 1.
+                           05 BETA PIC X.
+                               88 BLANK-B VALUE " ".
+                       01 OTHER-REC.
+                           05 BETA PIC X.
+                       PROCEDURE DIVISION.
+                           IF ONE
+                               DISPLAY REC ALPHA OF REC.
+                           IF BLANK-B
+                               DISPLAY BETA IN REC.
+                           MOVE BETA OF OTHER-REC TO BETA OF REC.
+                           STOP RUN.
+                """;
+        SourceProgram program = SourceProgram.read(source.getBytes(StandardCharsets.US_ASCII)).orElseThrow();
+        List<String> tried = SimplerRecords.fewerLevels(program.withPlainLayout()).stream()
+                .map(SimplerRecordsTest::text)
+                .toList();
+        String other = " 01 OTHER-REC. 05 BETA PIC X. | ";
+        for (String one : List.of(
+                "01 REC PIC 9. 88 ONE VALUE 1." + other
+                        + "IF ONE DISPLAY REC REC. MOVE BETA OF OTHER-REC TO REC. STOP RUN.",
+                "01 REC PIC X. 88 BLANK-B VALUE \" \"." + other
+                        + "IF BLANK-B DISPLAY REC. MOVE BETA OF OTHER-REC TO REC. STOP RUN.")) {
+            assertTrue(tried.contains(one), one + "\nis not among\n" + String.join("\n", tried));
+        }
+        // Neither a table nor a group takes the place of a group.
+        assertFalse(tried(SimplerRecords::fewerLevels).stream()
+                .anyMatch(one -> one.contains("05 HOLDER PIC 9") || one.startsWith("01 GROUP-1. 10")));
+        assertTrue(tried(SimplerRecords::fewerLevels).stream().anyMatch(one -> one.contains("05 HOLDER PIC X.")));
+    }
+
+    @Test
     void aTableGetsFewerOccurrencesOrNone() {
         String before = "01 GROUP-1. 05 ALPHA PIC X(2). 05 HOLDER. 10 BETA ";
         String after = " PIC 9. 10 GAMMA PIC X. 05 RHO REDEFINES HOLDER PIC X(5). 01 KAPPA PIC X(3)."

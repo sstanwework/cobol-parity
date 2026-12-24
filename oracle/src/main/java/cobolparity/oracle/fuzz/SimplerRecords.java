@@ -19,7 +19,7 @@ final class SimplerRecords {
 
     /**
      * Without some of the items below a group, with everything that mentions them, then each group that is not a
-     * table with the items below it in its place.
+     * table with the items below it in its place, then each group with one of them in its place.
      */
     static List<SourceProgram> fewerLevels(SourceProgram program) {
         List<SourceItem> items = program.items();
@@ -42,7 +42,70 @@ final class SimplerRecords {
         for (List<Integer> path : ItemTree.paths(items)) {
             flattened(program, path).ifPresent(candidates::add);
         }
+        for (List<Integer> path : ItemTree.paths(items)) {
+            candidates.addAll(inPlaceOfTheGroup(program, path));
+        }
         return candidates;
+    }
+
+    /**
+     * Each item right below a named group, if it is neither a group nor a table, in the place of the group, with its
+     * name, level, REDEFINES and OCCURS. References to anything below the group name the group instead, or keep the
+     * name of a condition name of that item, and lose the qualifiers that are gone. What mentions the condition names
+     * of the group or of the other items below it goes. So a statement that names the group itself can stay.
+     */
+    private static List<SourceProgram> inPlaceOfTheGroup(SourceProgram program, List<Integer> path) {
+        List<SourceItem> items = program.items();
+        SourceItem group = ItemTree.at(items, path);
+        List<SourceProgram> candidates = new ArrayList<>();
+        if (!group.isGroup() || !group.isNamed()) {
+            return candidates;
+        }
+        for (int i = 0; i < group.items().size(); i++) {
+            SourceItem item = group.items().get(i);
+            if (item.isGroup() || item.occurs().isPresent()) {
+                continue;
+            }
+            List<Integer> kept = below(path, i);
+            SourceItem single = item.withName(group.name())
+                    .withLevel(group.level())
+                    .withRedefines(group.redefines())
+                    .withOccurs(group.occurs());
+            List<String> gone = ItemTree.paths(items).stream()
+                    .filter(other -> isWithin(other, path) && !other.equals(kept))
+                    .flatMap(other -> ItemTree.at(items, other).conditionNames().stream()
+                            .map(name -> ItemTree.qualifiedConditionName(items, other, name.name())))
+                    .toList();
+            SourceProgram fewer = withoutNames(program.withItems(ItemTree.with(items, path, single)), gone);
+            candidates.add(withReferences(fewer, written -> namingTheGroup(items, path, written)));
+        }
+        return candidates;
+    }
+
+    /** A reference to something below the group at the path as a reference to the group, or to its condition name. */
+    private static String namingTheGroup(List<SourceItem> items, List<Integer> path, String written) {
+        Reference reference = Reference.read(written);
+        Optional<List<Integer>> found = ItemTree.resolve(items, reference);
+        if (found.isEmpty() || found.get().size() == path.size() || !isWithin(found.get(), path)) {
+            return written;
+        }
+        List<SourceItem> chain = ItemTree.chain(items, found.get());
+        SourceItem named = chain.getLast();
+        boolean namesTheItem = named.isNamed() && named.name().equalsIgnoreCase(reference.name());
+        // The qualifiers are written innermost first, so those that name the group or what is below it come first.
+        List<String> inner = chain.subList(path.size() - 1, chain.size()).stream().map(SourceItem::name).toList();
+        List<String> qualifiers = new ArrayList<>(reference.qualifiers());
+        while (!qualifiers.isEmpty()
+                && inner.stream().anyMatch(name -> name.equalsIgnoreCase(qualifiers.getFirst().substring(3)))) {
+            qualifiers.removeFirst();
+        }
+        String name = namesTheItem ? ItemTree.at(items, path).name() : reference.name();
+        return new Reference(name, qualifiers, reference.subscripts(), reference.part()).written();
+    }
+
+    /** Whether the path is that of the item at the other path, or of an item below it. */
+    private static boolean isWithin(List<Integer> path, List<Integer> other) {
+        return path.size() >= other.size() && path.subList(0, other.size()).equals(other);
     }
 
     /**
