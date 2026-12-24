@@ -48,7 +48,8 @@ import java.util.Locale;
  * @param symbols the characters of literals, the length, sign and decimal point of pictures, and the number of
  *     occurrences of each table, so that a table with fewer is smaller
  * @param names the characters of all names
- * @param oddities the characters of operators in conditions, and everything that is not written in the plainest way
+ * @param oddities the characters of operators in conditions, everything that is not written in the plainest way,
+ *     and each EXIT, and each STOP RUN in a branch or phrase, where a CONTINUE would stand as well
  */
 record ProgramSize(int statements, int headers, int items, int terms, int symbols, int names, int oddities)
         implements Comparable<ProgramSize> {
@@ -77,6 +78,9 @@ record ProgramSize(int statements, int headers, int items, int terms, int symbol
         ItemTree.paths(program.items()).forEach(path -> counter.add(ItemTree.at(program.items(), path)));
         program.procedures().forEach(counter::add);
         Statements.visit(program.allStatements(), counter::add);
+        // Where something has to stand in a branch or phrase, CONTINUE is plainer than STOP RUN, as it is than EXIT.
+        Statements.visit(program.allStatements(), statement -> statement.bodies().forEach(body ->
+                counter.oddities += (int) body.stream().filter(Stop.class::isInstance).count()));
         // What stands between the parentheses of each reference, wherever it stands
         SimplerRecords.withReferences(program, written -> {
             counter.terms += Reference.termsInside(written);

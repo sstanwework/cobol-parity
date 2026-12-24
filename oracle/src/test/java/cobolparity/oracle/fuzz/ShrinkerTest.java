@@ -617,6 +617,33 @@ class ShrinkerTest {
         }
     }
 
+    /** As with an EXIT, a STOP RUN in a branch that the error does not need becomes CONTINUE. */
+    @Test
+    void aStopInABranchThatTheErrorDoesNotNeedBecomesContinue() {
+        SourceProgram program = SourceProgram.read("""
+                       IDENTIFICATION DIVISION.
+                       PROGRAM-ID. SMALL.
+                       DATA DIVISION.
+                       WORKING-STORAGE SECTION.
+                       01 A PIC 9.
+                       PROCEDURE DIVISION.
+                           STOP RUN.
+                """.getBytes(StandardCharsets.US_ASCII)).orElseThrow();
+        // As the generator writes it: a period behind each statement, and nothing else that is not plain
+        SourceStatement evaluate = new Evaluate(
+                List.of(value(item("A"))),
+                List.of(new When(
+                        List.of(List.of(new Selection.Values(false, number("1"), Optional.of(item("A")), "THRU"))),
+                        List.of(new SourceStatement.Stop(true, List.of())))),
+                List.of(), false, true, List.of());
+        SourceStatement choice =
+                new If(relation("A", "=", number("1")), false, List.of(evaluate), List.of(), false, true, List.of());
+        Judge judge = new InventedError(ShrinkerTest::comparesARangeInABranch);
+        String source = text(shrink(judge, program.withStatements(List.of(choice))).program());
+        assertTrue(source.strip().replaceAll("\\s+", " ").endsWith(" IF A = 1 EVALUATE A WHEN 1 THRU A CONTINUE."),
+                source);
+    }
+
     private static boolean adds(SourceStatement statement) {
         return statement instanceof Arithmetic;
     }
