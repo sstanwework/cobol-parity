@@ -2,7 +2,6 @@ package cobolparity.oracle;
 
 import cobolparity.engine.Interpreter;
 import cobolparity.frontend.Frontend;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Arrays;
@@ -17,11 +16,13 @@ import java.util.Arrays;
 public record Comparison(ProgramResult reference, ProgramResult ours) {
 
     /**
-     * Runs the same source bytes on both sides, on ours first. GnuCOBOL has no limit that would stop a program.
+     * Runs the same source bytes on both sides, on ours first. Both sides stop a run that writes
+     * {@link Batch#MOST_OUTPUT} bytes, and GnuCOBOL's side also one that takes too long.
      *
      * @param maxSteps how many steps our side can take
      * @throws cobolparity.frontend.UnsupportedFeatureException if the program is outside the subset
      * @throws cobolparity.engine.RunStoppedException if our side needs more steps. Then nothing has been compared
+     * @throws LimitedOutput.Exceeded if our side writes too much. Then nothing has been compared either
      * @throws RejectedByOracleException if only GnuCOBOL refuses to compile the program
      */
     public static Comparison of(Oracle oracle, byte[] source, long maxSteps) throws RejectedByOracleException {
@@ -30,7 +31,7 @@ public record Comparison(ProgramResult reference, ProgramResult ours) {
     }
 
     private static ProgramResult runOurs(byte[] source, long maxSteps) {
-        ByteArrayOutputStream stdout = new ByteArrayOutputStream();
+        LimitedOutput stdout = new LimitedOutput();
         try {
             int exitCode = Interpreter.run(Frontend.compile(source), stdout, maxSteps);
             return new ProgramResult(stdout.toByteArray(), exitCode);

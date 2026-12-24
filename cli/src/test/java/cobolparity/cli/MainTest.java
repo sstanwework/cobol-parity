@@ -116,6 +116,27 @@ class MainTest {
         assertEquals("", output());
     }
 
+    /** 400,000 lines of 101 bytes are more than GnuCOBOL's side would keep, and our side stops as early. */
+    @Test
+    @Tag("oracle")
+    void diffStopsOurSideAtTheOutputLimit(@TempDir Path directory) throws IOException {
+        String fifty = "\n               \"" + "A".repeat(50) + "\"";
+        Path file = Files.writeString(directory.resolve("much.cbl"), """
+                       IDENTIFICATION DIVISION.
+                       PROGRAM-ID. MUCH.
+                       PROCEDURE DIVISION.
+                           PERFORM 400000 TIMES
+                               DISPLAY%s%s
+                           END-PERFORM.
+                """.formatted(fifty, fifty));
+        assertEquals(2, execute("diff", file.toString()));
+        assertEquals(
+                file + ": stopped at 33554432 bytes of output, the most that one run can write"
+                        + System.lineSeparator(),
+                errors());
+        assertEquals("", output());
+    }
+
     @Test
     void aRunCanTakeAsManyStepsAsTheLimitSays() {
         assertEquals(0, execute("run", corpus("m0/accepted/hello.cbl"), "--max-steps", "2"), errors());

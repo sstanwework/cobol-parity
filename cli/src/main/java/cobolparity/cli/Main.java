@@ -6,6 +6,7 @@ import cobolparity.frontend.Frontend;
 import cobolparity.frontend.UnsupportedFeatureException;
 import cobolparity.ir.Program;
 import cobolparity.oracle.Comparison;
+import cobolparity.oracle.LimitedOutput;
 import cobolparity.oracle.Oracle;
 import cobolparity.oracle.OracleException;
 import cobolparity.oracle.RejectedByOracleException;
@@ -83,7 +84,7 @@ public final class Main {
         }
         try {
             return args[0].equals("run") ? run(source, stdout, maxSteps) : diff(source, stdout, maxSteps);
-        } catch (UnsupportedFeatureException | RunStoppedException e) {
+        } catch (UnsupportedFeatureException | RunStoppedException | LimitedOutput.Exceeded e) {
             stderr.println(file + ": " + e.getMessage());
         } catch (OracleException e) {
             stderr.println(e.getMessage());

@@ -45,9 +45,11 @@ On Windows, use `.\gradlew` in place of `./gradlew`.
   Paths are relative to the repository root.
   Both stop a program that takes more than 100 million steps and return exit code 2, because it may
   never end. `--max-steps N` behind the file changes the limit.
+  `diff` returns 2 as well when a run writes 32 MiB (33,554,432 bytes) of output, on either side.
 - `./gradlew :cli:run --args="fuzz --start-seed 1 --count 1000"` compares the generated
   programs of a range of seeds with GnuCOBOL. It ends with exit code 1 if it finds something,
-  and leaves a folder for each finding in `build/fuzz`.
+  and leaves a folder for each finding in `build/fuzz`. Here and in `replay` and `shrink`, a run
+  that writes 32 MiB of output is stopped on either side, and that is a finding.
 - `./gradlew :cli:run --args="replay --seed 42"` compares the program of one seed again.
 - `./gradlew :cli:run --args="shrink --seed 42"` reduces a failing program to a small one.
 - `./gradlew :cli:run --args="coverage --start-seed 1 --count 1000"` counts for each rule in the

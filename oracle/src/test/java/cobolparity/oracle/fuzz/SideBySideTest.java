@@ -147,8 +147,8 @@ class SideBySideTest {
                 "PERFORM 250000 TIMES DISPLAY" + fiftyBytes + fiftyBytes + "\n           END-PERFORM"));
         assertEquals(
                 new Finding(
-                        Kind.STOPPED_ON_OUR_SIDE, "stopped after # bytes of output",
-                        "stopped after 16777216 bytes of output\n"),
+                        Kind.STOPPED_ON_OUR_SIDE, "stopped at # bytes of output, the most that one run can write",
+                        "stopped at 33554432 bytes of output, the most that one run can write\n"),
                 output);
     }
 

@@ -8,6 +8,7 @@ import cobolparity.frontend.Frontend;
 import cobolparity.frontend.UnsupportedFeatureException;
 import cobolparity.oracle.BatchResult;
 import cobolparity.oracle.HexDiff;
+import cobolparity.oracle.LimitedOutput;
 import cobolparity.oracle.Oracle;
 import cobolparity.oracle.ProgramResult;
 import cobolparity.oracle.fuzz.Finding.Kind;
