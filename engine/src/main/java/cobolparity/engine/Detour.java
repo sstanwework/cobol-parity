@@ -8,7 +8,7 @@ import java.util.List;
  * its loops with TIMES. A changed one shows what would come of the run if something had been done in another way.
  *
  * @param position a number in the list of steps. The step behind it has the next number
- * @param storage the bytes of the items, one item after the other in source order. They are never changed
+ * @param storage the bytes of the records, one record after the other in source order. They are never changed
  * @param performs the open PERFORMs, the newest last
  * @param counters the passes left for each loop, by the number of its counter
  */

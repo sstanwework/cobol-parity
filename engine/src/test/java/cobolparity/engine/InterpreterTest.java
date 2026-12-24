@@ -29,6 +29,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
@@ -127,6 +128,21 @@ class InterpreterTest {
                 item("D", new NumericType(3, 0, true), new NumericLiteral(NumericLiteral.Sign.MINUS, "12", 0)),
                 item("E", new NumericType(2, 0, false), new AlphanumericLiteral("abc")),
                 item("F", new AlphanumericType(3), new NumericLiteral(NumericLiteral.Sign.NONE, "12", 0)));
+    }
+
+    @Test
+    void aRedefinitionSharesTheBytesOfItsRecordAndGetsNoStartValue() throws IOException {
+        DataItem original = item("A", new AlphanumericType(2), new AlphanumericLiteral("AB"));
+        DataItem larger = new DataItem(
+                1, "B", new AlphanumericType(4), OptionalInt.empty(), true,
+                Optional.of(new AlphanumericLiteral("XYZW")), List.of(), 0, 2);
+        DataItem next = item("C", new NumericType(1, 0, false), null);
+        List<Operand> shown = List.of(new DataReference("B"), new DataReference("C"));
+        Program program = new Program("TEST", List.of(original, larger, next), List.of(new Display(shown, true, 3)));
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        FinishedRun run = Interpreter.observe(program, out, RunObserver.NONE);
+        assertEquals("AB\0\0" + "0\n", out.toString(StandardCharsets.ISO_8859_1));
+        assertEquals("AB\0\0" + "0", new String(run.workingStorage(), StandardCharsets.ISO_8859_1));
     }
 
     private static Move move(Sender sender, String... receivers) {
