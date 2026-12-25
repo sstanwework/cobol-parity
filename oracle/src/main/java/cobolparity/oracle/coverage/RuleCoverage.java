@@ -62,7 +62,17 @@ public final class RuleCoverage {
 
     /** The rules that no program exercised. */
     public List<Rule> missing() {
-        return List.of(Rule.values()).stream().filter(rule -> !programsPerRule.containsKey(rule)).toList();
+        return rarerThan(1);
+    }
+
+    /** How many of the programs exercise the rule. */
+    public int programs(Rule rule) {
+        return programsPerRule.getOrDefault(rule, 0);
+    }
+
+    /** The rules that fewer than {@code least} of the programs exercised, in the order of the notes. */
+    public List<Rule> rarerThan(int least) {
+        return List.of(Rule.values()).stream().filter(rule -> programs(rule) < least).toList();
     }
 
     /** One line per rule with the number of programs, then the rules without any. */
@@ -70,7 +80,7 @@ public final class RuleCoverage {
         StringBuilder text = new StringBuilder("programs  rule\n");
         for (Rule rule : Rule.values()) {
             text.append(String.format(
-                    Locale.ROOT, "%8d  %s\n", programsPerRule.getOrDefault(rule, 0), rule.id()));
+                    Locale.ROOT, "%8d  %s\n", programs(rule), rule.id()));
         }
         List<Rule> missing = missing();
         text.append(String.format(

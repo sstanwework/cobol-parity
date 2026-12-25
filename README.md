@@ -60,9 +60,9 @@ after 20 seconds, and returns 2.
   cobol-parity. Standard output and exit code must match byte for byte. A mismatch prints a hex
   dump and the command to repeat it. A second test compares the bytes the data items hold.
 - **Generated programs.** A seed gives the same program on every machine. `check` compares 300 of
-  them, which must exercise every rule in the [semantics notes](docs/semantics-notes.md), and a nightly
-  run compares 5,000 new ones and 1,000 long, realistic ones. One command reduces a failing program
-  to a few lines.
+  them, and each rule in the [semantics notes](docs/semantics-notes.md) must change the result of at
+  least 35. A nightly run compares 5,000 new ones and 1,000 long, realistic ones. One command
+  reduces a failing program to a few lines.
 - **Transport test.** On Windows, GnuCOBOL runs inside WSL. This test sends all 256 byte values
   in each direction, to prove that nothing on the way changes a byte.
 

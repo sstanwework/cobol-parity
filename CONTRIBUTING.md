@@ -169,11 +169,12 @@ Every rule has to stay covered by the 300 programs of the smoke test. This shows
 exercise each rule:
 
 ```sh
-./gradlew :cli:run --args="coverage --start-seed 1 --count 300 --size 100"
+./gradlew :cli:run --args="coverage --start-seed 1 --count 300 --size 150"
 ```
 
-A new rule that fewer than 35 of them need is too rare: write a passage for it in `Passages`,
-`LoopPassages` or `ParagraphPassages`.
+A new rule that fewer than 35 of them need is too rare, and the smoke test fails: write a passage
+for it in `Passages`, `LoopPassages` or `ParagraphPassages`, or in `RecordPassages` if it needs
+records of its own.
 
 ## Commits and dependencies
 

@@ -494,6 +494,21 @@ class RuleCoverageTest {
                 .endsWith((all - 1) + " of " + all + " rules exercised\nnot exercised: name-case\n"));
     }
 
+    @Test
+    void itCountsTheProgramsOfEachRuleAndNamesTheRareOnes() {
+        RuleCoverage coverage = new RuleCoverage();
+        coverage.add(EnumSet.allOf(Rule.class));
+        coverage.add(EnumSet.complementOf(EnumSet.of(Rule.MOVE_CHAIN, Rule.NAME_CASE)));
+        coverage.add(EnumSet.complementOf(EnumSet.of(Rule.NAME_CASE)));
+        assertEquals(3, coverage.programs(Rule.OUTPUT_LINE));
+        assertEquals(2, coverage.programs(Rule.MOVE_CHAIN));
+        assertEquals(1, coverage.programs(Rule.NAME_CASE));
+        assertEquals(List.of(), coverage.rarerThan(1));
+        assertEquals(List.of(Rule.NAME_CASE), coverage.rarerThan(2));
+        // In the order of the notes.
+        assertEquals(List.of(Rule.MOVE_CHAIN, Rule.NAME_CASE), coverage.rarerThan(3));
+    }
+
     // Paragraphs and loops
 
     /** Statements and headers like P-1 and S-1 SECTION, each on a line of its own. The last one has no period. */
