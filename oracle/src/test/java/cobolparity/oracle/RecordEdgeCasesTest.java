@@ -541,7 +541,11 @@ class RecordEdgeCasesTest {
         return checks.named("starts and lengths of reference modification");
     }
 
-    private record Target(String part, Where where) {}
+    /**
+     * @param text the literal the part is compared with for equality. GnuCOBOL's compiler settles = with a literal
+     *     longer than the rest of an item from a literal start, and the front end rejects that, so the text fits.
+     */
+    private record Target(String part, Where where, String text) {}
 
     /**
      * Parts of a group, of a signed number with a decimal place, and of elements of a table, as text in every place
@@ -561,16 +565,16 @@ class RecordEdgeCasesTest {
             for (int l = 0; l <= 4; l++) {
                 String data = record + "01 S# PIC S9 VALUE " + s + ".\n01 L# PIC 9 VALUE " + l + ".\n";
                 List<Target> targets = List.of(
-                        new Target("G#(S#:L#)", new Where(13, 0, 13).part(s, l)),
-                        new Target("N#(S#:L#)", new Where(13, 3, 4).part(s, l)),
-                        new Target("T#(2)(S#:L#)", new Where(13, 9, 2).part(s, l)),
-                        new Target("T#(S#)(2:L#)", new Where(13, 7, 2).subscript(s, 2).part(2, l)));
+                        new Target("G#(S#:L#)", new Where(13, 0, 13).part(s, l), "\"C-\""),
+                        new Target("N#(S#:L#)", new Where(13, 3, 4).part(s, l), "\"C-\""),
+                        new Target("T#(2)(S#:L#)", new Where(13, 9, 2).part(s, l), "\"C-\""),
+                        new Target("T#(S#)(2:L#)", new Where(13, 7, 2).subscript(s, 2).part(2, l), "\"t\""));
                 for (Target target : targets) {
                     String part = target.part();
                     Where where = target.where();
                     checks.add(data, "DISPLAY \"[\" " + part + " \"]\" NO ADVANCING.\n"
                                     + "IF " + part + " NUMERIC DISPLAY \"9\" NO ADVANCING END-IF.\n"
-                                    + "IF " + part + " = \"C-\" DISPLAY \"=\" NO ADVANCING END-IF.\n"
+                                    + "IF " + part + " = " + target.text() + " DISPLAY \"=\" NO ADVANCING END-IF.\n"
                                     + "IF " + part + " > W# DISPLAY \">\" NO ADVANCING END-IF.\n"
                                     + "MOVE " + part + " TO Q# W#.\nMOVE \"%7\" TO " + part + ".\n"
                                     + "DISPLAY Q# W# N# G# NO ADVANCING.\n",
