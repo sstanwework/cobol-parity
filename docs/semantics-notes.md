@@ -584,6 +584,14 @@ item is a text of zeros in the length the part has when the program runs. (`comp
 - **rejected** A numeric literal compared with a part whose length is an item is compared otherwise:
   `X(I:2) = -12` is true and `X(I:L) = -12` is false for the same part, and `X(I:L) = -5` is false for a part holding
   `5`. The front end rejects the comparison. (`corpus/m6/rejected/compare-part-of-unknown-length.cbl`)
+- **rejected** `cobc` takes a part whose start is a literal and whose length is an item to end with its item at the
+  latest. It warns that a text longer than that, without its spaces at the end, is longer than the reference
+  modification, and settles `=` as false and `NOT =` as true. For a `PIC X(10)`, `B(10:D) = "AB"` is false when `D` is
+  6 and the part holds `AB`. It settles a table element the same way, from its own length, and does so in an
+  abbreviated condition and in `EVALUATE`, with or without parentheses there. Parentheses in an `IF` leave the
+  comparison to the program, and so do an item as the start and the comparisons for order, such as `<`. The front
+  end rejects the comparisons it settles. Found with seed 23010837 at size 200.
+  (`corpus/m6/rejected/compare-part-with-longer-text.cbl`)
 - **rejected** GnuCOBOL refuses a number with decimal places, or a literal with them, moved to a part, a part as the
   count of `TIMES`, and a part of a condition name. The front end refuses them too, and also a part as an operand of a
   calculation, as GnuCOBOL does.

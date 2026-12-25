@@ -203,6 +203,36 @@ class ReferencesTest extends Checks:
       )
     do assertNot(statement, construct)
 
+  /**
+   * GnuCOBOL's compiler takes a part with a literal start and a length from an item to end with its item at the latest,
+   * and settles = and NOT = with a longer text, even if the part reaches behind the item when the program runs. See
+   * corpus/m6/rejected/compare-part-with-longer-text.cbl.
+   */
+  @Test def aTextLongerThanThePartCanBeAtCompileTime(): Unit =
+    val longer =
+      "alphanumeric literal longer than the rest of X compared for equality with a part whose length is an item"
+    for (statement, construct) <- Seq(
+        "IF X(5:I) = 'ABC' CONTINUE." -> longer,
+        "IF 'ABC' NOT = X(5:I) CONTINUE." -> longer,
+        "IF X(6:I + 1) = ' B' CONTINUE." -> longer,
+        "IF X(5:I) = 'A' OR 'ABC' CONTINUE." -> longer,
+        "IF NOT X(5:I) = 'ABC' CONTINUE." -> longer,
+        "EVALUATE (X(5:I)) WHEN 'ABC' CONTINUE END-EVALUATE." -> longer,
+        "EVALUATE X(5:I) WHEN NOT 'ABC' CONTINUE END-EVALUATE." -> longer,
+        "IF T(1)(2:I) = 'AB' CONTINUE." -> longer.replace("of X", "of T OF G"),
+      )
+    do assertNot(statement, construct)
+    val accepted = statements(
+      "IF X(5:I) = 'AB  ' CONTINUE.",
+      "IF X(5:I) < 'ABC' CONTINUE.",
+      "IF (X(5:I)) = 'ABC' CONTINUE.",
+      "IF X(5:I) = ('ABC') CONTINUE.",
+      "IF X(I:I) = 'ABCDEFG' CONTINUE.",
+      "IF X(5:) = 'ABC' CONTINUE.",
+      "EVALUATE X(5:I) WHEN 'A' THRU 'ABC' CONTINUE END-EVALUATE.",
+    )
+    assertEquals(7, accepted.size)
+
   /** Places known at compile time: literal subscripts, and parts with a literal start and length. */
   @Test def aNumberMovedOntoBytesItShares(): Unit =
     for (statement, construct) <- Seq(

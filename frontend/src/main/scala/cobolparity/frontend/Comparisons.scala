@@ -4,6 +4,7 @@ import cobolparity.ir.*
 import cobolparity.ir.RelationalOperator.*
 
 import scala.jdk.CollectionConverters.*
+import scala.jdk.OptionConverters.*
 
 /**
  * Puts two sides of a comparison together.
@@ -81,6 +82,10 @@ private[frontend] final class Comparisons(items: Items):
       if behind then Relation(item, operator, literal) else Relation(literal, operator, item)
     val unknownLength = items.fixedLength(item).isEmpty
     (items.typeOf(item), literal.what) match
+      case (_, text: AlphanumericLiteral) if settling.texts && isSettledAsTooLong(item, operator, text) =>
+        val construct = s"alphanumeric literal longer than the rest of ${item.name} compared for equality " +
+          "with a part whose length is an item"
+        unsupported(construct, literal.line)
       case (t: NumericType, n: NumericLiteral) =>
         val result = if settling.numbers then settled(t, n, operator, behind) else None
         result.map(Constant(_)).getOrElse:
@@ -101,6 +106,18 @@ private[frontend] final class Comparisons(items: Items):
       case (t: (AlphanumericType | GroupType), FigurativeConstant.ZERO) => compared(AlphanumericLiteral("0" * t.length))
       case (_, FigurativeConstant.SPACE)                  => compared(AlphanumericLiteral(" "))
       case (_, other: Comparand)                          => compared(other)
+
+  /**
+   * Whether GnuCOBOL's compiler settles `=` or `NOT =` of a part with a text. It takes a part whose start is a literal
+   * and whose length is an item to end with its item at the latest. A text longer than that, without its spaces at
+   * the end, is then never equal to the part, also when the part reaches behind its item and holds the text.
+   */
+  private def isSettledAsTooLong(item: DataReference, operator: RelationalOperator, text: AlphanumericLiteral) =
+    val equality = operator == EQUAL || operator == NOT_EQUAL
+    equality && (item.part.toScala.map(part => (part.start, part.length.toScala)) match
+      case Some((start: Index.Literal, Some(_: (Index.Item | Index.Sum)))) =>
+        text.value.reverse.dropWhile(_ == ' ').length > items(item).`type`.length - start.value + 1
+      case _ => false)
 
 private[frontend] object Comparisons:
   /**

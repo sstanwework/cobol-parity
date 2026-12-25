@@ -119,6 +119,11 @@ class RejectedCorpusTest:
     "m6/rejected/blank-when-zero.cbl" -> UnsupportedFeature("BLANK clause", 6),
     "m6/rejected/compare-part-of-unknown-length.cbl" ->
       UnsupportedFeature("numeric literal compared with a part of X whose length is an item", 12),
+    "m6/rejected/compare-part-with-longer-text.cbl" ->
+      UnsupportedFeature(
+        "alphanumeric literal longer than the rest of B OF A compared for equality with a part whose length is an item",
+        17,
+      ),
     "m6/rejected/duplicate-name-through-filler.cbl" -> UnsupportedFeature("second item named A", 11),
     "m6/rejected/external.cbl" -> UnsupportedFeature("EXTERNAL clause", 6),
     "m6/rejected/filler-condition-name.cbl" -> UnsupportedFeature("condition name F for a FILLER item", 8),

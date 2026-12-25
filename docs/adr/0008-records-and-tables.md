@@ -162,6 +162,7 @@ The front end rejects, with the construct and its line:
 | A subscript, start or length of another form, or an item with decimal places as start or length | Outside the subset. GnuCOBOL takes any arithmetic and cuts the decimal places |
 | A space in front of the parenthesis of subscripts or a reference modification, as in `T (2)` | GnuCOBOL takes it. Without the space the lexer can tell a subscript from a parenthesis of an expression |
 | A numeric literal compared with a reference modification whose length is an item | GnuCOBOL compares it otherwise than with a part of a fixed length: `X(I:L) = -12` is false where `X(I:2) = -12` is true |
+| `=` or `NOT =` of a reference modification whose start is a literal and whose length is an item, with a text longer than the rest of the item | GnuCOBOL's compiler takes the part to end with its item and settles the comparison: `B(10:D) = "AB"` is false for a `PIC X(10)` even when the part holds `AB` |
 | A `MOVE` with a number on one side, whose sender and receiver overlap at fixed places | See above |
 | `OCCURS DEPENDING ON`, `INDEXED BY`, `KEY`, `SEARCH`, `SET` of an index, `MOVE CORRESPONDING`, `INITIALIZE` with any phrase, levels 66 and 78, every `USAGE` but `DISPLAY`, `JUSTIFIED`, `SYNCHRONIZED`, `BLANK WHEN ZERO`, `EXTERNAL`, `GLOBAL` | Outside the subset |
 
