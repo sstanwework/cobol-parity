@@ -224,6 +224,10 @@ class DataDivisionRejectionTest extends Checks:
     assertRejected(described("01  A PIC X(16777217)."), tooLarge, 5)
     assertRejected(described("01  A PIC X(999999999)X(999999999)X(999999999)."), tooLarge, 5)
     assertRejected(described("01  A PIC X(16777216).", "01  B PIC X."), tooLarge, 6)
+    // A record is as large as the largest of its item and the items that redefine it.
+    val larger = "01  B REDEFINES A PIC X(16777215)."
+    assertEquals(3, Frontend.compile(described("01  A PIC X.", larger, "01  C PIC X.")).workingStorage.size)
+    assertRejected(described("01  A PIC X.", larger, "01  C PIC XX."), tooLarge, 7)
 
   // Clauses
 
