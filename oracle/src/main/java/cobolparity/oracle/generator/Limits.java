@@ -54,9 +54,11 @@ final class Limits {
      * @param itemLength the length of the item, which a part can be longer than
      * @param group whether it is a group, which a MOVE does not convert
      * @param variableLength whether it is a part whose length comes from an item
+     * @param longest for a part whose start is a literal and whose length comes from an item, the bytes from the
+     *     start to the end of the item: GnuCOBOL's compiler takes that as the most the part can have. Otherwise -1.
      */
-    record Place(
-            String record, int offset, int length, int itemLength, boolean group, boolean variableLength) {
+    record Place(String record, int offset, int length, int itemLength, boolean group, boolean variableLength,
+            int longest) {
         boolean overlaps(Place other) {
             return record.equals(other.record) && length > 0 && other.length > 0
                     && offset < other.offset + other.length && other.offset < offset + length;
@@ -80,7 +82,7 @@ final class Limits {
 
     void add(SourceItem item) {
         int length = item.picture().length();
-        places.putIfAbsent(item.name(), new Place(item.name(), 0, length, length, false, false));
+        places.putIfAbsent(item.name(), new Place(item.name(), 0, length, length, false, false, -1));
         for (SourceConditionName name : item.conditionNames()) {
             itemsOfNames.put(name.name(), item.name());
             names.put(name.name(), name);
@@ -274,6 +276,10 @@ final class Limits {
                 // GnuCOBOL compares them in another way than with a part of fixed length, and the front end refuses it.
                 return false;
             }
+            if (isLongerThanThePart(pair.right(), pair.left()) || isLongerThanThePart(pair.left(), pair.right())) {
+                // GnuCOBOL's compiler settles = and NOT = with it, and the front end refuses that.
+                return false;
+            }
             boolean literals = left.literal && right.literal;
             boolean calculated = left == Kind.CALCULATED || right == Kind.CALCULATED;
             boolean text = left.text || right.text;
@@ -291,6 +297,22 @@ final class Limits {
 
     private boolean isVariablePart(Formula side) {
         return side instanceof Formula.Value(Term.Item(String name)) && places.get(name).variableLength();
+    }
+
+    /**
+     * Whether a text, without its spaces at the end, is longer than the compiler takes a part to be at most. The part
+     * can reach behind its item when the program runs all the same. Parentheses keep the compiler from settling the
+     * comparison in an IF, but not in an EVALUATE, so they do not count here.
+     */
+    private boolean isLongerThanThePart(Formula text, Formula part) {
+        return withoutParentheses(part) instanceof Formula.Value(Term.Item(String name))
+                && places.get(name).longest() >= 0
+                && withoutParentheses(text) instanceof Formula.Value(Term.Text literal)
+                && literal.value().replaceFirst(" +$", "").length() > places.get(name).longest();
+    }
+
+    private static Formula withoutParentheses(Formula side) {
+        return side instanceof Formula.Grouped grouped ? withoutParentheses(grouped.inner()) : side;
     }
 
     private boolean isNumericLiteral(Formula side) {

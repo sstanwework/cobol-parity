@@ -467,7 +467,7 @@ final class Records {
         SourceItem item = new SourceItem("01", reference, picture, Optional.empty(), names, SourceItem.Wording.PLAIN,
                 List.of());
         return Optional.of(new Operand(item, new Limits.Place(node.record, (int) offset, length, length,
-                kind == Kind.GROUP, false), kind, length, false));
+                kind == Kind.GROUP, false, -1), kind, length, false));
     }
 
     /** A part of the item at {@code offset} that stays in its record. */
@@ -506,11 +506,12 @@ final class Records {
         }
         String written = reference + "(" + from.get() + ":" + taking.get() + ")";
         boolean variable = open ? !startLiteral : !lengthLiteral;
+        int longest = startLiteral && variable ? length - (int) start + 1 : -1;
         SourceItem item = new SourceItem("01", written, Picture.plainText((int) Math.max(1, partLength)),
                 Optional.empty(), List.of(), SourceItem.Wording.PLAIN, List.of());
         int first = partLength == 0 ? 0 : offset + (int) start - 1;
         return Optional.of(new Operand(item, new Limits.Place(node.record, first, (int) partLength, length, false,
-                variable), Kind.PART, length, variable));
+                variable, longest), Kind.PART, length, variable));
     }
 
     /** A qualified name that fits the item alone, if there is one. */
