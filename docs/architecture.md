@@ -23,10 +23,10 @@ Gradle multi-module build. A module depends only on modules above it in this tab
 
 | Module     | Language          | Responsibility | State |
 |------------|-------------------|----------------|-------|
-| `ir`       | Java              | Typed intermediate representation: sealed interfaces and records. No logic. | M5 subset |
-| `frontend` | Scala 3           | Fixed-format lexer, COPY/REPLACE preprocessing, parser, PIC typing. Emits `ir`. | M5 subset |
-| `runtime`  | Java              | Storage and data representation: decimals, overlays, collation, MOVE and arithmetic rules. | fields over bytes, `MOVE`, exact decimals, comparing, character classes, what `DISPLAY` shows |
-| `engine`   | Java              | Interprets `ir` over `runtime`: control flow, file I/O, SORT. | M5 subset |
+| `ir`       | Java              | Typed intermediate representation: sealed interfaces and records. No logic. | M6 subset |
+| `frontend` | Scala 3           | Fixed-format lexer, COPY/REPLACE preprocessing, parser, PIC typing. Emits `ir`. | M6 subset |
+| `runtime`  | Java              | Storage and data representation: decimals, overlays, collation, MOVE and arithmetic rules. | fields over bytes, `MOVE` of items and groups, exact decimals, comparing, character classes, what `DISPLAY` shows |
+| `engine`   | Java              | Interprets `ir` over `runtime`: control flow, file I/O, SORT. | M6 subset |
 | `oracle`   | Java              | GnuCOBOL harness, program and data generators, byte differ, seed shrinker. | harness, byte differ, program generator, fuzz runner, shrinker, rule coverage |
 | `jobs`     | Java              | Step chains as DAGs, condition codes, checkpoint/restart, crash injection, Airflow export. | not started |
 | `shadow`   | Java, Spring Boot | Side-by-side reconciliation service and performance lab. | not started |
@@ -85,6 +85,22 @@ reported.
   counters of the loops with `TIMES`. At the end of a paragraph or section only the newest open `PERFORM` can go back,
   as in GnuCOBOL. Two limits stop a run with a `RunStoppedException`: 254 open `PERFORM`s and a number of steps.
 
+## Records and tables
+
+[ADR-0008](adr/0008-records-and-tables.md) has the reasons.
+
+- `frontend` builds a tree of items for each record, works out where each item lies in its record, and resolves names
+  qualified by `OF` and `IN`. A record is as large as its largest redefinition. A literal subscript, start or length
+  outside its item is rejected, and so is a numeric `MOVE` onto bytes that its sender shares, when both places are
+  known at compile time.
+- `ir` keeps the records as trees. A `DataReference` points at one item, with its subscripts and reference
+  modification.
+- `runtime` moves a group as bytes, without converting them, reads subscripts as GnuCOBOL does, and copies text that
+  overlaps itself as if the sender were copied first.
+- `engine` keeps one byte array per record and finds the place of a reference each time it is used, at the moment
+  GnuCOBOL does. A byte outside the record, a negative length, a literal moved into a part longer than its item and a
+  numeric `MOVE` onto bytes that its sender shares stop the run with a `RunStoppedException`.
+
 ## Tests
 
 - **Unit tests** live next to each module's code.
@@ -113,7 +129,8 @@ reported.
   and prints it. Each program is valid by construction. Nothing asks the front end first, so a program
   that either side refuses is a finding. Some statements are drawn one by one. `Passages` writes a few
   that belong together, for rules that such statements hardly ever need, and `LoopPassages` and
-  `ParagraphPassages` do the same for loops and paragraphs. `OutlineGenerator` decides where a program has
+  `ParagraphPassages` do the same for loops and paragraphs, and `RecordPassages` for records, with records of
+  their own that no other statement uses. `OutlineGenerator` decides where a program has
   headers before its statements are drawn. `Outline` then says what a statement can perform or jump to, so
   that every program ends soon: the way leads forward, a jump back is behind a counter, and the steps that
   a program can take are added up. With the profile `realistic` there are no passages, and the programs are

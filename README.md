@@ -15,6 +15,8 @@ Nothing is trimmed or normalised: one different space or line ending is a failur
 The subset is deliberately small:
 
 - elementary `WORKING-STORAGE` items: `PIC X`, `9` and `S9`, `V` for decimal places, `VALUE`
+- records: groups at levels 02 to 49, `FILLER`, `REDEFINES`, tables with `OCCURS`, qualified names,
+  subscripts, reference modification and `INITIALIZE`
 - `MOVE` of items, literals, `SPACE` and `ZERO` between every pairing GnuCOBOL compiles
 - `ADD`, `SUBTRACT`, `MULTIPLY`, `DIVIDE` and `COMPUTE`, with `GIVING`, `REMAINDER`, `ROUNDED` and the
   `SIZE ERROR` phrases, calculated with exact decimals
@@ -38,7 +40,7 @@ That is enough for a program like this one, which prints `REFUND  -00042.50`:
            STOP RUN.
 ```
 
-There are no tables, no `CALL` and no file handling yet. A program that uses anything outside the subset is
+There is no `CALL` and no file handling yet. A program that uses anything outside the subset is
 rejected at compile time, with the construct and its line. It is never run approximately:
 
 ```
@@ -46,9 +48,10 @@ corpus/m0/rejected/display-upon.cbl: line 6: unsupported: DISPLAY UPON
 ```
 
 [docs/conformance.md](docs/conformance.md) has the exact list of what is supported and what is
-rejected. A program that does not end is stopped after 100 million steps, with a message. `diff`
-stops a run that writes 32 MiB (33,554,432 bytes) of output, on either side, and GnuCOBOL's run
-after 20 seconds, and returns 2.
+rejected. A program that does not end is stopped after 100 million steps, with a message. So is a
+run that reaches a point where GnuCOBOL's result is not defined, such as the 255th open `PERFORM` or a
+byte outside its record. `diff` stops a run that writes 32 MiB (33,554,432 bytes) of output, on
+either side, and GnuCOBOL's run after 20 seconds, and returns 2.
 
 ## How it is verified
 
@@ -123,7 +126,7 @@ the order shown.
 | M3 | Arithmetic with exact decimals, `ROUNDED` and `SIZE ERROR` | done |
 | M4 | Conditions, `IF`, `EVALUATE`, condition names and `SET` | done |
 | M5 | Paragraphs and sections, `PERFORM`, `GO TO` and `EXIT` | done |
-| M6 | Records and tables: groups, `REDEFINES`, `OCCURS`, subscripts, reference modification, `INITIALIZE` | in progress |
+| M6 | Records and tables: groups, `REDEFINES`, `OCCURS`, subscripts, reference modification, `INITIALIZE` | done |
 | M7 | Files and `SORT` | planned |
 | M8 | A job layer: chains of steps with checkpoint and restart | planned |
 | M9 | Shadow run: a service that compares two systems side by side | planned |
