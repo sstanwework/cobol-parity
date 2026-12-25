@@ -7,6 +7,7 @@ import cobolparity.ir.ClassCondition;
 import cobolparity.ir.Condition;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.Expression;
+import cobolparity.ir.GroupType;
 import cobolparity.ir.NumericLiteral;
 import cobolparity.ir.NumericType;
 import cobolparity.ir.Statement;
@@ -30,6 +31,7 @@ record DecisionWithoutRule(Rule rule, Function<Decision.Step, Decision> decision
     static final List<DecisionWithoutRule> ALL = List.of(
             new DecisionWithoutRule(Rule.COMPARE_NUMBERS, NumbersAsDigits::new),
             new DecisionWithoutRule(Rule.COMPARE_NUMBER_WITH_TEXT, NumberAsWritten::new),
+            new DecisionWithoutRule(Rule.COMPARE_NUMBER_WITH_TEXT, SignLeftIn::new),
             new DecisionWithoutRule(Rule.COMPARE_TEXTS, FilledWithNul::new),
             new DecisionWithoutRule(Rule.COMPARE_EXPRESSION, DecimalsCut::new),
             new DecisionWithoutRule(Rule.COMPARE_EXPRESSION, ItemReadAlone::new),
@@ -133,6 +135,25 @@ record DecisionWithoutRule(Rule rule, Function<Decision.Step, Decision> decision
         }
     }
 
+    /** Without the rule, a text that shares the last byte of the number beside it would hold the sign there. */
+    private static final class SignLeftIn extends Decision {
+        SignLeftIn(Step step) {
+            super(step);
+        }
+
+        @Override
+        int fields(Field left, Field right) {
+            if (isNumeric(left) == isNumeric(right) || !left.overlaps(right)) {
+                return super.fields(left, right);
+            }
+            // Copies share no bytes, so each is read as it was.
+            Field first = State.copy(left);
+            Field second = State.copy(right);
+            super.fields(left, right);
+            return Comparison.compare(first, second);
+        }
+    }
+
     private static final class FilledWithNul extends OtherResult {
         FilledWithNul(Step step) {
             super(step);
@@ -200,6 +221,32 @@ record DecisionWithoutRule(Rule rule, Function<Decision.Step, Decision> decision
     }
 
     /** Reads a whole number on the left as it is read on the right. */
+    /** A group beside a number, read as a whole number without a sign, each byte as its distance from 0. */
+    private static final class GroupAsNumber extends OtherResult {
+        GroupAsNumber(Step step) {
+            super(step);
+        }
+
+        @Override
+        int other(Field left, Field right, int result) {
+            if (isGroup(left) && isNumeric(right)) {
+                return Comparison.compare(asNumber(left), right);
+            }
+            if (isNumeric(left) && isGroup(right)) {
+                return Comparison.compare(left, asNumber(right));
+            }
+            return result;
+        }
+
+        private static boolean isGroup(Field field) {
+            return field.type() instanceof GroupType group && group.length() <= MAX_INTEGER_DIGITS;
+        }
+
+        private static Field asNumber(Field group) {
+            return new Field(group.bytes(), 0, new NumericType(group.type().length(), 0, false));
+        }
+    }
+
     private static final class LeftSideAsRightSide extends Decision {
         LeftSideAsRightSide(Step step) {
             super(step);

@@ -32,6 +32,11 @@ final class State {
         return new State(storage.copy());
     }
 
+    /** A state of its own with the same items, holding {@code bytes}. @param bytes as {@link #bytes()} gives them */
+    State holding(byte[] bytes) {
+        return new State(storage.holding(bytes));
+    }
+
     /** A copy in which one item holds something else. */
     State with(DataReference item, byte[] bytes) {
         State changed = copy();
@@ -50,6 +55,20 @@ final class State {
      */
     void move(Sender sender, Optional<Field> copy, DataReference receiver) {
         storage.move(sender, storage.find(sender), copy, receiver);
+    }
+
+    /**
+     * {@code MOVE sender TO receiver}, with the field that the sender was found at before the first receiver.
+     *
+     * @param from as {@link #find} gave it
+     */
+    void move(Sender sender, Optional<Field> from, Optional<Field> copy, DataReference receiver) {
+        storage.move(sender, from, copy, receiver);
+    }
+
+    /** The field of a sender, found now. A figurative constant has none. */
+    Optional<Field> find(Sender sender) {
+        return storage.find(sender);
     }
 
     /** The bytes of the item in this state: what is stored there changes it. */

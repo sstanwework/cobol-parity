@@ -439,90 +439,92 @@ because an `ALTER` could give it a paragraph. The front end rejects it.
 
 ## Records and tables
 
-[ADR-0008](adr/0008-records-and-tables.md) says how records are kept and what is rejected. The rules in this section
-have no ids yet, because the rule coverage does not count them.
+[ADR-0008](adr/0008-records-and-tables.md) says how records are kept and what is rejected. The paragraphs without an
+id say what can be written, or follow from a rule with one, and the rule coverage does not count them.
 
 ### Groups
 
-A group item is text as long as its items. `DISPLAY` shows its bytes, and a comparison compares them as text: a number
-on the other side counts as its digits, without a sign, so a group holding `000` is not `= 0`, which stands for `0`
-and spaces. A sign condition compares with zeros as text, so a group holding `04u` is `POSITIVE`. (`group-compare`,
-`group-conditions`)
+- **`group-compare`** A group item is text as long as its items. `DISPLAY` shows its bytes, and a comparison compares
+  them as text: a number on the other side counts as its digits, without a sign, so a group holding `000` is not `= 0`,
+  which stands for `0` and spaces. A sign condition compares with zeros as text, so a group holding `04u` is `POSITIVE`.
+  (`group-compare`, `group-conditions`)
 
-A `MOVE` to a group stores the sender's bytes as they are and fills up with spaces. Nothing is converted: -7 from an
-`S9(5)` gives `0000w`, and a literal goes in as its digits. A `MOVE` from a group treats it as an alphanumeric item,
-also when the receiver is numeric. (`group-move`)
+- **`group-move`** A `MOVE` to a group stores the sender's bytes as they are and fills up with spaces. Nothing is
+  converted: -7 from an `S9(5)` gives `0000w`, and a literal goes in as its digits. A `MOVE` from a group treats it as
+  an alphanumeric item, also when the receiver is numeric. (`group-move`)
 
-The sign of a numeric literal depends on the length of the group. GnuCOBOL's compiler stores the digits itself,
-without the sign, unless the group is at least 16 bytes longer than the digits, leading zeros counted. Then the
-literal is moved when the program runs, as written: `MOVE -4` gives `4` and spaces in a group of 16 bytes, and `-4`
-in one of 17. `+4` gives `+4` there, and `4` stays `4`. An element of a table counts by its own length, a part of a
-group never gets the sign, and `SET ... TO TRUE` with a condition name on a group moves its literal the same way.
-(`move-literal-to-long-group`)
+- **`move-literal-to-long-group`** The sign of a numeric literal depends on the length of the group. GnuCOBOL's compiler
+  stores the digits itself, without the sign, unless the group is at least 16 bytes longer than the digits, leading
+  zeros counted. Then the literal is moved when the program runs, as written: `MOVE -4` gives `4` and spaces in a group
+  of 16 bytes, and `-4` in one of 17. `+4` gives `+4` there, and `4` stays `4`. An element of a table counts by its own
+  length, a part of a group never gets the sign, and `SET ... TO TRUE` with a condition name on a group moves its
+  literal the same way. (`move-literal-to-long-group`)
 
-A `VALUE` for a group is stored like a `MOVE` of the text, and `SPACE` and `ZERO` fill the group. A `VALUE` inside a
-table goes into every element: `05 U OCCURS 2 VALUE "AB"` with two items of one character gives `ABAB`. FILLER and
-items without a name take bytes and start like any other item. (`group-start-values`, `levels-and-filler`)
+- **`group-start-values`** A `VALUE` for a group is stored like a `MOVE` of the text, and `SPACE` and `ZERO` fill the
+  group. A `VALUE` inside a table goes into every element: `05 U OCCURS 2 VALUE "AB"` with two items of one character
+  gives `ABAB`. (`group-start-values`)
+
+FILLER and items without a name take bytes and start like any other item. (`levels-and-filler`)
 
 A signed item inside a group shows the repair of its last byte through the group: see `stored-sign-repair` under
 [What is stored](#what-is-stored).
 
 ### Redefinitions
 
-A redefinition shares the bytes of its item. Its `VALUE` is ignored without a warning. (`redefines`)
+- **`redefines`** A redefinition shares the bytes of its item. Its `VALUE` is ignored without a warning. (`redefines`)
 
-A redefinition at level 01 can be larger than its item. The bytes behind the item are binary zeros, and every rule for
-bytes that are not digits holds for them. `DISPLAY` of a numeric item leaves them out in front of the decimal point,
-and shows `0` behind it. `S9(4)` holding `12` and two zeros shows `+120`, because the sign repair puts a `0` into the
-last byte. They come before a space, so the item is less than `12` followed by spaces, and it is neither `NUMERIC` nor
-`ALPHABETIC`. A `MOVE` to text or to an item with the same picture copies them, and between other numeric pictures
-each becomes `0`, like a space (`move-binary-zeros`). `ADD` of a `9(4)` holding `12` and two zeros adds 1200.
-(`redefines-larger`)
+- **`redefines-larger`** A redefinition at level 01 can be larger than its item. The bytes behind the item are binary
+  zeros, and every rule for bytes that are not digits holds for them. `DISPLAY` of a numeric item leaves them out in
+  front of the decimal point, and shows `0` behind it. `S9(4)` holding `12` and two zeros shows `+120`, because the sign
+  repair puts a `0` into the last byte. They come before a space, so the item is less than `12` followed by spaces, and
+  it is neither `NUMERIC` nor `ALPHABETIC`. A `MOVE` to text or to an item with the same picture copies them, and
+  between other numeric pictures each becomes `0`, like a space (`move-binary-zeros`). `ADD` of a `9(4)` holding `12`
+  and two zeros adds 1200. (`redefines-larger`)
 
-Arithmetic reads a number whose first byte is a binary zero as minus ten to the power of its length, at its own scale,
-whatever the other bytes are: `S9(4)` is -10000 and `S9V9(4)` is -10.0000. It does not read the sign then, so nothing
-is repaired. GnuCOBOL takes such a number for the lowest value it can hold, and a first byte of `0xFF` for the highest,
-which no program can store here because the front end rejects bytes outside ASCII. This holds for `COMPUTE`,
-`MULTIPLY`, `DIVIDE`, `ADD` and `SUBTRACT` with `ROUNDED`, `GIVING` or several operands, the receiver of every
-calculation, a calculated side of a condition, and a comparison that reads its items as arithmetic does, because of
-decimal places or 19 or more digits. The shortcut of `ADD` and `SUBTRACT` reads its operand byte by byte instead, each
-byte as its distance from `0`, and repairs the sign. A comparison of whole items reads byte by byte too, as
-`compare-bad-bytes` says. (`binary-zeros-in-calculations`)
+- **`binary-zeros-in-calculations`** Arithmetic reads a number whose first byte is a binary zero as minus ten to the
+  power of its length, at its own scale, whatever the other bytes are: `S9(4)` is -10000 and `S9V9(4)` is -10.0000. It
+  does not read the sign then, so nothing is repaired. GnuCOBOL takes such a number for the lowest value it can hold,
+  and a first byte of `0xFF` for the highest, which no program can store here because the front end rejects bytes
+  outside ASCII. This holds for `COMPUTE`, `MULTIPLY`, `DIVIDE`, `ADD` and `SUBTRACT` with `ROUNDED`, `GIVING` or
+  several operands, the receiver of every calculation, a calculated side of a condition, and a comparison that reads its
+  items as arithmetic does, because of decimal places or 19 or more digits. The shortcut of `ADD` and `SUBTRACT` reads
+  its operand byte by byte instead, each byte as its distance from `0`, and repairs the sign. A comparison of whole
+  items reads byte by byte too, as `compare-bad-bytes` says. (`binary-zeros-in-calculations`)
 
-A `MOVE` between items that share bytes, with text or groups on both sides, gives what a copy of the sender would
-give. An item moved to itself keeps its bytes, also a numeric one. (`move-overlap-text`)
+- **`move-overlap-text`** A `MOVE` between items that share bytes, with text or groups on both sides, gives what a copy
+  of the sender would give. An item moved to itself keeps its bytes, also a numeric one. (`move-overlap-text`)
 
 ### Tables and subscripts
 
-An item in a table takes one subscript for each table around it, the outermost first. A subscript is not checked
-against the `OCCURS` count: GnuCOBOL adds the element's length for each step past the first. In a table of three
-groups that each hold two `C` and one `D`, `C(1 3)` is the `D` of the first group, and `D(0)` lies one group in front
-of `D(1)`, in the item in front of the table. While every byte stays in the record, the engine does the same. A record
-is as large as its largest redefinition. (`subscripts`)
+- **`subscripts`** An item in a table takes one subscript for each table around it, the outermost first. A subscript is
+  not checked against the `OCCURS` count: GnuCOBOL adds the element's length for each step past the first. In a table of
+  three groups that each hold two `C` and one `D`, `C(1 3)` is the `D` of the first group, and `D(0)` lies one group in
+  front of `D(1)`, in the item in front of the table. While every byte stays in the record, the engine does the same. A
+  record is as large as its largest redefinition. (`subscripts`)
 
-A subscript is a whole literal, an item, an item with `+` or `-` and a whole literal behind it, or an element of a
-table. A subscript read from an item counts each byte as its distance from `0`, as `GO TO ... DEPENDING ON` does, so
-`1;` is 21. Behind `+ 0`, and as the length of a reference modification, an unsigned item of up to nine digits counts
-such a byte as 0 instead, so `1;` is 10 and ` 3` is 3. Of a number that does not fit in 32 bits only the lower 32 bits
-count, so 4294967298 is 2. (`subscript-bytes`)
+- **`subscript-bytes`** A subscript is a whole literal, an item, an item with `+` or `-` and a whole literal behind it,
+  or an element of a table. A subscript read from an item counts each byte as its distance from `0`, as `GO TO ...
+  DEPENDING ON` does, so `1;` is 21. Behind `+ 0`, and as the length of a reference modification, an unsigned item of up
+  to nine digits counts such a byte as 0 instead, so `1;` is 10 and ` 3` is 3. Of a number that does not fit in 32 bits
+  only the lower 32 bits count, so 4294967298 is 2. (`subscript-bytes`)
 
-An element of a table on its own, as a subscript or a start, is read in a third way: as if it had a sign, also when it
-has none. Its last byte counts as a digit, as a digit with a minus sign from `p` to `y`, or as a space, which is -16.
-Any other last byte becomes `0`, in the element too. The bytes in front of it count as their distance from `0`, and of
-the number only the lower 32 bits count. So an element `PIC 99` holding `1)` is 10 and holds `10` afterwards, `1q` is
--11, and `)1` is -69. Behind `+` or `-`, as a length, as the count of `TIMES` and in `GO TO ... DEPENDING ON`, an
-element is read as any other item is. (`element-subscript`)
+- **`element-subscript`** An element of a table on its own, as a subscript or a start, is read in a third way: as if it
+  had a sign, also when it has none. Its last byte counts as a digit, as a digit with a minus sign from `p` to `y`, or
+  as a space, which is -16. Any other last byte becomes `0`, in the element too. The bytes in front of it count as their
+  distance from `0`, and of the number only the lower 32 bits count. So an element `PIC 99` holding `1)` is 10 and holds
+  `10` afterwards, `1q` is -11, and `)1` is -69. Behind `+` or `-`, as a length, as the count of `TIMES` and in `GO TO
+  ... DEPENDING ON`, an element is read as any other item is. (`element-subscript`)
 
-A statement with several receivers finds each one after the one in front of it has been stored, so `MOVE 5 TO I T(I)`
-stores into `T(5)`. With one operand and without `GIVING`, an arithmetic statement reads the operand again for each
-receiver. (`receivers-in-order`)
+- **`receivers-in-order`** A statement with several receivers finds each one after the one in front of it has been
+  stored, so `MOVE 5 TO I T(I)` stores into `T(5)`. With one operand and without `GIVING`, an arithmetic statement reads
+  the operand again for each receiver. (`receivers-in-order`)
 
-A `MOVE` with several receivers copies a sender that has subscripts or a reference modification before the first
-receiver, and each receiver gets the copy. So `MOVE T(2) TO TG(2:3) B` gives `B` what `T(2)` held before `TG(2:3)` was
-stored. Reading the sign repairs the copy and leaves the element as it is, and the copy goes into a number of the same
-picture as into one of another picture: a binary zero arrives as `0`, where a `MOVE` from the element to one receiver
-of its picture copies the byte. A sender without subscripts or reference modification is read again for each receiver.
-(`move-element-to-several`)
+- **`move-element-to-several`** A `MOVE` with several receivers copies a sender that has subscripts or a reference
+  modification before the first receiver, and each receiver gets the copy. So `MOVE T(2) TO TG(2:3) B` gives `B` what
+  `T(2)` held before `TG(2:3)` was stored. Reading the sign repairs the copy and leaves the element as it is, and the
+  copy goes into a number of the same picture as into one of another picture: a binary zero arrives as `0`, where a
+  `MOVE` from the element to one receiver of its picture copies the byte. A sender without subscripts or reference
+  modification is read again for each receiver. (`move-element-to-several`)
 
 A condition name of an item in a table takes the subscripts of its item, behind its own name or behind its
 qualifiers: `ONE(2)`, `ONE OF U(I)`, and `SET ONE(I) TO TRUE`. (`condition-names-in-tables`)
@@ -547,29 +549,32 @@ The count of `PERFORM ... TIMES` can be qualified and can have subscripts. `TIME
 
 ### Reference modification
 
-A part of an item, `X(start:length)` or `X(start:)`, is text, also for a numeric item or a group: it can be moved to,
-compared and tested like an alphanumeric item of its length. For an `S9V9` holding -1.5, `V(1:2)` is `1u`, the stored
-bytes, and `MOVE "7" TO V(1:1)` makes it -7.5. A start and a length take the same forms as a subscript, and an element
-of a table can have both. (`reference-modification-forms`, `reference-modification`)
+- **`reference-modification`** A part of an item, `X(start:length)` or `X(start:)`, is text, also for a numeric item or
+  a group: it can be moved to, compared and tested like an alphanumeric item of its length. For an `S9V9` holding -1.5,
+  `V(1:2)` is `1u`, the stored bytes, and `MOVE "7" TO V(1:1)` makes it -7.5. A number moved to a part goes in from the
+  left, padded with spaces, so with `N` holding `123`, `MOVE 5 TO N(2:2)` makes it `15 `. (`part-of-number`)
+
+A start and a length take the same forms as a subscript, and an element of a table can have both.
+(`reference-modification-forms`, `reference-modification`)
 
 A numeric literal compared with a part of a fixed length is compared as with an alphanumeric item of that length, see
 `compare-text-with-number`: `X(3:2) = -12` is true when the part holds `-1`. `ZERO` beside a part whose length is an
 item is a text of zeros in the length the part has when the program runs. (`compare-part-of-item`,
 `reference-modification-forms`)
 
-A part of length 0 takes no byte. `DISPLAY` shows nothing, a `MOVE` to it changes nothing, and as a sender it counts as
-text of no characters, so a numeric receiver gets zeros. In a comparison it is padded with spaces: it equals `SPACE`
-and `"  "`, and it is less than `"A"`. It equals `ZERO` too, it is neither `POSITIVE` nor `NEGATIVE`, and it is
-`NUMERIC` and `ALPHABETIC` at once. (`length-zero`)
+- **`length-zero`** A part of length 0 takes no byte. `DISPLAY` shows nothing, a `MOVE` to it changes nothing, and as a
+  sender it counts as text of no characters, so a numeric receiver gets zeros. In a comparison it is padded with spaces:
+  it equals `SPACE` and `"  "`, and it is less than `"A"`. It equals `ZERO` too, it is neither `POSITIVE` nor
+  `NEGATIVE`, and it is `NUMERIC` and `ALPHABETIC` at once. (`length-zero`)
 
-GnuCOBOL's compiler stores a literal into an item of one byte itself, without looking at the length of the part. So a
-literal that is not blank, moved to a part of length 0 of a `PIC X`, a `PIC 9` or a group of one byte, puts the byte
-there that it puts with length 1, at the start of the part, also when that lies behind the item. A blank literal,
-`SPACE`, `ZERO` and an item put nothing there, and a part of length 0 of a longer item takes no byte at all.
-(`length-zero-one-byte`)
+- **`length-zero-one-byte`** GnuCOBOL's compiler stores a literal into an item of one byte itself, without looking at
+  the length of the part. So a literal that is not blank, moved to a part of length 0 of a `PIC X`, a `PIC 9` or a group
+  of one byte, puts the byte there that it puts with length 1, at the start of the part, also when that lies behind the
+  item. A blank literal, `SPACE`, `ZERO` and an item put nothing there, and a part of length 0 of a longer item takes no
+  byte at all. (`length-zero-one-byte`)
 
-A `MOVE` between parts of text that share bytes gives what a copy of the sender would give, in both directions. A
-number moved to itself through the same subscript keeps its bytes. (`move-overlap-parts`)
+- **`move-overlap-parts`** A `MOVE` between parts of text that share bytes gives what a copy of the sender would give,
+  in both directions. A number moved to itself through the same subscript keeps its bytes. (`move-overlap-parts`)
 
 - **rejected** A numeric literal compared with a part whose length is an item is compared otherwise:
   `X(I:2) = -12` is true and `X(I:L) = -12` is false for the same part, and `X(I:L) = -5` is false for a part holding
@@ -589,26 +594,28 @@ number moved to itself through the same subscript keeps its bytes. (`move-overla
 
 ### INITIALIZE
 
-`INITIALIZE` without a phrase sets text to spaces and numbers to zeros, every element of a table included. A part of
-an item gets spaces. In a group it leaves out elementary `FILLER` items and every redefinition below the item it names,
-but not an item it names itself. The operands are set one after another, and a subscript is read when its operand's
-turn comes. (`initialize`)
+- **`initialize`** `INITIALIZE` without a phrase sets text to spaces and numbers to zeros, every element of a table
+  included. A part of an item gets spaces. In a group it leaves out elementary `FILLER` items and every redefinition
+  below the item it names, but not an item it names itself. The operands are set one after another, and a subscript is
+  read when its operand's turn comes. (`initialize`)
 
-In a table, `INITIALIZE` sets the first occurrence and copies it over the others, so the bytes of each `FILLER` item in
-the table become those of the first occurrence. A table in which nothing is set, because it holds only `FILLER` items,
-keeps its bytes. (`initialize-table-with-filler`)
+- **`initialize-table-with-filler`** In a table, `INITIALIZE` sets the first occurrence and copies it over the others,
+  so the bytes of each `FILLER` item in the table become those of the first occurrence. A table in which nothing is set,
+  because it holds only `FILLER` items, keeps its bytes. (`initialize-table-with-filler`)
 
 - **rejected** `INITIALIZE` with `WITH FILLER`, `ALL TO VALUE`, `THEN TO DEFAULT` or `REPLACING`. GnuCOBOL refuses a
   table without subscripts and a literal as operands. (`corpus/m6/rejected/initialize-replacing.cbl`)
 
 ### Names
 
-A name is qualified with `OF` or `IN` and the groups around it, from the nearest outward. Groups can be left out, but
-not swapped: `A OF R` is the `A` somewhere in `R`, `A OF R OF G` is not the `A` in `G` in `R`. The qualified name must
-then fit exactly one item or condition name. GnuCOBOL does not prefer the item with fewer groups around it, so `A` is
-ambiguous when one `A` is a record and another lies in a group. A `FILLER` group is passed over: an `A` inside it is
-`A OF` the group around the `FILLER`. A condition name is qualified by its item and the groups around that.
-(`qualified-names`, `condition-name-qualified`, `condition-names-in-groups`)
+- **`qualified-names`** A name is qualified with `OF` or `IN` and the groups around it, from the nearest outward. Groups
+  can be left out, but not swapped: `A OF R` is the `A` somewhere in `R`, `A OF R OF G` is not the `A` in `G` in `R`.
+  The qualified name must then fit exactly one item or condition name. GnuCOBOL does not prefer the item with fewer
+  groups around it, so `A` is ambiguous when one `A` is a record and another lies in a group. A `FILLER` group is passed
+  over: an `A` inside it is `A OF` the group around the `FILLER`. (`qualified-names`)
+
+A condition name is qualified by its item and the groups around that. (`condition-name-qualified`,
+`condition-names-in-groups`)
 
 - **rejected** Two items with the same name and the same groups around them compile as long as no statement uses the
   name. That holds when one of them lies in a `FILLER` group as well. The front end rejects both.

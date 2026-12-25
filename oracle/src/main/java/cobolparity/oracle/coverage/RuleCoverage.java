@@ -27,6 +27,7 @@ public final class RuleCoverage {
         whatIf.watch(runRules);
         runRules.finished();
         whatIf.watch(new MoveRules(findings));
+        whatIf.watch(new TableRules(findings));
         whatIf.watch(
                 new ArithmeticRules(new WrittenStatements(code, program, unfolded.orElse(program)), findings));
         DecisionRules decisions = new DecisionRules(findings);

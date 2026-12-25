@@ -61,7 +61,8 @@ record WithoutRule(Rule rule, Function<Calculation.Step, Calculation> calculatio
             new WithoutRule(Rule.OPERAND_BAD_BYTES, step -> new OtherDigits(step, false, false)),
             new WithoutRule(Rule.OPERAND_BAD_BYTES_LONG, step -> new OtherDigits(step, true, true)),
             new WithoutRule(Rule.OPERAND_BAD_BYTES_LONG, step -> new OtherDigits(step, true, false)),
-            new WithoutRule(Rule.OPERAND_BAD_BYTES_SHORTCUT, ShortcutReadsAsOthersDo::new));
+            new WithoutRule(Rule.OPERAND_BAD_BYTES_SHORTCUT, ShortcutReadsAsOthersDo::new),
+            new WithoutRule(Rule.BINARY_ZEROS_IN_CALCULATIONS, ZeroInFrontAsOtherBytes::new));
 
     /** The receivers in the order in which they are stored. */
     static List<Receiver> receivers(ArithmeticStatement statement) {
@@ -507,6 +508,33 @@ record WithoutRule(Rule rule, Function<Calculation.Step, Calculation> calculatio
             for (byte b : digits) {
                 int digit = Bytes.isDigit(b) || !asZeros ? b - '0' : 0;
                 value = value.multiply(BigInteger.TEN).add(BigInteger.valueOf(digit));
+            }
+            boolean negative = signed && Bytes.isNegativeDigit(Bytes.last(stored));
+            return new BigDecimal(negative ? value.negate() : value, number.scale());
+        }
+    }
+
+    /** Without the rule, a binary zero in front would count as its distance from the character 0, as other bytes do. */
+    private static final class ZeroInFrontAsOtherBytes extends Calculation {
+        ZeroInFrontAsOtherBytes(Step step) {
+            super(step);
+        }
+
+        @Override
+        BigDecimal read(Field field) {
+            byte[] stored = field.bytes();
+            BigDecimal number = super.read(field);
+            if (stored.length == 0 || stored[0] != 0) {
+                return number;
+            }
+            boolean signed = Bytes.isSigned(field);
+            byte[] digits = signed ? Bytes.withoutSign(stored) : stored;
+            if (signed && Bytes.canBeNoDigit(Bytes.last(stored))) {
+                digits[digits.length - 1] = '0';
+            }
+            BigInteger value = BigInteger.ZERO;
+            for (byte b : digits) {
+                value = value.multiply(BigInteger.TEN).add(BigInteger.valueOf(b - '0'));
             }
             boolean negative = signed && Bytes.isNegativeDigit(Bytes.last(stored));
             return new BigDecimal(negative ? value.negate() : value, number.scale());

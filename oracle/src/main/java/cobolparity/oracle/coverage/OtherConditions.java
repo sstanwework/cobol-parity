@@ -37,6 +37,20 @@ final class OtherConditions {
         return item.text() && other instanceof Term.Number number ? new Term.Text(number.written(), '"') : other;
     }
 
+    /**
+     * A whole number that fits in a group as text of its digits as long as the group, which the group equals if it
+     * holds the same number in digits: so the group is compared as a number would be.
+     */
+    static Term groupAsNumber(int length, Term other) {
+        if (other instanceof Term.Number number && number.written().matches("[+]?[0-9]+")) {
+            String digits = number.written().replace("+", "");
+            if (digits.length() <= length) {
+                return new Term.Text("0".repeat(length - digits.length()) + digits, '"');
+            }
+        }
+        return other;
+    }
+
     static Term shortFigurative(Picture item, Term other) {
         if (!(other instanceof Term.Figurative constant) || constant.isSpace() == item.text()) {
             return other;

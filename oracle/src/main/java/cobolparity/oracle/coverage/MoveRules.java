@@ -1,6 +1,7 @@
 package cobolparity.oracle.coverage;
 
 import cobolparity.ir.AlphanumericLiteral;
+import cobolparity.ir.AlphanumericType;
 import cobolparity.ir.DataReference;
 import cobolparity.ir.DataType;
 import cobolparity.engine.RunStoppedException;
@@ -15,6 +16,9 @@ import cobolparity.ir.Receiver;
 import cobolparity.ir.Sender;
 import cobolparity.ir.Statement;
 import cobolparity.runtime.Field;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,16 +38,24 @@ final class MoveRules extends RuleFinder {
      * into its bytes since, through any name, ends that.
      */
     private final Map<DataReference, Field> uncut = new HashMap<>();
+    private final Places places;
     private Move move;
     private boolean isMoveLookedAt;
     private int receiversDone;
     /** What the sender held before the first receiver was stored. */
     private Field atFirst;
+    /** The sender where the MOVE found it, if it is an item. Its subscripts are literals, as are those below. */
+    private DataReference sender;
+    /** The receivers that are stored, each where the MOVE found it. */
+    private final List<DataReference> receivers = new ArrayList<>();
+    /** The receiver of the calculation that stores now, where it was found. */
+    private DataReference calculated;
 
     // About the receiver that is being stored
     /** What the sender held before, if it is an item. */
     private Field from;
     private byte[] receiverBefore;
+    private State beforeMove;
     private State now;
     private DataReference receiver;
     private DataType type;
@@ -51,6 +63,7 @@ final class MoveRules extends RuleFinder {
 
     MoveRules(Findings findings) {
         super(findings);
+        this.places = whatIf.places();
     }
 
     @Override
@@ -59,26 +72,38 @@ final class MoveRules extends RuleFinder {
             move = next;
             isMoveLookedAt = isLookedAt;
             receiversDone = 0;
+            receivers.clear();
         }
     }
 
     @Override
-    public void beforeMove(Sender sender, DataReference to) {
+    public void beforeMove(Sender written, DataReference to) {
         State before = now();
-        from = sender instanceof DataReference item ? before.field(item) : null;
+        if (receiversDone == 0) {
+            sender = written instanceof DataReference item ? pinned(before, item) : null;
+        }
+        from = sender != null ? before.field(sender) : null;
+        // The engine finds the receiver now.
+        receiver = pinned(before, to);
+        receivers.add(receiver);
         if (receiversDone == 0) {
             atFirst = from;
         } else if (copiesSender()) {
             from = atFirst;
         }
-        receiverBefore = before.bytes(to);
+        receiverBefore = before.bytes(receiver);
+        beforeMove = before;
+    }
+
+    /** A reference where it points now: the subscripts are read on a copy, so the items stay as they are. */
+    private DataReference pinned(State state, DataReference reference) {
+        return places.pinned(state.copy(), reference, Places.Reading.AS_THE_ENGINE).reference();
     }
 
     @Override
-    public void afterMove(Sender sender, DataReference to) {
+    public void afterMove(Sender written, DataReference to) {
         receiversDone++;
         now = now();
-        receiver = to;
         type = now.field(receiver).type();
         stored = now.bytes(receiver);
         if (receiversDone > 1) {
@@ -88,9 +113,17 @@ final class MoveRules extends RuleFinder {
             addUnlessSame(Rule.STORED_SIGN, Bytes.withoutSign(stored));
         }
         boolean group = type instanceof GroupType || from != null && from.type() instanceof GroupType;
+        if (sender != null && !copiesSender() && isTextOverText(sender)) {
+            overlapMoved(sender);
+        }
+        if (group && from != null) {
+            groupMoved();
+        } else if (group && written instanceof NumericLiteral number) {
+            numberMovedToGroup(number);
+        }
         if (!group) {
-            switch (sender) {
-                case DataReference item -> itemMoved(item);
+            switch (written) {
+                case DataReference item -> itemMoved(sender);
                 case AlphanumericLiteral text -> textMoved(text);
                 case NumericLiteral number -> numberMoved(number);
                 case FigurativeConstant constant -> addUnlessSame(
@@ -98,13 +131,13 @@ final class MoveRules extends RuleFinder {
                         Otherwise.filled(type, constant == FigurativeConstant.ZERO ? ' ' : '0'));
             }
         }
-        if (group || !(sender instanceof DataReference item)) {
+        if (group || sender == null) {
             uncut.remove(receiver);
         } else if (isMoveLookedAt
                 && receiversDone == move.receivers().size()
                 && Bytes.isSigned(atFirst)
                 && Bytes.canBeNoDigit(Bytes.last(atFirst.bytes()))) {
-            badSignMoved(item);
+            badSignMoved(sender);
         }
         forget(now, receiver, false);
     }
@@ -136,7 +169,7 @@ final class MoveRules extends RuleFinder {
         State otherwise = now.copy();
         NumericType type = (NumericType) atFirst.type();
         Field unsigned = new Field(atFirst.bytes(), 0, new NumericType(type.digits(), type.scale(), false));
-        for (DataReference to : move.receivers()) {
+        for (DataReference to : receivers) {
             DataType toType = now.field(to).type();
             if (!to.equals(sender) && !toType.equals(type)) {
                 otherwise.set(to, Otherwise.moved(unsigned, toType));
@@ -169,7 +202,7 @@ final class MoveRules extends RuleFinder {
     private State withOthersStored(State items, List<DataReference> receivers) {
         State done = items.copy();
         Optional<Field> copy = copiesSender() ? Optional.of(State.copy(atFirst)) : Optional.empty();
-        receivers.forEach(to -> done.move(move.sender(), copy, to));
+        receivers.forEach(to -> done.move(sender != null ? sender : move.sender(), copy, to));
         return done;
     }
 
@@ -285,6 +318,54 @@ final class MoveRules extends RuleFinder {
         addUnlessSame(Rule.MOVE_BAD_DIGIT, otherDigits);
     }
 
+    /** Whether text or a group goes into other text or another group that shares bytes with it. */
+    private boolean isTextOverText(DataReference sender) {
+        Field source = beforeMove.field(sender);
+        Field target = beforeMove.field(receiver);
+        return !(source.type() instanceof NumericType) && !(target.type() instanceof NumericType)
+                && source.overlaps(target) && !source.isSameAs(target);
+    }
+
+    /** Without the rule, MOVE would copy the bytes one by one from the left, and read what it has just stored. */
+    private void overlapMoved(DataReference sender) {
+        State state = beforeMove.copy();
+        Field source = state.field(sender);
+        Field target = state.field(receiver);
+        int count = Math.min(source.type().length(), target.type().length());
+        for (int i = 0; i < count; i++) {
+            byte[] bytes = target.bytes();
+            bytes[i] = source.bytes()[i];
+            target.store(bytes);
+        }
+        byte[] otherwise = target.bytes();
+        Arrays.fill(otherwise, count, otherwise.length, (byte) ' ');
+        boolean parts = sender.part().isPresent() || receiver.part().isPresent();
+        addUnlessSame(parts ? Rule.MOVE_OVERLAP_PARTS : Rule.MOVE_OVERLAP_TEXT, otherwise);
+    }
+
+    /** Without the rule, a group would be moved as an alphanumeric item of its length, by the rules of those. */
+    private void groupMoved() {
+        Field text = new Field(from.bytes(), 0, asText(from.type()));
+        addUnlessSame(Rule.GROUP_MOVE, Otherwise.moved(text, asText(type)));
+    }
+
+    private static DataType asText(DataType type) {
+        return type instanceof GroupType group ? new AlphanumericType(group.length()) : type;
+    }
+
+    /** Without the rule, a signed literal would keep its sign in a short group, or lose it in a long one. */
+    private void numberMovedToGroup(NumericLiteral literal) {
+        if (literal.sign() == NumericLiteral.Sign.NONE) {
+            return;
+        }
+        // A literal with decimal places never goes into a group: the front end rejects it.
+        byte[] digits = Otherwise.bytes(literal.digits());
+        boolean isLong = type.length() >= digits.length + 16;
+        String sign = literal.sign() == NumericLiteral.Sign.MINUS ? "-" : "+";
+        byte[] otherwise = isLong ? digits : Otherwise.bytes(sign + Bytes.ascii(digits));
+        addUnlessSame(Rule.MOVE_LITERAL_TO_LONG_GROUP, Otherwise.fromTheLeft(otherwise, type));
+    }
+
     private void textMoved(AlphanumericLiteral literal) {
         byte[] text = Otherwise.bytes(literal.value());
         if (!(type instanceof NumericType number)) {
@@ -330,11 +411,17 @@ final class MoveRules extends RuleFinder {
 
     @Override
     public void beforeShortcut(Operator operator, Receiver receiver, Field field, Field operand) {
-        forget(now(), receiver.item(), true);
+        State before = now();
+        forget(before, pinned(before, receiver.item()), true);
+    }
+
+    @Override
+    public void beforeStore(Receiver receiver, Field field, Optional<BigDecimal> result) {
+        calculated = pinned(now(), receiver.item());
     }
 
     @Override
     public void afterStore(Receiver receiver, Field field, boolean sizeError) {
-        forget(now(), receiver.item(), true);
+        forget(now(), calculated, true);
     }
 }

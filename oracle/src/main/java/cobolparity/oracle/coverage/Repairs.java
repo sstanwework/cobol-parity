@@ -9,9 +9,14 @@ import cobolparity.ir.DataReference;
 import cobolparity.ir.Display;
 import cobolparity.ir.Initialize;
 import cobolparity.ir.Move;
+import cobolparity.ir.Operator;
+import cobolparity.ir.Receiver;
+import cobolparity.ir.Sender;
 import cobolparity.ir.Statement;
 import cobolparity.ir.StopRun;
 import cobolparity.runtime.Field;
+import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -29,8 +34,8 @@ final class Repairs extends RuleFinder {
     private final Map<DataReference, Rule> repaired = new HashMap<>();
     /** The items that a repair can change and a reference names on its own. */
     private final List<DataReference> items;
-    /** What the last step did: the items that it stored, and the rule about signs for what it read. */
-    private List<DataReference> receivers = List.of();
+    /** What the last step did: the items that it stored, each where it was found, and the rule about signs. */
+    private final List<DataReference> receivers = new ArrayList<>();
     private Optional<Rule> rule = Optional.empty();
     private boolean isLastLookedAt;
     private State before;
@@ -42,21 +47,41 @@ final class Repairs extends RuleFinder {
 
     @Override
     void next(Statement statement, boolean isLookedAt) {
-        begin(receivers(statement), ruleAbout(statement), isLookedAt);
+        begin(ruleAbout(statement), isLookedAt);
     }
 
     /** The condition of an IF, an EVALUATE or a loop. It belongs to the statement that began last. */
     @Override
     public void beforeTest(Condition condition) {
-        begin(List.of(), Optional.of(Rule.COMPARE_BAD_SIGN), isLastLookedAt);
+        begin(Optional.of(Rule.COMPARE_BAD_SIGN), isLastLookedAt);
     }
 
-    private void begin(List<DataReference> receivers, Optional<Rule> rule, boolean isLookedAt) {
+    private void begin(Optional<Rule> rule, boolean isLookedAt) {
         lastIsDone();
-        this.receivers = receivers;
+        receivers.clear();
         this.rule = rule;
         isLastLookedAt = isLookedAt;
         before = now();
+    }
+
+    @Override
+    public void beforeMove(Sender sender, DataReference receiver) {
+        stored(receiver);
+    }
+
+    @Override
+    public void beforeShortcut(Operator operator, Receiver receiver, Field field, Field operand) {
+        stored(receiver.item());
+    }
+
+    @Override
+    public void beforeStore(Receiver receiver, Field field, Optional<BigDecimal> result) {
+        stored(receiver.item());
+    }
+
+    /** The engine is about to store into an item, and it has found it in the items as they are now. */
+    private void stored(DataReference receiver) {
+        receivers.add(whatIf.places().pinned(now(), receiver, Places.Reading.AS_THE_ENGINE).reference());
     }
 
     void finished() {
@@ -82,20 +107,6 @@ final class Repairs extends RuleFinder {
                 }
             }
         }
-    }
-
-    private static List<DataReference> receivers(Statement statement) {
-        return switch (statement) {
-            case Move move -> move.receivers();
-            case Initialize initialize -> initialize.items();
-            case ArithmeticStatement arithmetic ->
-                    WithoutRule.receivers(arithmetic).stream().map(receiver -> receiver.item()).toList();
-            case Display display -> List.of();
-            case Choice choice -> List.of();
-            case ControlStatement control -> List.of();
-            case Continue nothing -> List.of();
-            case StopRun stop -> List.of();
-        };
     }
 
     private static Optional<Rule> ruleAbout(Statement statement) {

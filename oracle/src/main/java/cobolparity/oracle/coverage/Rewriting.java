@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.function.UnaryOperator;
 
 /**
@@ -65,7 +66,8 @@ record Rewriting(Rule rule, UnaryOperator<SourceProgram> change) {
             new Rewriting(Rule.PROCEDURE_NAME_IN_SECTION, OtherParagraphs::inAnotherSection),
             new Rewriting(Rule.PROCEDURE_NAME_QUALIFIED, OtherParagraphs::withAnotherQualifier),
             new Rewriting(Rule.AFTER_ORDER, loops(OtherParagraphs::turnedAround)),
-            new Rewriting(Rule.EXIT, statements(OtherParagraphs::leaves)));
+            new Rewriting(Rule.EXIT, statements(OtherParagraphs::leaves)),
+            new Rewriting(Rule.GROUP_COMPARE, besideGroups(OtherConditions::groupAsNumber)));
 
     /** Finds the rules without which the program would end in another way. */
     static void find(SourceProgram written, Findings findings) {
@@ -179,22 +181,45 @@ record Rewriting(Rule rule, UnaryOperator<SourceProgram> change) {
                                     change.apply(picture, range.low()),
                                     range.high().map(high -> change.apply(picture, high))))
                             .toList()))
-                    .andThen(conditions(condition ->
-                            condition instanceof Relation(Optional<Formula> left, String operator, Formula right)
-                                    ? new Relation(
-                                            left.map(side -> beside.apply(right, side)),
-                                            operator,
-                                            left.map(side -> beside.apply(side, right)).orElse(right))
-                                    : condition))
-                    .andThen(objects((subject, object) ->
-                            subject instanceof Selection.Values from && object instanceof Selection.Values to
-                                    ? new Selection.Values(
-                                            to.negated(),
-                                            beside.apply(from.low(), to.low()),
-                                            to.high().map(high -> beside.apply(from.low(), high)),
-                                            to.thru())
-                                    : object))
+                    .andThen(sideBySide(beside))
                     .apply(program);
         };
+    }
+
+    /**
+     * Changes what a group is compared with, where the two stand side by side. {@code change} gets the length of the
+     * group first. A part of a group is text, and no group.
+     */
+    private static UnaryOperator<SourceProgram> besideGroups(BiFunction<Integer, Term, Term> change) {
+        return program -> {
+            BiFunction<Formula, Formula, Formula> beside = (one, other) ->
+                    one instanceof Formula.Value(Term.Item(String name)) && other instanceof Formula.Value(Term term)
+                            && !name.contains(":")
+                            ? program.itemOf(name)
+                                    .filter(SourceItem::isGroup)
+                                    .<Formula>map(group -> new Formula.Value(change.apply(group.size(), term)))
+                                    .orElse(other)
+                            : other;
+            return sideBySide(beside).apply(program);
+        };
+    }
+
+    /** Changes the other side of each relation and of each object beside its subject, as {@code beside} has it. */
+    private static Function<SourceProgram, SourceProgram> sideBySide(BiFunction<Formula, Formula, Formula> beside) {
+        return conditions(condition ->
+                        condition instanceof Relation(Optional<Formula> left, String operator, Formula right)
+                                ? new Relation(
+                                        left.map(side -> beside.apply(right, side)),
+                                        operator,
+                                        left.map(side -> beside.apply(side, right)).orElse(right))
+                                : condition)
+                .andThen(objects((subject, object) ->
+                        subject instanceof Selection.Values from && object instanceof Selection.Values to
+                                ? new Selection.Values(
+                                        to.negated(),
+                                        beside.apply(from.low(), to.low()),
+                                        to.high().map(high -> beside.apply(from.low(), high)),
+                                        to.thru())
+                                : object));
     }
 }

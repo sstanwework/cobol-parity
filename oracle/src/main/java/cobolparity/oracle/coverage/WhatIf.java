@@ -28,6 +28,7 @@ import java.util.List;
 final class WhatIf {
     private final Program program;
     private final Surroundings surroundings;
+    private final Places places;
     /** The items of the program, laid out once. Each state has a copy of its own. */
     private final WorkingStorage layout;
 
@@ -42,6 +43,7 @@ final class WhatIf {
     WhatIf(Program program) {
         this.program = program;
         this.surroundings = new Surroundings(program);
+        this.places = new Places(program.workingStorage());
         this.layout = new WorkingStorage(program.workingStorage());
         ByteArrayOutputStream all = new ByteArrayOutputStream();
         try {
@@ -50,6 +52,11 @@ final class WhatIf {
             throw new UncheckedIOException("writing to memory failed", e);
         }
         this.output = all.toByteArray();
+    }
+
+    /** Where references point. */
+    Places places() {
+        return places;
     }
 
     /** Where each statement stands. */
