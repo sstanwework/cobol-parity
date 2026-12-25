@@ -214,6 +214,33 @@ class RecordsTest {
                         partToTheEnd(ref("R"), at(4)))));
     }
 
+    /**
+     * Subscripts are read from the last to the first, and a start after them. S and U share a byte that holds "A". Read
+     * as the signed S, the byte becomes "0", and U then reads 0. Read first, U counts "A" as 17.
+     */
+    @Test
+    void subscriptsAreReadFromTheLastToTheFirstAndAStartAfterThem() throws IOException {
+        List<DataItem> items = Items.records(
+                group(1, "R", Items.text(5, "F", 40), group(5, "ROW", Items.text(10, "CELL", 1).occurs(20)).occurs(20)),
+                group(1, "P", Items.text(5, "G", 10), Items.text(5, "T", 2).occurs(20)),
+                group(1, "K", number(5, "S", 1, 0, true), number(5, "U", 1).redefining(),
+                        Items.text(5, "X", 1).redefining()));
+        DataReference s = ref("S OF K");
+        DataReference u = ref("U OF K");
+        Move a = move(quoted("A"), ref("X OF K"));
+        assertEquals(
+                "[P][0]\n[ ][0]\n[M][0]\n",
+                run(items,
+                        move(FigurativeConstant.SPACE, ref("R"), ref("P")),
+                        move(quoted("P"), part(ref("R"), at(20), at(1))),
+                        move(quoted("Q"), part(ref("R"), at(360), at(1))),
+                        move(quoted("M"), part(ref("P"), at(42), at(1))),
+                        move(quoted("N"), part(ref("P"), at(8), at(1))),
+                        a, show(ref("CELL OF ROW OF R", at(u), at(s)), ref("X OF K")),
+                        a, show(ref("CELL OF ROW OF R", at(s), at(u)), ref("X OF K")),
+                        a, show(part(ref("T OF P", at(u)), at(s), at(1)), ref("X OF K"))));
+    }
+
     @Test
     void aReferenceOfLengthZeroTouchesNothingWhereverItStarts() throws IOException {
         List<DataItem> items = Items.records(

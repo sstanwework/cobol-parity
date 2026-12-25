@@ -529,6 +529,11 @@ A signed item inside a group shows the repair of its last byte through the group
 A condition name of an item in a table takes the subscripts of its item, behind its own name or behind its
 qualifiers: `ONE(2)`, `ONE OF U(I)`, and `SET ONE(I) TO TRUE`. (`condition-names-in-tables`)
 
+Of several subscripts, the last one is read first, and the start and the length of a reference modification come
+after them. That shows where reading a signed item repairs a byte that another subscript reads: with `S PIC S9` and
+`U PIC 9` sharing a byte that holds `A`, `CELL(U S)` reads `S` first, which makes the byte `0`, so `U` is 0 too, and
+`CELL(S U)` reads `U` as 17. (`subscript-order`)
+
 The count of `PERFORM ... TIMES` can be qualified and can have subscripts. `TIMES` stands behind the whole name, so
 `PERFORM N OF G TIMES` does not name a paragraph `N` of a section `G`. (`perform-count-in-a-group`)
 
