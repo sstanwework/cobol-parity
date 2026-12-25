@@ -90,7 +90,9 @@ class ShrinkerTest {
                         && move.sender() instanceof Term.Number number
                         && number.written().startsWith("-")
                         && move.receivers().stream().anyMatch(name -> item(program, name)
-                                .filter(item -> !item.picture().text() && !item.picture().signed())
+                                .filter(item -> item.pictureClause()
+                                        .filter(picture -> !picture.text() && !picture.signed())
+                                        .isPresent())
                                 .isPresent()));
     }
 
@@ -99,7 +101,8 @@ class ShrinkerTest {
     }
 
     private static boolean hasDecimals(SourceProgram program) {
-        return program.items().stream().anyMatch(item -> item.picture().scale() > 2 && item.value().isPresent());
+        return program.items().stream().anyMatch(item ->
+                item.pictureClause().filter(picture -> picture.scale() > 2).isPresent() && item.value().isPresent());
     }
 
     @Test
@@ -214,6 +217,7 @@ class ShrinkerTest {
 
     private static boolean hasShortPartBehindNot(SourceCondition condition) {
         return condition instanceof SourceCondition.Joined joined
+                        && joined.operator().equals("OR")
                         && joined.left() instanceof SourceCondition.Negated
                         && joined.right() instanceof SourceCondition.Relation right && right.left().isEmpty()
                 || condition.parts().stream().anyMatch(ShrinkerTest::hasShortPartBehindNot);
@@ -228,7 +232,7 @@ class ShrinkerTest {
     @Test
     void generatedConditionsGetShorter() {
         for (String shrunk : shrunkStatements(ShrinkerTest::leavesOutASubject)) {
-            assertTrue(shrunk.matches("IF NOT A [=<>] # OR (<> )?(#|ZERO) CONTINUE\\."), shrunk);
+            assertTrue(shrunk.matches("IF NOT A [=<>] # OR (<> )?(#|ZERO|A) CONTINUE\\."), shrunk);
         }
     }
 

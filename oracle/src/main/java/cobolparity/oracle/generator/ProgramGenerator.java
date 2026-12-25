@@ -15,10 +15,13 @@ import cobolparity.oracle.generator.SourceStatement.Setting;
 import cobolparity.oracle.generator.SourceStatement.Stop;
 import cobolparity.oracle.generator.SourceStatement.When;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 
 /**
  * Makes a program of the supported subset from a seed. Every program is meant to be accepted by the front
@@ -30,7 +33,7 @@ public final class ProgramGenerator {
      * Changes whenever the same seed and recipe give another program than before. A test pins the hashes of a
      * few programs, and they are updated together with this number.
      */
-    public static final int VERSION = 10;
+    public static final int VERSION = 11;
 
     /** A generated program that takes more steps is taken for one that does not end. */
     public static final long MOST_STEPS = 1_000_000;
@@ -50,9 +53,13 @@ public final class ProgramGenerator {
     private static final int BYTES_PER_STEP = 200;
     /** The most items of a program, apart from those that its size adds. */
     private static final int MAX_ITEMS = 2;
+    /** Programs with fewer statements than this get no records. */
+    private static final int RECORDS_FROM = 10;
     private static final int LONGEST_ENDING = 6;
     /** How many passages are tried in one place. */
     private static final int ATTEMPTS = 3;
+    /** How many records passages can bring, besides one for each six statements a program can have. */
+    private static final int MOST_PASSAGE_RECORDS = 10;
     /** How deep EVALUATE can be nested. This is the limit of GnuCOBOL. */
     private static final int MAX_EVALUATES = 31;
 
@@ -76,17 +83,30 @@ public final class ProgramGenerator {
     private final Layout layout;
     private final NumberChoices literals;
     private final Limits limits = new Limits();
+    /** What statements use: plain items, and references to items in records and to parts. */
     private final List<SourceItem> items = new ArrayList<>();
+    /** The entries of WORKING-STORAGE apart from index and loop items, in order. */
+    private final List<SourceItem> declared = new ArrayList<>();
+    /** The records of the passage that is being read, which the program gets if it takes the passage. */
+    private final List<SourceItem> pendingRecords = new ArrayList<>();
+    /** How many records passages have brought. */
+    private int passageRecords;
+    /** The items at level 01 or 77 that are not records. */
+    private final List<SourceItem> plainItems = new ArrayList<>();
     /** Those of the items that are numeric. */
     private final List<SourceItem> numbers = new ArrayList<>();
+    /** Those of the items that are groups. */
+    private final List<SourceItem> groups = new ArrayList<>();
     /** Items that only the loop or the passage changes to which they belong. */
     private final List<SourceItem> reserved = new ArrayList<>();
     private final CalculationGenerator calculations;
     private final ConditionGenerator conditions;
     private final LoopGenerator loops;
     private final Passages passages;
+    private final RecordPassages recordPassages;
     private final LoopPassages loopPassages;
     private final ParagraphPassages paragraphPassages;
+    private final Records records;
     private final Set<String> names = new HashSet<>();
     /** The item a statement used last. Using it again makes statements depend on each other. */
     private SourceItem recent;
@@ -117,9 +137,11 @@ public final class ProgramGenerator {
         this.calculations = new CalculationGenerator(choices, literals, limits, numbers);
         this.conditions = new ConditionGenerator(choices, literals, limits, calculations, items, numbers);
         this.loops = new LoopGenerator(choices, limits, conditions, items, numbers, this::reserve);
-        this.passages = new Passages(choices, literals, this::item);
-        this.loopPassages = new LoopPassages(choices, literals, this::item);
-        this.paragraphPassages = new ParagraphPassages(choices, literals, this::item, forParagraphs);
+        this.passages = new Passages(choices, literals, stock);
+        this.recordPassages = new RecordPassages(choices, literals, stock);
+        this.loopPassages = new LoopPassages(choices, literals, stock);
+        this.paragraphPassages = new ParagraphPassages(choices, literals, stock, forParagraphs);
+        this.records = new Records(choices, profile, forRecords);
     }
 
     private final OutlineGenerator.Program forParagraphs = new OutlineGenerator.Program() {
@@ -142,7 +164,83 @@ public final class ProgramGenerator {
         public Optional<List<SourceProcedure>> passage(int mostStatements) {
             return profile == Profile.REALISTIC
                     ? Optional.empty()
-                    : paragraphPassages.passage().flatMap(text -> procedures(text, mostStatements));
+                    : paragraphPassages.passage().flatMap(text -> procedures(text, mostStatements)).map(taken -> {
+                        paragraphPassages.taken();
+                        return taken;
+                    });
+        }
+    };
+
+    private final PassageWriter.Stock stock = new PassageWriter.Stock() {
+        @Override
+        public Optional<SourceItem> item(SourceItem wanted, Set<String> others, boolean fresh) {
+            return ProgramGenerator.this.item(wanted, others, fresh);
+        }
+
+        @Override
+        public Optional<Map<String, String>> records(List<SourceItem> records) {
+            if (passageRecords + pendingRecords.size() + records.size() > MOST_PASSAGE_RECORDS + size / 6) {
+                return Optional.empty();
+            }
+            Map<String, String> renamed = new HashMap<>();
+            records.forEach(record -> pendingRecords.add(renamed(record, renamed)));
+            return Optional.of(renamed);
+        }
+    };
+
+    /** The item with new names, and every item below it. The same name gets the same new one. */
+    private SourceItem renamed(SourceItem item, Map<String, String> names) {
+        SourceItem renamed =
+                item.isNamed() ? item.withName(names.computeIfAbsent(item.name(), name -> newName())) : item;
+        return renamed
+                .withRedefines(item.redefines().map(names::get))
+                .withConditionNames(item.conditionNames().stream()
+                        .map(name -> name.named(names.computeIfAbsent(name.name(), old -> newName())))
+                        .toList())
+                .withItems(item.items().stream().map(below -> renamed(below, names)).toList());
+    }
+
+    private String newName() {
+        return shortened(name(names.size()));
+    }
+
+    private final Records.Program forRecords = new Records.Program() {
+        @Override
+        public String newName() {
+            return ProgramGenerator.this.newName();
+        }
+
+        @Override
+        public String indexName() {
+            String name = choices.pick(List.of("I", "J", "K", "IX", "SUB", "N")) + "-" + names.size();
+            return names.add(name) ? name : unusedName(names.size());
+        }
+
+        @Override
+        public Term value(Picture picture) {
+            return ProgramGenerator.this.value(picture);
+        }
+
+        @Override
+        public List<SourceConditionName> conditionNames(SourceItem item) {
+            List<SourceConditionName> drawn = new ArrayList<>();
+            for (int i = choices.between(1, 2); i > 0; i--) {
+                SourceConditionName name = conditionName(
+                        conditions.values(item),
+                        choices.oneIn(2) ? Optional.of(conditions.value(item)) : Optional.empty());
+                drawn.add(name.named(shortened(name.name())));
+            }
+            return drawn;
+        }
+
+        @Override
+        public SourceItem.Wording wording() {
+            return ProgramGenerator.this.wording();
+        }
+
+        @Override
+        public List<Look> looks(int count) {
+            return layout.looks(count);
         }
     };
 
@@ -163,10 +261,26 @@ public final class ProgramGenerator {
             add(item(picture, choices.oneIn(5) ? Optional.empty() : Optional.of(value(picture)), List.of()));
         }
         boolean isRealistic = profile == Profile.REALISTIC;
+        if (size >= RECORDS_FROM && !choices.oneIn(isRealistic ? 8 : 4)) {
+            for (int i = choices.between(1, Math.min(4, 1 + size / 40)); i > 0; i--) {
+                declared.addAll(records.record());
+            }
+            for (int i = choices.between(2, Math.min(isRealistic ? 16 : 10, 3 + size / 15)); i > 0; i--) {
+                records.operand().ifPresent(operand -> {
+                    add(operand);
+                    // A place to keep a copy of a group, as long as the group.
+                    if (operand.kind() == Records.Kind.GROUP && hasRoom() && choices.oneIn(3)) {
+                        Picture picture = records.exactly(operand.itemLength());
+                        Optional<Term> value = choices.oneIn(3) ? Optional.empty() : Optional.of(value(picture));
+                        add(item(picture, value, List.of()));
+                    }
+                });
+            }
+        }
         int statements = isRealistic
                 ? choices.between(Math.max(1, size / 3), size)
-                : choices.between(choices.oneIn(5) ? 1 : 1 + size * 2 / 3, size);
-        int kept = isRealistic || choices.oneIn(3) ? 0 : Math.min(statements, LONGEST_ENDING);
+                : choices.between(choices.oneIn(10) ? 1 : 1 + size * 9 / 10, size);
+        int kept = isRealistic || choices.oneIn(5) ? 0 : Math.min(statements, LONGEST_ENDING);
         int others = statements - kept;
 
         long mostSteps = 50_000 + 100L * size;
@@ -187,7 +301,8 @@ public final class ProgramGenerator {
             Outline.Part header = outline.parts().get(i);
             procedures.add(new SourceProcedure(header.name(), header.isSection(), written.get(i), layout.looks(3)));
         }
-        List<SourceItem> all = new ArrayList<>(items);
+        List<SourceItem> all = new ArrayList<>(declared);
+        all.addAll(records.indexes());
         all.addAll(reserved);
         return new SourceProgram(
                 programName,
@@ -256,7 +371,7 @@ public final class ProgramGenerator {
             statements.addAll(read(passages.ending(), 0).orElseGet(() -> next(0, 0)));
         }
         if (!items.isEmpty() && choices.oneIn(3)) {
-            for (SourceItem item : items) {
+            for (SourceItem item : plainItems) {
                 statements.add(display(List.of(new Term.Item(item.name())), "", 0));
             }
         }
@@ -267,9 +382,31 @@ public final class ProgramGenerator {
 
     // Items
 
+    /** A plain item at level 01 or 77. */
     private void add(SourceItem item) {
-        items.add(item);
+        declared.add(item);
+        plainItems.add(item);
         limits.add(item);
+        use(item);
+        // A part of an item of 20 digits would leave it with bytes that no calculation can read.
+        if (item.picture().text() || item.picture().length() < 20) {
+            records.plain(item);
+        }
+    }
+
+    /** A reference to an item in a record, or to a part of an item. */
+    private void add(Records.Operand operand) {
+        if (items.stream().noneMatch(item -> item.name().equals(operand.item().name()))) {
+            limits.add(operand.item(), operand.place());
+            use(operand.item());
+            if (operand.kind() == Records.Kind.GROUP) {
+                groups.add(operand.item());
+            }
+        }
+    }
+
+    private void use(SourceItem item) {
+        items.add(item);
         if (!item.picture().text()) {
             numbers.add(item);
         }
@@ -296,7 +433,7 @@ public final class ProgramGenerator {
     }
 
     private boolean hasRoom() {
-        return items.size() + reserved.size() < mostItems();
+        return plainItems.size() + reserved.size() < mostItems();
     }
 
     private int mostItems() {
@@ -315,12 +452,16 @@ public final class ProgramGenerator {
     }
 
     /** @param conditionNames what the names are to stand for. If there are none, the item can get some all the same */
-    private SourceItem item(Picture picture, Optional<Term> value, List<SourceConditionName> conditionNames) {
-        SourceItem.Wording wording = new SourceItem.Wording(
+    private SourceItem.Wording wording() {
+        return new SourceItem.Wording(
                 choices.oneIn(3) ? choices.below(6) : 0,
                 choices.pick(List.of("PIC", "PIC", "PIC", "PICTURE", "PIC IS", "PICTURE IS")),
                 choices.pick(List.of("VALUE", "VALUE", "VALUE IS")),
                 choices.pick(List.of("", "", "", "DISPLAY", "USAGE DISPLAY", "USAGE IS DISPLAY")));
+    }
+
+    private SourceItem item(Picture picture, Optional<Term> value, List<SourceConditionName> conditionNames) {
+        SourceItem.Wording wording = wording();
         String level = choices.pick(List.of("01", "01", "1", "77"));
         SourceItem item =
                 new SourceItem(level, name(names.size()), picture, value, List.of(), wording, layout.looks(12));
@@ -386,6 +527,13 @@ public final class ProgramGenerator {
             name = "0" + name;
         }
         return names.add(name) ? name : unusedName(index);
+    }
+
+    /**
+     * The name, or another one if it is too long for the subscripts and the part that can follow it on the same line.
+     */
+    private String shortened(String name) {
+        return name.length() <= Records.LONGEST_NAME ? name : unusedName(names.size());
     }
 
     private String unusedName(int index) {
@@ -543,8 +691,8 @@ public final class ProgramGenerator {
             }
         }
         if (profile == Profile.RULES && chain == 0 && depth < MAX_DEPTH_OF_PASSAGES && evaluates < MAX_EVALUATES - 2
-                && choices.below(100) < (depth == 0 ? 80 : 15)) {
-            switch (choices.below(11)) {
+                && choices.below(100) < (depth == 0 ? 88 : 15)) {
+            switch (choices.below(15)) {
                 case 0 -> {
                     if (take(2 * MAX_LITERAL / BYTES_PER_STEP)) {
                         return List.of(tornLiterals(depth));
@@ -553,6 +701,12 @@ public final class ProgramGenerator {
                 case 1 -> {
                     if (!items.isEmpty()) {
                         return moves(depth);
+                    }
+                }
+                case 11, 12, 13, 14 -> {
+                    Optional<List<SourceStatement>> passage = passage(recordPassages, depth);
+                    if (passage.isPresent()) {
+                        return passage.get();
                     }
                 }
                 case 2, 3 -> {
@@ -576,22 +730,34 @@ public final class ProgramGenerator {
     /** A passage that fits, if one turns up. */
     private Optional<List<SourceStatement>> passage(PassageWriter from, int depth) {
         for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
-            Optional<List<SourceStatement>> passage = read(from.passage(), depth);
+            pendingRecords.clear();
+            Optional<String> text = from.passage();
+            Optional<List<SourceStatement>> passage = read(text, depth, from.hasRecords());
             if (passage.isPresent()) {
+                from.taken();
+                declared.addAll(pendingRecords);
+                passageRecords += pendingRecords.size();
+                pendingRecords.clear();
                 return passage;
             }
         }
+        pendingRecords.clear();
         return Optional.empty();
     }
 
     /** The statements of a passage with a layout, or nothing if it is too long or would leave the subset. */
     private Optional<List<SourceStatement>> read(Optional<String> passage, int depth) {
+        return read(passage, depth, false);
+    }
+
+    /** @param ownRecords whether the passage uses records of its own and nothing else, which keep it in the subset */
+    private Optional<List<SourceStatement>> read(Optional<String> passage, int depth, boolean ownRecords) {
         if (passage.isEmpty()) {
             return Optional.empty();
         }
         List<SourceStatement> statements = SourceReader.statements(passage.get(), conditionNames());
         int count = Statements.count(statements);
-        if (count > remaining || !limits.allow(statements)) {
+        if (count > remaining || !ownRecords && !limits.allow(statements)) {
             return Optional.empty();
         }
         remaining -= count;
@@ -600,7 +766,9 @@ public final class ProgramGenerator {
 
     private Set<String> conditionNames() {
         Set<String> conditionNames = new HashSet<>();
-        items.forEach(item -> item.conditionNames().forEach(name -> conditionNames.add(name.name())));
+        // Without the subscripts and qualifiers that a reference adds.
+        items.forEach(item -> item.conditionNames()
+                .forEach(name -> conditionNames.add(name.name().split("[ (]", 2)[0])));
         return conditionNames;
     }
 
@@ -797,7 +965,7 @@ public final class ProgramGenerator {
         if (!numbers.isEmpty() && (chain > 0 || kind < 72)) {
             return arithmetic(depth, chain);
         }
-        return choices.oneIn(8) ? set(depth) : move(depth);
+        return choices.oneIn(8) ? set(depth) : choices.oneIn(9) ? initialize(depth) : move(depth);
     }
 
     /** Inside a phrase or branch there is no period. */
@@ -810,6 +978,12 @@ public final class ProgramGenerator {
         if (recent == null || !choices.oneIn(3)) {
             recent = choices.pick(items);
         }
+        return recent;
+    }
+
+    /** An item of a kind drawn first, so that the few numbers with decimal places get their turn. */
+    private SourceItem anItemOfAKind() {
+        recent = choices.pick(choices.pick(List.copyOf(byKind(items).values())));
         return recent;
     }
 
@@ -897,10 +1071,18 @@ public final class ProgramGenerator {
     }
 
     private SourceStatement move(int depth) {
-        SourceItem first = anItem();
+        if (!groups.isEmpty() && choices.oneIn(5)) {
+            Optional<SourceStatement> moved = groupMove(depth);
+            if (moved.isPresent()) {
+                return moved.get();
+            }
+        }
+        SourceItem first = choices.oneIn(3) ? anItemOfAKind() : anItem();
         Term sender;
         boolean toTextAllowed = true;
         boolean toNumberAllowed = true;
+        // Only a literal with decimal places cannot go to a group.
+        boolean toGroupAllowed = true;
         switch (choices.below(10)) {
             case 0 -> {
                 Term.Figurative constant = figurative(first.picture().text());
@@ -909,12 +1091,18 @@ public final class ProgramGenerator {
             }
             case 1, 2 -> sender = text(first.picture().length());
             case 3, 4 -> {
-                Term.Number number = literals.near(first.picture(), true, !first.picture().text());
+                boolean decimals = !first.picture().text();
+                Term.Number number = switch (choices.below(8)) {
+                    case 0, 1 -> literals.asLongAs(first.picture(), true, decimals);
+                    case 2 -> literals.besides(first.picture(), decimals);
+                    default -> literals.near(first.picture(), true, decimals);
+                };
                 toTextAllowed = !number.hasDecimals();
+                toGroupAllowed = toTextAllowed;
                 sender = number;
             }
             default -> {
-                SourceItem from = anItem();
+                SourceItem from = choices.oneIn(2) ? partner(first).orElseGet(this::anItem) : anItem();
                 toTextAllowed = from.picture().scale() == 0;
                 sender = new Term.Item(from.name());
             }
@@ -923,7 +1111,8 @@ public final class ProgramGenerator {
         int wanted = choices.oneIn(4) ? choices.between(2, 5) : 1;
         for (int attempt = 0; attempt < 12 && receivers.size() < wanted; attempt++) {
             SourceItem receiver = attempt == 0 ? first : choices.pick(items);
-            if (receiver.picture().text() ? toTextAllowed : toNumberAllowed) {
+            if (groups.contains(receiver) ? toGroupAllowed
+                    : receiver.picture().text() ? toTextAllowed : toNumberAllowed) {
                 receivers.add(receiver.name());
                 recent = receiver;
             }
@@ -936,6 +1125,103 @@ public final class ProgramGenerator {
             return display(depth);
         }
         return new Move(sender, receivers, period(depth), layout.looks(receivers.size() + 5));
+    }
+
+    /**
+     * A MOVE between a group and an item that is shorter than the group, as long, or longer, if one is there, or of a
+     * literal into the group. A group takes and gives its bytes as they are, so how long the other side is decides
+     * what the MOVE does.
+     */
+    private Optional<SourceStatement> groupMove(int depth) {
+        if (choices.oneIn(3)) {
+            return literalToGroup(choices.pick(groups), depth);
+        }
+        // Each group with each item in the size relation that is drawn, by the kind of the item, so that the few
+        // numbers with decimal places get their turn
+        int relation = choices.below(3) - 1;
+        Map<String, List<List<SourceItem>>> pairs = new TreeMap<>();
+        for (Map.Entry<String, List<SourceItem>> kind : byKind(items).entrySet()) {
+            for (SourceItem group : groups) {
+                for (SourceItem item : kind.getValue()) {
+                    if (item != group
+                            && Integer.signum(item.picture().length() - group.picture().length()) == relation) {
+                        pairs.computeIfAbsent(kind.getKey(), key -> new ArrayList<>()).add(List.of(group, item));
+                    }
+                }
+            }
+        }
+        if (pairs.isEmpty()) {
+            return Optional.empty();
+        }
+        List<SourceItem> pair = choices.pick(choices.pick(List.copyOf(pairs.values())));
+        SourceItem group = pair.get(0);
+        SourceItem partner = pair.get(1);
+        boolean toGroup = choices.oneIn(2);
+        Term sender = new Term.Item((toGroup ? partner : group).name());
+        List<String> receivers = List.of((toGroup ? group : partner).name());
+        if (!limits.allowMove(sender, receivers)) {
+            return Optional.empty();
+        }
+        recent = toGroup ? group : partner;
+        return Optional.of(new Move(sender, receivers, period(depth), layout.looks(6)));
+    }
+
+    /**
+     * A MOVE of a literal into a group, one byte shorter than the group, as long, or one byte longer: text, or a whole
+     * number with or without a sign, whose digits make its length. Nothing if no literal can be that long.
+     */
+    private Optional<SourceStatement> literalToGroup(SourceItem group, int depth) {
+        int length = group.picture().length() + choices.below(3) - 1;
+        Term sender;
+        if (choices.oneIn(2)) {
+            if (length < 1 || length > MAX_LITERAL) {
+                return Optional.empty();
+            }
+            sender = new Term.Text(characters(length, LETTERS + DIGITS + "  "), choices.oneIn(3) ? '\'' : '"');
+        } else {
+            if (length < 1 || length > MAX_DIGITS) {
+                return Optional.empty();
+            }
+            sender = new Term.Number(choices.pick(List.of("", "+", "-")) + literals.digits(length));
+        }
+        List<String> receivers = List.of(group.name());
+        if (!limits.allowMove(sender, receivers)) {
+            return Optional.empty();
+        }
+        recent = group;
+        return Optional.of(new Move(sender, receivers, period(depth), layout.looks(6)));
+    }
+
+    /** The items by kind: text, or a number with or without a sign and decimal places. */
+    private static Map<String, List<SourceItem>> byKind(List<SourceItem> items) {
+        Map<String, List<SourceItem>> kinds = new TreeMap<>();
+        for (SourceItem item : items) {
+            Picture picture = item.picture();
+            String kind = picture.text() ? "X" : (picture.signed() ? "S" : "") + (picture.scale() > 0 ? "V" : "9");
+            kinds.computeIfAbsent(kind, key -> new ArrayList<>()).add(item);
+        }
+        return kinds;
+    }
+
+    /** An item shorter than {@code item}, as long, or longer, as drawn, of a kind drawn first, if there is one. */
+    private Optional<SourceItem> partner(SourceItem item) {
+        int relation = choices.below(3) - 1;
+        Map<String, List<SourceItem>> kinds = byKind(items.stream()
+                .filter(other -> Integer.signum(other.picture().length() - item.picture().length()) == relation)
+                .toList());
+        if (kinds.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(choices.pick(choices.pick(List.copyOf(kinds.values()))));
+    }
+
+    /** INITIALIZE of any items, groups and parts. */
+    private SourceStatement initialize(int depth) {
+        List<String> operands = new ArrayList<>();
+        for (int i = choices.oneIn(4) ? choices.between(2, 3) : 1; i > 0; i--) {
+            operands.add(anItem().name());
+        }
+        return new SourceStatement.Initialize(operands, period(depth), layout.looks(operands.size() + 3));
     }
 
     private SourceStatement arithmetic(int depth, int chain) {

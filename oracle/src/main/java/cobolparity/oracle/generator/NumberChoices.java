@@ -62,6 +62,22 @@ final class NumberChoices {
         return new Term.Number(sign + digits(whole) + (scale > 0 ? "." + digits(scale) : ""));
     }
 
+    /** A literal with as many digits as the picture has, split in other ways. */
+    Term.Number asLongAs(Picture picture, boolean signAllowed, boolean decimalsAllowed) {
+        int length = Math.min(MAX_DIGITS, picture.length());
+        int scale = decimalsAllowed && !choices.oneIn(3) ? choices.between(0, length - 1) : 0;
+        String sign = signAllowed ? choices.pick(List.of("", "+", "-")) : "";
+        return new Term.Number(sign + digits(length - scale) + (scale > 0 ? "." + digits(scale) : ""));
+    }
+
+    /** A literal with one digit fewer than the picture has, or one more, split in any way, with any sign. */
+    Term.Number besides(Picture picture, boolean decimalsAllowed) {
+        int length = Math.clamp(picture.length() + (choices.oneIn(2) ? -1 : 1), 1, MAX_DIGITS);
+        int scale = decimalsAllowed && !choices.oneIn(3) ? choices.between(0, length - 1) : 0;
+        String sign = choices.pick(List.of("", "+", "-"));
+        return new Term.Number(sign + digits(length - scale) + (scale > 0 ? "." + digits(scale) : ""));
+    }
+
     /**
      * A literal that is close to what the item has at the start, or the same in another form. The literal need not
      * have the decimal places of the item.

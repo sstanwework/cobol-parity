@@ -131,16 +131,11 @@ public record SourceProgram(
      * single item fits the reference.
      */
     public Optional<Picture> pictureOf(String reference) {
-        int parenthesis = reference.indexOf('(');
-        String name = parenthesis < 0 ? reference : reference.substring(0, parenthesis);
-        String[] words = name.trim().split(" (?:OF|IN) ");
-        List<String> qualifiers = List.of(words).subList(1, words.length);
-        List<SourceItem> found = new ArrayList<>();
-        items.forEach(item -> find(item, words[0], qualifiers, new ArrayList<>(), found));
-        if (found.size() != 1) {
+        Optional<SourceItem> found = itemOf(reference);
+        if (found.isEmpty()) {
             return Optional.empty();
         }
-        SourceItem item = found.getFirst();
+        SourceItem item = found.get();
         int length = item.size();
         int colon = reference.lastIndexOf(':');
         if (colon >= 0) {
@@ -149,6 +144,17 @@ public record SourceProgram(
             return Optional.of(Picture.plainText(Math.max(1, partLength)));
         }
         return Optional.of(item.referencedAs());
+    }
+
+    /** The item that a reference names, whatever its subscripts and part, if exactly one item fits it. */
+    public Optional<SourceItem> itemOf(String reference) {
+        int parenthesis = reference.indexOf('(');
+        String name = parenthesis < 0 ? reference : reference.substring(0, parenthesis);
+        String[] words = name.trim().split(" (?:OF|IN) ");
+        List<String> qualifiers = List.of(words).subList(1, words.length);
+        List<SourceItem> found = new ArrayList<>();
+        items.forEach(item -> find(item, words[0], qualifiers, new ArrayList<>(), found));
+        return found.size() == 1 ? Optional.of(found.getFirst()) : Optional.empty();
     }
 
     /** @param around the names of the groups around the item, the nearest first */

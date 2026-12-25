@@ -17,11 +17,14 @@ import cobolparity.ir.DataReference;
 import cobolparity.ir.DataType;
 import cobolparity.ir.FigurativeConstant;
 import cobolparity.ir.GroupType;
+import cobolparity.ir.Index;
+import cobolparity.ir.Initialize;
 import cobolparity.ir.InlinePerform;
 import cobolparity.ir.Move;
 import cobolparity.ir.NumericLiteral;
 import cobolparity.ir.NumericType;
 import cobolparity.ir.Program;
+import cobolparity.ir.ReferenceModification;
 import cobolparity.ir.Sender;
 import cobolparity.ir.SizeErrorPhrases;
 import cobolparity.ir.Statement;
@@ -31,12 +34,15 @@ import cobolparity.oracle.generator.SourceStatement.If;
 import cobolparity.oracle.generator.SourceStatement.When;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.lang.reflect.RecordComponent;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
@@ -46,6 +52,8 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.BiConsumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 class ProgramGeneratorTest {
@@ -92,18 +100,18 @@ class ProgramGeneratorTest {
      */
     @Test
     void theSourceOfAFewSeedsIsPinned() {
-        assertEquals(10, ProgramGenerator.VERSION);
-        assertEquals("3fa694e987987296", hash(1, SIZE));
-        assertEquals("d2b504c48f8b821e", hash(2, SIZE));
-        assertEquals("fe055a6d524ce82c", hash(3, SIZE));
-        assertEquals("cd4905b643b7a75f", hash(20_000, SIZE));
-        assertEquals("67204cd3ee6e197d", hash(Long.MAX_VALUE, SIZE));
-        assertEquals("82f433ede4e8a737", hash(-1, SIZE));
-        assertEquals("1f0a496c84c02181", hash(7, 5));
-        assertEquals("9680e1abdcd1955b", hash(7, 300));
-        assertEquals("05dede77bb3d2a03", hash(1, REALISTIC));
-        assertEquals("495811fb2cec57cf", hash(20_000, REALISTIC));
-        assertEquals("20d178cc12ee7353", hash(7, new Recipe(Profile.REALISTIC, 30)));
+        assertEquals(11, ProgramGenerator.VERSION);
+        assertEquals("ced168fa4b829244", hash(1, SIZE));
+        assertEquals("d9e37853d1641f1e", hash(2, SIZE));
+        assertEquals("56366792c0a7451f", hash(3, SIZE));
+        assertEquals("ef1f1cc7db2c5cbf", hash(20_000, SIZE));
+        assertEquals("130adf56daf1b636", hash(Long.MAX_VALUE, SIZE));
+        assertEquals("86e3954494995a30", hash(-1, SIZE));
+        assertEquals("f703af2f49c99400", hash(7, 5));
+        assertEquals("336de0c5d4bb2e1f", hash(7, 300));
+        assertEquals("b78107766a26ee85", hash(1, REALISTIC));
+        assertEquals("e5ef87c2f46b06c0", hash(20_000, REALISTIC));
+        assertEquals("f20f20f96223f2ba", hash(7, new Recipe(Profile.REALISTIC, 30)));
     }
 
     @Test
@@ -206,11 +214,48 @@ class ProgramGeneratorTest {
         return from < to ? " shorter" : from > to ? " longer" : " equal";
     }
 
-    /** Sender, receiver, and how their sizes compare. */
-    private static String pairing(Sender sender, DataType to, Map<String, DataType> types) {
-        return switch (sender) {
+    /** The type of every item with a name, by the name that references to it carry. */
+    private static Map<String, DataType> types(Program program) {
+        Map<String, DataType> types = new HashMap<>();
+        program.workingStorage().forEach(item -> addTypes(item, "", types));
+        return types;
+    }
+
+    /** @param around the groups around the item, as in {@code " OF G OF R"} */
+    private static void addTypes(DataItem item, String around, Map<String, DataType> types) {
+        boolean named = !item.name().equals("FILLER");
+        if (named) {
+            types.put(item.name() + around, item.type());
+        }
+        String inside = named ? " OF " + item.name() + around : around;
+        item.items().forEach(below -> addTypes(below, inside, types));
+    }
+
+    /** What a reference stands for. A part is text, and one whose length is only known when it runs is left out. */
+    private static Optional<DataType> type(DataReference reference, Map<String, DataType> types) {
+        DataType type = types.get(reference.name());
+        if (reference.part().isEmpty()) {
+            return Optional.of(type);
+        }
+        ReferenceModification part = reference.part().get();
+        if (part.length().isPresent()) {
+            return part.length().get() instanceof Index.Literal(int length)
+                    ? Optional.of(new AlphanumericType(length))
+                    : Optional.empty();
+        }
+        return part.start() instanceof Index.Literal(int start)
+                ? Optional.of(new AlphanumericType(type.length() - start + 1))
+                : Optional.empty();
+    }
+
+    /** Sender, receiver, and how their sizes compare. Nothing for a part whose length is not known yet. */
+    private static Optional<String> pairing(Sender sender, DataType to, Map<String, DataType> types) {
+        if (sender instanceof DataReference item && type(item, types).isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(switch (sender) {
             case DataReference item -> {
-                DataType from = types.get(item.name());
+                DataType from = type(item, types).orElseThrow();
                 yield kind(from) + sizeRelation(from.length(), to.length());
             }
             case AlphanumericLiteral text -> "text" + sizeRelation(text.value().length(), to.length());
@@ -222,7 +267,7 @@ class ProgramGeneratorTest {
                     }
                     + sizeRelation(number.digits().length(), to.length());
             case FigurativeConstant constant -> constant.toString();
-        } + " to " + kind(to);
+        } + " to " + kind(to));
     }
 
     /** Every statement, each before those in its SIZE ERROR phrases, branches or loop. */
@@ -265,17 +310,25 @@ class ProgramGeneratorTest {
             }
         }
         List.of("X", "9", "9V9", "S9", "S9V9").forEach(to -> expected.add("ZERO to " + to));
+        // A group on either side gets the bytes as they are.
+        for (String relation : List.of(" shorter", " equal", " longer")) {
+            for (String sender : List.of("X", "9", "9V9", "S9", "S9V9", "group", "text", "integer", "integer+",
+                    "integer-")) {
+                expected.add(sender + relation + " to group");
+            }
+            for (String to : List.of("X", "9", "9V9", "S9", "S9V9")) {
+                expected.add("group" + relation + " to " + to);
+            }
+        }
+        expected.addAll(List.of("ZERO to group", "SPACE to group"));
         Set<String> found = new TreeSet<>();
         forSeeds(2000, (seed, program) -> {
             Program compiled = Frontend.compile(program.source());
-            Map<String, DataType> types = new HashMap<>();
-            for (DataItem item : compiled.workingStorage()) {
-                types.put(item.name(), item.type());
-            }
+            Map<String, DataType> types = types(compiled);
             for (Statement statement : withNested(compiled)) {
                 if (statement instanceof Move move) {
-                    move.receivers().forEach(
-                            receiver -> found.add(pairing(move.sender(), types.get(receiver.name()), types)));
+                    move.receivers().forEach(receiver -> type(receiver, types).flatMap(
+                            to -> pairing(move.sender(), to, types)).ifPresent(found::add));
                 }
             }
         });
@@ -348,8 +401,8 @@ class ProgramGeneratorTest {
             }
         }
         expected.addAll(List.of("ADD of several", "SUBTRACT of several"));
-        for (String verb : List.of("DISPLAY", "MOVE", "STOP RUN", "CONTINUE", "SET", "IF", "EVALUATE", "PERFORM",
-                "inline PERFORM", "GO TO", "EXIT")) {
+        for (String verb : List.of("DISPLAY", "MOVE", "INITIALIZE", "STOP RUN", "CONTINUE", "SET", "IF", "EVALUATE",
+                "PERFORM", "inline PERFORM", "GO TO", "EXIT")) {
             expected.add(verb + " in a phrase");
         }
         expected.add("20 phrases and branches deep");
@@ -411,6 +464,11 @@ class ProgramGeneratorTest {
 
     /** Which statements stand in which phrase or branch, as the generator means it. */
     private static String nesting(List<SourceStatement> statements) {
+        return nesting(statements, false);
+    }
+
+    /** @param sentences whether the statements are sentences, which the period of a statement ends */
+    private static String nesting(List<SourceStatement> statements, boolean sentences) {
         StringBuilder text = new StringBuilder();
         for (int i = 0; i < statements.size(); i++) {
             SourceStatement statement = statements.get(i);
@@ -418,8 +476,7 @@ class ProgramGeneratorTest {
             text.append(switch (statement) {
                 case SourceStatement.Display display -> "D";
                 case SourceStatement.Move move -> "M";
-                // Like a MOVE of spaces or zeros.
-                case SourceStatement.Initialize initialize -> "M";
+                case SourceStatement.Initialize initialize -> "N";
                 case SourceStatement.Stop stop -> "S";
                 case SourceStatement.Continue nothing -> "C";
                 // Every condition name is set by a move of its own.
@@ -435,9 +492,10 @@ class ProgramGeneratorTest {
                 case SourceStatement.Perform perform -> "P";
                 case SourceStatement.InlinePerform perform -> "I(" + nesting(perform.statements()) + ")";
                 case SourceStatement.GoTo jump -> "G";
-                // EXIT alone does nothing. A period or a CONTINUE keeps a PERFORM away from it.
-                case SourceStatement.Exit exit ->
-                        !exit.part().isEmpty() ? "E" : exit.wouldTake(next) && !exit.period() ? "CC" : "C";
+                // EXIT alone does nothing. A period or a CONTINUE keeps a PERFORM away from it. Only a sentence has a
+                // period of its own.
+                case SourceStatement.Exit exit -> !exit.part().isEmpty() ? "E"
+                        : exit.wouldTake(next) && !(sentences && exit.period()) ? "CC" : "C";
             });
         }
         return text.toString();
@@ -473,6 +531,8 @@ class ProgramGeneratorTest {
                 text.append(compiledNesting(choice.otherwise())).append(']');
             } else if (statement instanceof InlinePerform perform) {
                 text.append("I(").append(compiledNesting(perform.statements())).append(')');
+            } else if (statement instanceof Initialize) {
+                text.append('N');
             } else {
                 text.append(statement.getClass().getSimpleName().charAt(0));
             }
@@ -484,9 +544,9 @@ class ProgramGeneratorTest {
     @Test
     void everyStatementStandsInThePhraseOrBranchItWasMeantFor() {
         forSeeds(3000, (seed, program) -> {
-            List<String> meant = new ArrayList<>(List.of(nesting(program.statements())));
+            List<String> meant = new ArrayList<>(List.of(nesting(program.statements(), true)));
             program.procedures().forEach(
-                    procedure -> meant.add(procedure.name() + " " + nesting(procedure.statements())));
+                    procedure -> meant.add(procedure.name() + " " + nesting(procedure.statements(), true)));
             Program compiled = Frontend.compile(program.source());
             List<String> found = new ArrayList<>(List.of(compiledNesting(compiled.statements())));
             compiled.procedures().forEach(
@@ -585,8 +645,7 @@ class ProgramGeneratorTest {
                 "formula with number", "number with formula", "formula with ZERO", "ZERO with formula",
                 "(item) with number", "(item) with text", "(item) with ZERO", "item with (text)",
                 "(number) with formula", "formula with (number)", "(item) with item", "item with (item)",
-                "(item) with formula", "formula with (item)", "(number) with item", "item with (number)",
-                "(number) with (item)"));
+                "(item) with formula", "formula with (item)", "(number) with item", "item with (number)"));
         for (String inner : List.of("Relation", "Test", "Name", "Distributed", "Joined", "Negated", "Grouped")) {
             expected.add("NOT " + inner);
         }
@@ -603,7 +662,9 @@ class ProgramGeneratorTest {
 
     /** Conditions that only one in thousands of programs has, each with a seed that draws it with size 200. */
     private static final Map<String, Long> RARE_CONDITIONS =
-            new TreeMap<>(Map.of("number with (item)", 874L, "ZERO with (item)", 6190L));
+            new TreeMap<>(Map.of(
+                    "number with (item)", 2087L, "ZERO with (item)", 18683L, "(number) with (item)", 55856L,
+                    "(item) with (item)", 34144L));
 
     /** After a change of the generator, look for another seed that draws the form. There has to be one. */
     @Test
@@ -666,8 +727,8 @@ class ProgramGeneratorTest {
                 }
             }
         }
-        for (String verb : List.of("DISPLAY", "MOVE", "STOP RUN", "CONTINUE", "SET", "IF", "EVALUATE", "arithmetic",
-                "PERFORM", "inline PERFORM", "GO TO", "EXIT")) {
+        for (String verb : List.of("DISPLAY", "MOVE", "INITIALIZE", "STOP RUN", "CONTINUE", "SET", "IF", "EVALUATE",
+                "arithmetic", "PERFORM", "inline PERFORM", "GO TO", "EXIT")) {
             expected.add(verb + " in a branch");
         }
         Set<String> found = new TreeSet<>();
@@ -839,9 +900,9 @@ class ProgramGeneratorTest {
         }
         Set<String> found = new TreeSet<>();
         forSeeds(2000, (seed, program) -> {
-            for (SourceItem item : program.items()) {
+            for (SourceItem item : allItems(program.items())) {
                 addIf(item.conditionNames().size() > 1, "several for one item", found);
-                String of = item.picture().text() ? " for a text" : " for a number";
+                String of = item.referencedAs().text() ? " for a text" : " for a number";
                 for (SourceConditionName name : item.conditionNames()) {
                     found.add(name.wording().values());
                     found.add(name.values().size() > 1 ? "several values" : "one value");
@@ -861,6 +922,10 @@ class ProgramGeneratorTest {
         Set<String> found = new TreeSet<>();
         forSeeds(1000, (seed, program) -> {
             for (SourceItem item : program.items()) {
+                if (item.isGroup()) {
+                    // everyFormOfRecordTurnsUp looks at groups.
+                    continue;
+                }
                 SourceItem.Wording wording = item.wording();
                 found.add("level " + item.level());
                 found.add("order " + wording.order());
@@ -878,6 +943,214 @@ class ProgramGeneratorTest {
             found.add("empty " + program.emptyData());
         });
         assertEquals(3 + 6 + 4 + 2 + 4 + 2 * Picture.FORMS.size() + 2 + 3, found.size(), found::toString);
+    }
+
+    // Records
+
+    /** The items and every item below them, each in front of those below it. */
+    private static List<SourceItem> allItems(List<SourceItem> items) {
+        List<SourceItem> all = new ArrayList<>();
+        for (SourceItem item : items) {
+            all.add(item);
+            all.addAll(allItems(item.items()));
+        }
+        return all;
+    }
+
+    /** What the description of an item and those below it have. */
+    private static void recordForms(SourceItem item, int depth, int tables, boolean redefinition, Set<String> found) {
+        int inside = tables + (item.occurs().isPresent() ? 1 : 0);
+        boolean redefined = redefinition || item.redefines().isPresent();
+        if (depth > 0) {
+            found.add(item.level().length() == 1 ? "level of one digit" : "level of two digits");
+        }
+        addIf(item.name().isEmpty(), "item without a name", found);
+        addIf(item.name().equalsIgnoreCase("FILLER"), "FILLER", found);
+        if (item.isGroup()) {
+            found.add(depth == 0 ? "group" : depth == 1 ? "group in a group" : "group in a group in a group");
+            addIf(item.value().isPresent(), "VALUE for a group", found);
+        } else {
+            addIf(item.value().isPresent() && inside > 0, "VALUE in a table", found);
+            addIf(item.value().isPresent() && redefined, "VALUE in a redefinition", found);
+        }
+        item.redefines().ifPresent(name -> found.add(depth == 0 ? "REDEFINES at level 01" : "REDEFINES below 01"));
+        item.occurs().ifPresent(occurs -> {
+            found.add(tables > 0 ? "table in a table" : "table");
+            found.add(occurs.times() ? "OCCURS TIMES" : "OCCURS");
+            addIf(occurs.count() == 1, "OCCURS 1", found);
+        });
+        addIf(!item.conditionNames().isEmpty() && inside > 0, "condition name in a table", found);
+        addIf(!item.conditionNames().isEmpty() && depth > 0, "condition name in a group", found);
+        addIf(!item.conditionNames().isEmpty() && item.isGroup(), "condition name for a group", found);
+        Map<String, Integer> redefinitions = new HashMap<>();
+        for (SourceItem below : item.items()) {
+            below.redefines().ifPresent(name -> redefinitions.merge(name.toUpperCase(Locale.ROOT), 1, Integer::sum));
+            recordForms(below, depth + 1, inside, redefined, found);
+        }
+        addIf(redefinitions.values().stream().anyMatch(count -> count > 1), "two redefinitions of one item", found);
+    }
+
+    /** Every data reference in a compiled program, also those in subscripts and reference modifications. */
+    private static void references(Object node, List<DataReference> found) {
+        switch (node) {
+            case DataReference reference -> {
+                found.add(reference);
+                reference.subscripts().forEach(index -> references(index, found));
+                reference.part().ifPresent(part -> references(part, found));
+            }
+            case Collection<?> list -> list.forEach(element -> references(element, found));
+            case Optional<?> optional -> optional.ifPresent(element -> references(element, found));
+            case Record record -> {
+                for (RecordComponent component : record.getClass().getRecordComponents()) {
+                    try {
+                        references(component.getAccessor().invoke(record), found);
+                    } catch (ReflectiveOperationException e) {
+                        throw new IllegalStateException(e);
+                    }
+                }
+            }
+            default -> {}
+        }
+    }
+
+    /** An item of the compiled program, and the counts of the tables it lies in, the outermost first. */
+    private record Declared(DataItem item, List<Integer> tables) {}
+
+    private static void declare(DataItem item, String around, List<Integer> tables, Map<String, Declared> found) {
+        List<Integer> inside = new ArrayList<>(tables);
+        item.occurs().ifPresent(inside::add);
+        boolean named = !item.name().equals(DataItem.FILLER);
+        if (named) {
+            found.put(item.name() + around, new Declared(item, inside));
+        }
+        String nextAround = named ? " OF " + item.name() + around : around;
+        item.items().forEach(below -> declare(below, nextAround, inside, found));
+    }
+
+    private static String indexForm(Index index) {
+        return switch (index) {
+            case Index.Literal literal -> "literal";
+            case Index.Item(DataReference item) -> item.subscripts().isEmpty() ? "item" : "element";
+            case Index.Sum(DataReference item, int addend) ->
+                (item.subscripts().isEmpty() ? "item" : "element") + (addend < 0 ? " - literal" : " + literal");
+        };
+    }
+
+    /** What GnuCOBOL reads for a subscript, start or length, if the program says so with digits. */
+    private static Optional<Long> value(Index index, Map<String, Declared> declared) {
+        return switch (index) {
+            case Index.Literal(int value) -> Optional.of((long) value);
+            case Index.Item(DataReference item) -> valueOf(item, declared);
+            case Index.Sum(DataReference item, int addend) -> valueOf(item, declared).map(value -> value + addend);
+        };
+    }
+
+    private static Optional<Long> valueOf(DataReference item, Map<String, Declared> declared) {
+        return declared.get(item.name()).item().value()
+                .filter(value -> value instanceof NumericLiteral)
+                .map(value -> Long.parseLong(((NumericLiteral) value).digits()));
+    }
+
+    private static void referenceForms(DataReference reference, Map<String, Declared> declared, Set<String> found) {
+        Declared item = declared.get(reference.name());
+        for (int i = 0; i < reference.subscripts().size(); i++) {
+            Index index = reference.subscripts().get(i);
+            found.add("subscript " + indexForm(index));
+            int count = item.tables().get(i);
+            value(index, declared).ifPresent(value -> {
+                addIf(value == 0, "subscript 0", found);
+                addIf(value > count, "subscript past the count", found);
+            });
+        }
+        addIf(reference.subscripts().size() > 1, "two subscripts", found);
+        reference.part().ifPresent(part -> {
+            int length = item.item().type().length();
+            found.add("start " + indexForm(part.start()));
+            found.add(part.length().map(of -> "length " + indexForm(of)).orElse("part to the end"));
+            found.add("part of " + switch (item.item().type()) {
+                case GroupType group -> "a group";
+                case NumericType number -> "a number";
+                case AlphanumericType text -> "a text";
+            });
+            addIf(!reference.subscripts().isEmpty(), "part of an element", found);
+            Optional<Long> start = value(part.start(), declared);
+            Optional<Long> partLength = part.length().isEmpty()
+                    ? start.map(first -> length - first + 1)
+                    : value(part.length().get(), declared);
+            start.ifPresent(first -> addIf(first < 1, "part that starts in front of its item", found));
+            partLength.ifPresent(of -> addIf(of == 0, "part of length 0", found));
+            start.ifPresent(first -> partLength.ifPresent(
+                    of -> addIf(of > 0 && first + of - 1 > length, "part that ends behind its item", found)));
+        });
+    }
+
+    @Test
+    void everyFormOfRecordTurnsUp() {
+        Set<String> expected = new TreeSet<>(List.of(
+                "level of one digit", "level of two digits", "item without a name", "FILLER", "group",
+                "group in a group", "group in a group in a group", "VALUE for a group", "VALUE in a table",
+                "VALUE in a redefinition", "REDEFINES at level 01", "REDEFINES below 01",
+                "two redefinitions of one item", "table", "table in a table", "OCCURS", "OCCURS TIMES", "OCCURS 1",
+                "condition name in a table", "condition name in a group", "condition name for a group",
+                "larger redefinition", "smaller redefinition", "a name in two groups",
+                "qualified with OF", "qualified with IN", "two subscripts", "subscript 0", "subscript past the count",
+                "part to the end", "part of a group", "part of a number", "part of a text", "part of an element",
+                "part that starts in front of its item", "part of length 0", "part that ends behind its item",
+                "INITIALIZE of several", "INITIALIZE of a group", "INITIALIZE of a part", "INITIALIZE of an element"));
+        for (String form : List.of("literal", "item", "item + literal", "item - literal", "element",
+                "element + literal", "element - literal")) {
+            expected.add("subscript " + form);
+            expected.add("start " + form);
+            expected.add("length " + form);
+        }
+        Set<String> found = new TreeSet<>();
+        forSeeds(2000, (seed, program) -> {
+            Map<String, Integer> sizes = new HashMap<>();
+            for (SourceItem item : program.items()) {
+                recordForms(item, 0, 0, false, found);
+                String name = item.name().toUpperCase(Locale.ROOT);
+                item.redefines().ifPresentOrElse(
+                        original -> {
+                            int size = sizes.get(original.toUpperCase(Locale.ROOT));
+                            addIf(item.size() > size, "larger redefinition", found);
+                            addIf(item.size() < size, "smaller redefinition", found);
+                        },
+                        () -> sizes.put(name, item.size()));
+            }
+            Set<String> names = new HashSet<>();
+            for (SourceItem item : allItems(program.items())) {
+                boolean again = item.isNamed() && !names.add(item.name().toUpperCase(Locale.ROOT));
+                addIf(again, "a name in two groups", found);
+            }
+            String source = new String(program.withPlainLayout().source(), StandardCharsets.US_ASCII);
+            Matcher qualified = Pattern.compile(" (OF|IN) ([0-9A-Z-]+)").matcher(source.substring(
+                    source.indexOf("PROCEDURE DIVISION")));
+            Set<String> groups = new HashSet<>();
+            allItems(program.items()).stream().filter(item -> item.isGroup() && item.isNamed())
+                    .forEach(item -> groups.add(item.name().toUpperCase(Locale.ROOT)));
+            while (qualified.find()) {
+                addIf(groups.contains(qualified.group(2)), "qualified with " + qualified.group(1), found);
+            }
+            Program compiled = Frontend.compile(program.source());
+            Map<String, Declared> declared = new HashMap<>();
+            compiled.workingStorage().forEach(item -> declare(item, "", List.of(), declared));
+            List<DataReference> references = new ArrayList<>();
+            references(compiled.statements(), references);
+            references(compiled.procedures(), references);
+            references.forEach(reference -> referenceForms(reference, declared, found));
+            for (Statement statement : withNested(compiled)) {
+                if (statement instanceof Initialize initialize) {
+                    addIf(initialize.items().size() > 1, "INITIALIZE of several", found);
+                    for (DataReference item : initialize.items()) {
+                        addIf(declared.get(item.name()).item().type() instanceof GroupType && item.part().isEmpty(),
+                                "INITIALIZE of a group", found);
+                        addIf(item.part().isPresent(), "INITIALIZE of a part", found);
+                        addIf(!item.subscripts().isEmpty(), "INITIALIZE of an element", found);
+                    }
+                }
+            }
+        });
+        assertTheSame(expected, found);
     }
 
     // The printer

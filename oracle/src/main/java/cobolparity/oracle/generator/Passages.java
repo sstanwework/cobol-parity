@@ -28,16 +28,20 @@ final class Passages extends PassageWriter {
     @Override
     List<Supplier<String>> families() {
         return List.of(
-                this::badSignRead, this::badSignCompared, this::subjectRepaired,
-                this::negativeZeros, this::negativeZeros,
-                this::badBytesAdded, this::badBytesAdded,
+                this::badSignRead, this::badSignRead, this::badSignCompared,
+                this::subjectRepaired, this::subjectRepaired,
+                this::negativeZeros, this::negativeZeros, this::badBytesAdded, this::badBytesAdded,
                 this::longNumber, this::longNumber,
                 this::literalWithMorePlaces, this::literalWithMorePlaces,
-                this::formulas, this::remainders, this::severalReceivers,
+                this::formulas, this::formulas, this::remainders, this::remainders,
+                this::severalReceivers, this::literalsBySize,
                 this::divisionsByZero, this::divisionsByZero,
-                this::spelledNumbers, this::numbersMoved, this::badBytesMoved, this::strangeBytes, this::textsMoved,
-                this::severalWhens, this::severalSubjects, this::evaluateInside,
-                this::ifInside, this::ifInside, this::phraseInside, this::conditionNames, this::boundaries,
+                this::spelledNumbers, this::numbersMoved, this::badBytesMoved, this::badBytesMoved,
+                this::strangeBytes, this::strangeBytes, this::textsMoved, this::textsMoved,
+                this::severalWhens, this::severalWhens, this::severalSubjects,
+                this::evaluateInside, this::evaluateInside,
+                this::ifInside, this::ifInside, this::phraseInside, this::phraseInside,
+                this::conditionNames, this::conditionNames, this::boundaries, this::boundaries,
                 this::conditions, this::conditions, this::conditions, this::conditions, this::conditions);
     }
 
@@ -220,6 +224,25 @@ final class Passages extends PassageWriter {
                 "GIVING", quotient, maybe("ROUNDED"), "REMAINDER", other,
                 oneOf("", "SIZE ERROR DISPLAY " + letter() + " END-DIVIDE"),
                 "DISPLAY", quotient, other);
+    }
+
+    /**
+     * Literals with a sign, one digit shorter than an item, as long and one digit longer, with decimal places or
+     * without. Each kind of item takes the digits in its own way.
+     */
+    private String literalsBySize() {
+        String picture = oneOf("9(3)", "9(2)V9", "S9(3)", "S9(2)V9", "X(3)");
+        String item = item(picture);
+        List<String> lines = new ArrayList<>();
+        for (int digits = 2; digits <= 4; digits++) {
+            String written = digits(digits);
+            if (!picture.startsWith("X") && choices.oneIn(2)) {
+                int point = choices.between(1, digits - 1);
+                written = written.substring(0, point) + "." + written.substring(point);
+            }
+            lines.add(lines("MOVE", oneOf("+", "-") + written, "TO", item, "DISPLAY", item));
+        }
+        return String.join(" ", lines);
     }
 
     private String severalReceivers() {

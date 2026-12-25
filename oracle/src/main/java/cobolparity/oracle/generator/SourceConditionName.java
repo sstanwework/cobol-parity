@@ -33,6 +33,11 @@ public record SourceConditionName(
         }
     }
 
+    /** The same condition name, written another way, such as with the subscripts of its item. */
+    public SourceConditionName named(String name) {
+        return new SourceConditionName(name, values, whenFalse, wording, looks);
+    }
+
     public SourceConditionName withValues(List<Range> values) {
         return new SourceConditionName(name, values, whenFalse, wording, looks);
     }

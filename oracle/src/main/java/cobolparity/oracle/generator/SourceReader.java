@@ -82,7 +82,12 @@ final class SourceReader {
 
     /** The item that an entry without columns describes, with its condition names. */
     static SourceItem item(String text) {
-        return new SourceReader(SourceTokens.read(text)).items().getFirst();
+        return records(text).getFirst();
+    }
+
+    /** Items at level 01 or 77, each with the items below it. */
+    static List<SourceItem> records(String text) {
+        return new SourceReader(SourceTokens.read(text)).items();
     }
 
     private Token token() {

@@ -42,8 +42,45 @@ final class Limits {
     private final Set<String> calculated = new HashSet<>();
     /** Where each numeric item is moved to. */
     private final Map<String, Set<String>> moves = new HashMap<>();
+    /** Where each item and each other reference lies. */
+    private final Map<String, Place> places = new HashMap<>();
+
+    /**
+     * Where a reference lies, and what it is.
+     *
+     * @param record the name of the record, or of the item at level 01 or 77
+     * @param offset where its first byte lies in the record, from 0
+     * @param length how many bytes it takes
+     * @param itemLength the length of the item, which a part can be longer than
+     * @param group whether it is a group, which a MOVE does not convert
+     * @param variableLength whether it is a part whose length comes from an item
+     */
+    record Place(
+            String record, int offset, int length, int itemLength, boolean group, boolean variableLength) {
+        boolean overlaps(Place other) {
+            return record.equals(other.record) && length > 0 && other.length > 0
+                    && offset < other.offset + other.length && other.offset < offset + length;
+        }
+    }
+
+    /**
+     * A reference to something in a record, or to a part. A number in a record can hold any bytes, because group moves,
+     * parts and redefinitions write into the record without a look at them, and so can an item that a part belongs to.
+     */
+    void add(SourceItem reference, Place place) {
+        places.put(reference.name(), place);
+        add(reference);
+        if (numbers.containsKey(reference.name())) {
+            withText.add(reference.name());
+        }
+        if (numbers.containsKey(place.record())) {
+            withText.add(place.record());
+        }
+    }
 
     void add(SourceItem item) {
+        int length = item.picture().length();
+        places.putIfAbsent(item.name(), new Place(item.name(), 0, length, length, false, false));
         for (SourceConditionName name : item.conditionNames()) {
             itemsOfNames.put(name.name(), item.name());
             names.put(name.name(), name);
@@ -133,12 +170,28 @@ final class Limits {
 
     /** Whether the program stays in the subset with this MOVE. If so, the MOVE counts from now on. */
     boolean allowMove(Term sender, List<String> receivers) {
+        for (String receiver : receivers) {
+            Place to = places.get(receiver);
+            boolean allowed = switch (sender) {
+                // GnuCOBOL's result depends on the order in which it moves the digits.
+                case Term.Item item -> !(numbers.containsKey(item.name()) || numbers.containsKey(receiver))
+                        || !places.get(item.name()).overlaps(to) || isSame(item.name(), receiver);
+                // GnuCOBOL moves the rest of a long part from memory behind the literal.
+                case Term.Text text -> to.length() <= to.itemLength();
+                case Term.Number number -> to.length() <= to.itemLength();
+                case Term.Figurative constant -> true;
+            };
+            if (!allowed) {
+                return false;
+            }
+        }
         List<String> targets = receivers.stream().filter(numbers::containsKey).toList();
         Set<String> reached = new HashSet<>();
         for (String target : targets) {
             boolean textArrives = switch (sender) {
                 case Term.Text text -> numbers.get(target).scale() == 0 && refused(lastOf(text.value(), target));
-                case Term.Item item -> withText.contains(item.name());
+                // A group is moved as it is, without a look at its bytes.
+                case Term.Item item -> withText.contains(item.name()) || places.get(item.name()).group();
                 case Term.Number number -> false;
                 case Term.Figurative constant -> false;
             };
@@ -154,6 +207,14 @@ final class Limits {
             moves.computeIfAbsent(item.name(), name -> new HashSet<>()).addAll(targets);
         }
         return true;
+    }
+
+    /** Two numbers in the same bytes with the same picture: the engine copies nothing, as GnuCOBOL does. */
+    private boolean isSame(String one, String other) {
+        Place first = places.get(one);
+        Place second = places.get(other);
+        return numbers.containsKey(one) && numbers.containsKey(other) && first.record().equals(second.record())
+                && first.offset() == second.offset() && numbers.get(one).sameTypeAs(numbers.get(other));
     }
 
     /** The characters of a text that a whole number keeps. */
@@ -208,6 +269,11 @@ final class Limits {
         for (Compared pair : compared) {
             Kind left = kind(pair.left());
             Kind right = kind(pair.right());
+            if (isVariablePart(pair.left()) && isNumericLiteral(pair.right())
+                    || isVariablePart(pair.right()) && isNumericLiteral(pair.left())) {
+                // GnuCOBOL compares them in another way than with a part of fixed length, and the front end refuses it.
+                return false;
+            }
             boolean literals = left.literal && right.literal;
             boolean calculated = left == Kind.CALCULATED || right == Kind.CALCULATED;
             boolean text = left.text || right.text;
@@ -221,6 +287,14 @@ final class Limits {
             }
         }
         return allowCalculation(read);
+    }
+
+    private boolean isVariablePart(Formula side) {
+        return side instanceof Formula.Value(Term.Item(String name)) && places.get(name).variableLength();
+    }
+
+    private boolean isNumericLiteral(Formula side) {
+        return kind(side) == Kind.NUMBER_LITERAL && !(side instanceof Formula.Value(Term.Figurative constant));
     }
 
     /**
